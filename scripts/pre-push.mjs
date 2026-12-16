@@ -85,6 +85,11 @@ export const CHECKS = [
     command: () => ['bun', ['scripts/check-first-party-permission-vocabulary.mjs']],
   },
   {
+    name: 'drizzle-orm only through @oxy.so/db',
+    when: (files) => files.some((f) => /\.(?:[cm]?[jt]s|tsx|jsx)$/.test(f)),
+    command: () => ['bun', ['scripts/check-drizzle-owner.mjs']],
+  },
+  {
     name: 'AGENTS.md budget',
     when: (files) => files.some((f) => f.endsWith('AGENTS.md')),
     command: () => ['bun', ['run', 'validate:agents-md']],

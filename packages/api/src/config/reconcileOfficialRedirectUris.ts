@@ -7,7 +7,7 @@
  * never modified because each exact callback URI is a security boundary.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from './postgres';
 import { isDatabaseConnected } from '../utils/dbConnection';
 import { applications } from '../db/schema/applications';

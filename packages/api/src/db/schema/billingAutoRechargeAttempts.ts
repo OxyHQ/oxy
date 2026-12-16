@@ -34,8 +34,8 @@
  * Same posture as the rest of the family — see `billingExternalPayments.ts`.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, updatedAt } from '@oxy.so/db';
 import { AUTO_RECHARGE_STATUSES } from '@oxy.so/contracts';
 import { currencyCode, currencyCodeCheck, exactAmount } from './ledgerColumns';

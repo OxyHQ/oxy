@@ -49,7 +49,7 @@
  * does not define and this table must not invent.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   check,
@@ -59,7 +59,7 @@ import {
   text,
   unique,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { inferenceModelRevisions } from './inferenceModelRevisions';
 import { inferenceModels } from './inferenceModels';

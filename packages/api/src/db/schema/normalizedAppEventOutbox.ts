@@ -1,6 +1,6 @@
 import type { NormalizedAppEvent } from '@oxy.so/contracts';
-import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, jsonb, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 
 /**

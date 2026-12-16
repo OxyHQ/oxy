@@ -34,8 +34,8 @@
  * An event for an unknown customer is exactly the one worth keeping.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 
 /**

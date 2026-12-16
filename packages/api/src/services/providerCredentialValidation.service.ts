@@ -7,7 +7,7 @@
  * "first deployment" decision exists anywhere in this module.
  */
 
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from '@oxy.so/db/drizzle';
 import {
   kaanaCredentialValidationOutcomeSchema,
   kaanaCredentialValidationTaskSchema,

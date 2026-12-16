@@ -16,7 +16,7 @@ import express from 'express';
 import type http from 'http';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { EMAIL_ACCOUNTS_MAX, EMAIL_SIGNIN_CHOICE_TTL_MS } from '@oxy.so/contracts';
 
 process.env.ACCESS_TOKEN_SECRET = 'signin-test-access-secret';

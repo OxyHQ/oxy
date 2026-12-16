@@ -29,8 +29,8 @@
  * can only ever point at a record that exists.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { signedRecords } from './signedRecords';
 import { users } from './users';

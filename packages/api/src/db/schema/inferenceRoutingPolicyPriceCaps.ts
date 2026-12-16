@@ -36,8 +36,8 @@
  * else.
  */
 
-import { sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, check, foreignKey, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList } from '@oxy.so/db';
 import { USAGE_UNITS } from '@oxy.so/contracts';
 import { currencyCodeCheck, exactAmount } from './ledgerColumns';

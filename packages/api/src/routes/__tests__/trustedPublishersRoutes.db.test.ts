@@ -51,7 +51,7 @@ import { applications, githubTrustedPublishers, users } from '../../db/schema';
 import { errorHandler } from '../../middleware/errorHandler';
 import applicationsRouter from '../applications';
 import { declareFirstPartyTrustedPublishers } from '../../services/githubTrustedPublishing.service';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const GITHUB_REPOS: Record<string, { id: number; full_name: string }> = {};
 const realFetch = globalThis.fetch;

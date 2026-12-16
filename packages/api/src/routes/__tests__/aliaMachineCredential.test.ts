@@ -2,7 +2,7 @@ import express from 'express';
 import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { OxyServer, OXY_ALIA_RESOURCE_APPLICATION_ID } from '@oxy.so/core/server';
 
 // Actual signing, receiver auth, resolver and SQL; only infrastructure noise is stubbed.

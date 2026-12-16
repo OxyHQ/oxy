@@ -30,7 +30,7 @@ import { resolveLiveAgencyServicePrincipal } from './agencyServicePrincipal.serv
  * The Message-ID is derived from the row id, so a retry is the same message.
  */
 
-import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from '@oxy.so/db/drizzle';
 import { randomUUID } from 'node:crypto';
 import { getNormalizedUserHandle, normalizeInlineText } from '@oxy.so/core';
 import { EMAIL_DOMAIN, SMTP_OUTBOUND_CONFIG } from '../config/email.config';

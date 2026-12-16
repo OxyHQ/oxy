@@ -8,7 +8,7 @@
  * to ask for.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb, closePostgres, connectPostgres } from '../../config/postgres';
 import { appGrants } from '../../db/schema/appGrants';
 import { applications } from '../../db/schema/applications';

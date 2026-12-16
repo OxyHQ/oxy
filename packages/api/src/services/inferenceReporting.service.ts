@@ -45,7 +45,7 @@
  * expression here is a TypeScript error, not a string that reaches the database.
  */
 
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import {
   INFERENCE_MONEY_SCALE,

@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { creditPackCheckoutIntents } from '../creditPackCheckoutIntents';
 import { identitySignalOutbox } from '../identitySignalOutbox';

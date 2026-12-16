@@ -19,7 +19,7 @@
  * because the neighbouring table has one.
  */
 
-import { pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { users } from './users';
 

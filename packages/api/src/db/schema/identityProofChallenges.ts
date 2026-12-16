@@ -11,8 +11,8 @@
  * in `db/expiry.ts` only reclaims storage.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { IDENTITY_PROOF_ACTION_VALUES } from '@oxy.so/contracts';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { users } from './users';

@@ -35,7 +35,7 @@
  * simply does not join, so it is excluded.
  */
 
-import { and, arrayContains, eq, gt, isNull } from 'drizzle-orm';
+import { and, arrayContains, eq, gt, isNull } from '@oxy.so/db/drizzle';
 
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';

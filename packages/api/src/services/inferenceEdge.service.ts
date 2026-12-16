@@ -112,7 +112,7 @@ import {
 } from './kaanaDeclaredCatalogue.service';
 
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, or } from '@oxy.so/db/drizzle';
 import type { z } from 'zod';
 import {
   currentDeploymentLiveness,

@@ -27,7 +27,7 @@
  * `updateUserProfile` drops both fields.
  */
 
-import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../config/postgres';
 import { files } from '../db/schema/files';
 import { fileReferences } from '../db/schema/fileReferences';

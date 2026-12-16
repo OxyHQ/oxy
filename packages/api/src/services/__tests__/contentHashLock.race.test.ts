@@ -19,7 +19,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { Readable } from 'stream';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from '@oxy.so/db/drizzle';
 
 jest.mock('../variantService', () => ({
   VariantService: class {

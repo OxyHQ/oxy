@@ -54,7 +54,7 @@
  */
 
 import { isTrustedApplication } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import type { ApplicationScope } from '../utils/applicationScopes';

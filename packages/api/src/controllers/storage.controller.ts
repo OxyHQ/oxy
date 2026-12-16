@@ -1,7 +1,7 @@
 import { loadProductBillingCatalogue } from '../services/productBillingCatalogue.service';
 import { storageCapacityDetail, reservedStorageBytes } from '../services/storageQuota.service';
 import type { Response } from 'express';
-import { and, eq, not, sql } from 'drizzle-orm';
+import { and, eq, not, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { fileVariants, files } from '../db/schema';
 import { resolveUserSubscriptionPlan } from '../utils/subscriptionPlan';

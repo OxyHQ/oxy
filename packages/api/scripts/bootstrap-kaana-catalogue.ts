@@ -52,7 +52,7 @@
  */
 
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "@oxy.so/db/drizzle";
 import { routingScoreValidityThreshold } from "../src/config/inferenceRoutingScoreValidity";
 import { assertPlatformScopeWriteRolloutComplete } from "../src/config/inferencePlatformScopeWriteGate";
 import {

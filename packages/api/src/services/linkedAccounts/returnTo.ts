@@ -16,7 +16,7 @@
  * `returnTo`, have a victim approve it, and complete the link as themselves.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { isAllowedRedirectUri } from '../../utils/oauthRedirect';

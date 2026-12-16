@@ -28,7 +28,7 @@ jest.mock('../../services/assetServiceSingleton', () => ({
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 import express from 'express';
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

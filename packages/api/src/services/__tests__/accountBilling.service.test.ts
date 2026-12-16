@@ -26,7 +26,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { accountBalances } from '../../db/schema/accountBalances';
 import { billingProfiles } from '../../db/schema/billingProfiles';

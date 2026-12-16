@@ -33,7 +33,7 @@ import express from 'express';
 import http from 'http';
 import type { AddressInfo } from 'net';
 import { createHash, randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 const mockAuthMiddleware = jest.fn();
 const mockDecodeToken = jest.fn();

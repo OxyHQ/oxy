@@ -50,7 +50,7 @@
  * of `updatedAt()` does not see.
  */
 
-import { type SQL, sql } from 'drizzle-orm';
+import { type SQL, sql } from '@oxy.so/db/drizzle';
 import { uuidv7 } from '@oxy.so/db';
 import type { Transaction } from '../config/postgres';
 

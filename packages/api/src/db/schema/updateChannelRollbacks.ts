@@ -29,8 +29,8 @@
  * the same instant twice.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { timestamptz } from '@oxy.so/db';
 import { UPDATE_PLATFORMS, updateChannels } from './updateChannels';
 

@@ -115,8 +115,8 @@
  * entry in `db/expiry.ts`. The resemblance to an expiring row is the trap.
  */
 
-import { ne, sql, type SQL } from 'drizzle-orm';
-import { check, foreignKey, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { ne, sql, type SQL } from '@oxy.so/db/drizzle';
+import { check, foreignKey, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { APPLICATION_SCOPES } from '../../utils/applicationScopes';
 import { applications } from './applications';
 import { applicationWorkloadIdentities } from './applicationWorkloadIdentities';

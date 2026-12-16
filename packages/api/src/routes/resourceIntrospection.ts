@@ -6,7 +6,7 @@ import {
   resourceDomainOwnershipRequestSchema,
   resourceDomainOwnershipResponseSchema,
 } from '@oxy.so/contracts';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { validateForegroundRequesterBearer } from '../services/foregroundCapabilityRequester.service';
 import {
   resolveLiveAgencyServicePrincipal,

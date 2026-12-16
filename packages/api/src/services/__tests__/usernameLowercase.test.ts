@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { USERNAME_LOWERCASE_MESSAGE, usernameSchema } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';

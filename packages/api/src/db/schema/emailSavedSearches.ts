@@ -1,7 +1,7 @@
 /** User-owned saved searches. The query is kept as entered; filters are the
  * normalized structured form used to replay it without reparsing the UI. */
 
-import { index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

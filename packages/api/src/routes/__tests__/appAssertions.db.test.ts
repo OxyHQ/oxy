@@ -16,7 +16,7 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { verifyAppAssertion } from '@oxy.so/core/server';
 import type { PlayIntegrityVerdict } from '../../services/playIntegrity.service';
 import { PlayIntegrityTokenRejectedError } from '../../services/playIntegrity.service';

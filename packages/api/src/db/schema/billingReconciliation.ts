@@ -47,8 +47,8 @@
  * exists so the pair can only ever be removed together if it ever does.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, integer, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, integer, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import {
   EXTERNAL_PAYMENT_PROVIDERS,

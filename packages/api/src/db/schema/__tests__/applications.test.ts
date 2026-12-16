@@ -13,7 +13,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, getTableColumns, getTableName, sql } from 'drizzle-orm';
+import { eq, getTableColumns, getTableName, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { sqlColumnName } from '@oxy.so/db';
 import { sweepExpiredRows } from '@oxy.so/db/expiry';

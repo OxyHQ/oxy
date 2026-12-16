@@ -32,7 +32,7 @@
  */
 import crypto from 'node:crypto';
 import type { Request } from 'express';
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, sql } from '@oxy.so/db/drizzle';
 import {
   SIGN_IN_ERROR_CODES,
   SIGNIN_SECOND_FACTOR_MAX_ATTEMPTS,

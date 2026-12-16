@@ -22,7 +22,7 @@
  * reorder bugs are born. Ties break by `id`, which is stable.
  */
 
-import { index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { appListings } from './appListings';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { files } from './files';

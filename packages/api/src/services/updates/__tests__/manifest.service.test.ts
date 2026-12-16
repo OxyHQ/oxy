@@ -13,7 +13,7 @@
 
 import crypto from 'crypto';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import {
   generateKeyPair,
   generateSelfSignedCodeSigningCertificate,

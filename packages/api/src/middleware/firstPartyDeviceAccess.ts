@@ -23,7 +23,7 @@
 
 import type { Response } from 'express';
 import { APP_TOKEN_DEVICE_ACCESS_DENIED } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import type { AuthRequest } from './auth';

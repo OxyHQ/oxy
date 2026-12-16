@@ -36,7 +36,7 @@
  * promotes an external authorization.
  */
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { appGrants } from '../db/schema/appGrants';
 import { applicationWebOrigins } from '../db/schema/applicationRecognition';

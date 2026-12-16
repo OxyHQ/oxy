@@ -20,7 +20,7 @@
  */
 
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from '@oxy.so/db/drizzle';
 import type { CreateUpdateRequest } from '@oxy.so/contracts';
 
 const mockPresign = jest.fn();

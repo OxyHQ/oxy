@@ -20,7 +20,7 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { Transform, type Readable } from 'node:stream';
-import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, or, sql } from '@oxy.so/db/drizzle';
 import { normalizeInlineText } from '@oxy.so/core';
 import { getDb } from '../config/postgres';
 import { IMMUTABLE_ASSET_CACHE_CONTROL } from '../config/cdn';

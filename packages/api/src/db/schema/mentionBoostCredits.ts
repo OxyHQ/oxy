@@ -1,5 +1,5 @@
 import { createdAt, timestamptz } from '@oxy.so/db';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   check,
@@ -10,7 +10,7 @@ import {
   primaryKey,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { accessOffers, accessSubscriptionSources } from './productAccess';
 import { users } from './users';
 

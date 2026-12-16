@@ -6,8 +6,8 @@
  * every request an Oxy service makes for that person. Nothing of the request
  * itself (a file, a message, a tool argument) is stored here.
  */
-import { sql } from 'drizzle-orm';
-import { check, date, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, date, index, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { generatedId, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

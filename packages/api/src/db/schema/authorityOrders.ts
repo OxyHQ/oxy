@@ -15,8 +15,8 @@
  * (`utils/secretBox.ts`, context `authority-order|<id>|contact`).
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import {
   AUTHORITY_ORDER_ACTIONS,
   AUTHORITY_ORDER_KINDS,

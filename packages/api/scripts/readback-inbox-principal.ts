@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "@oxy.so/db/drizzle";
 import { INBOX_APPLICATION_ID } from "../src/config/inboxInference";
 import { closePostgres, connectPostgres, getDb } from "../src/config/postgres";
 import {

@@ -21,8 +21,8 @@
  * deleting the user deletes the row.
  */
 
-import { check, pgTable, text } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
+import { check, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
 import { createdAt } from '@oxy.so/db';
 import { users } from './users';
 

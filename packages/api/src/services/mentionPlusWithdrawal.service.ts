@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, or, sql } from '@oxy.so/db/drizzle';
 import type { Peable } from '@peable.to/sdk';
 import {
   standalonePlusOfferIds,

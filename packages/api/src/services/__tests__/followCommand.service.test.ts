@@ -8,7 +8,7 @@
  * than a quiet delete.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { followApplicationOverrides } from '../../db/schema/followApplicationOverrides';

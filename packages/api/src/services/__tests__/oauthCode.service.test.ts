@@ -22,7 +22,7 @@
  */
 
 import * as crypto from 'crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { v7 as uuidv7 } from 'uuid';
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

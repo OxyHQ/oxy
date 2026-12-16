@@ -32,7 +32,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from '@oxy.so/db/drizzle';
 import { readResponseJson, safeFetch } from '@oxy.so/core/server';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema';

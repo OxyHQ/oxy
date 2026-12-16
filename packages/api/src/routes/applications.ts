@@ -11,7 +11,7 @@ import {
 import express from 'express';
 import crypto from 'crypto';
 import type { z } from 'zod';
-import { and, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, ne, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   apiKeyUsageEvents,

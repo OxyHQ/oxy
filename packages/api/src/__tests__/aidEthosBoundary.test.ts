@@ -9,7 +9,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { getTableColumns, getTableName } from 'drizzle-orm';
+import { getTableColumns, getTableName } from '@oxy.so/db/drizzle';
 import {
   aidDecisionSchema,
   aidJuryDecisionSchema,
@@ -33,14 +33,14 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'contracts/src/aidReview.ts': ['zod', './stringChecks'],
   'core/src/api/aid.ts': ['@oxy.so/contracts', '../client/context'],
   'api/src/db/schema/aidDecisions.ts': [
-    'drizzle-orm',
-    'drizzle-orm/pg-core',
+    '@oxy.so/db/drizzle',
+    '@oxy.so/db/drizzle/pg-core',
     '@oxy.so/contracts',
     '@oxy.so/db',
     './users',
   ],
   'api/src/services/aidDecisions.service.ts': [
-    'drizzle-orm',
+    '@oxy.so/db/drizzle',
     '@oxy.so/contracts',
     '@oxy.so/db',
     '../config/postgres',
@@ -50,16 +50,16 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
     '../utils/namesPerson',
   ],
   'api/src/db/schema/aidReviews.ts': [
-    'drizzle-orm',
-    'drizzle-orm/pg-core',
+    '@oxy.so/db/drizzle',
+    '@oxy.so/db/drizzle/pg-core',
     '@oxy.so/contracts',
     '@oxy.so/db',
     './aidDecisions',
     './users',
   ],
   'api/src/services/aidReviews.service.ts': [
-    'drizzle-orm',
-    'drizzle-orm/pg-core',
+    '@oxy.so/db/drizzle',
+    '@oxy.so/db/drizzle/pg-core',
     '@oxy.so/contracts',
     '@oxy.so/db',
     '../config/postgres',
@@ -82,7 +82,7 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   ],
   'api/src/services/aidReviewWorker.ts': [
     '@oxy.so/core/server',
-    'drizzle-orm',
+    '@oxy.so/db/drizzle',
     '../config/postgres',
     '../db/schema/aidReviews',
     '../utils/databaseReadOnly',

@@ -1,4 +1,4 @@
-import { and, asc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, eq, or, sql } from '@oxy.so/db/drizzle';
 import { externalIdentities, externalIdentityActors } from '../db/schema/externalIdentities';
 import {
   externalIdentityInstagramPins,

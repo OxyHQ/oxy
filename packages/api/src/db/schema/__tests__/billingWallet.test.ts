@@ -13,7 +13,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { EXPIRY_SWEEP_TARGETS } from '../../expiry';
 import { billingSubscriptions } from '../billingSubscriptions';

@@ -56,8 +56,16 @@ import { enumValues } from './enumValues';
  * keys instead.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  unique,
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { inferenceRouteSwitchReasonSchema } from '@oxy.so/contracts';
 import { applications } from './applications';

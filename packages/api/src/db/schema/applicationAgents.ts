@@ -31,8 +31,8 @@
  *   into the loss of the record it attributes.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import {
   APPLICATION_AGENT_AVAILABILITIES,
   type ApplicationAgentAvailability,

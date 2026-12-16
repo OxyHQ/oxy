@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { OXY_SERVICE_ENVIRONMENTS } from '@oxy.so/core/server';
 import { getDb } from '../config/postgres';

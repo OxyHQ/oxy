@@ -1,7 +1,7 @@
-import { alias } from 'drizzle-orm/pg-core';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import userCache from '../utils/userCache';
 import { createHash } from 'node:crypto';
-import { and, asc, eq, gt, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne, sql, type SQL } from '@oxy.so/db/drizzle';
 import type {
   SafetyOrganizationsInput,
   SafetyOrganizationIdentity,

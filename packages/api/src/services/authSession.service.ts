@@ -33,7 +33,7 @@
  */
 
 import type { Request } from 'express';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, sql } from '@oxy.so/db/drizzle';
 import {
   isDelegatedActAsEligibleKind,
   isOperatorSwitchTargetKind,

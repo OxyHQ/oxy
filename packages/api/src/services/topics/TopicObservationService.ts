@@ -34,7 +34,7 @@
  * when it first has its topics, and does not retry a call that returned.
  */
 
-import { inArray, sql } from 'drizzle-orm';
+import { inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { topicPairCounts, topicVolumes } from '../../db/schema/topicRelations';
 import { topics } from '../../db/schema/topics';

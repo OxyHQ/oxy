@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { auditEventSchema, type AuditEvent, type CapabilityTicketClaims } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { capabilityAuditEvents, capabilityIdempotencyKeys } from '../db/schema/agency';

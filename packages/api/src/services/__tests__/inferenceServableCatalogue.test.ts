@@ -6,7 +6,7 @@
  * was listed" can never pass for the wrong reason.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { inferenceDeploymentRoutingScores } from '../../db/schema';
 import { insertCatalogueRoute } from '../../db/testServableEvidence';

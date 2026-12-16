@@ -10,7 +10,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from '@oxy.so/db/drizzle';
 
 let currentUserId: string | undefined;
 

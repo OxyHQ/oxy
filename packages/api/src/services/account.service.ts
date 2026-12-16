@@ -41,7 +41,7 @@ import type { OrganizationType } from '@oxy.so/contracts';
  * tested without a database.
  */
 
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from '@oxy.so/db/drizzle';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { accountMembers } from '../db/schema/accountMembers';
 import { userAncestors, MAX_ACCOUNT_DEPTH } from '../db/schema/userAncestors';

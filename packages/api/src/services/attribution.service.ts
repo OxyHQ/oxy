@@ -71,7 +71,7 @@
  * second membership model and no per-application membership.
  */
 
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq, type SQL } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applicationCredentials, excludeWorkloadRows } from '../db/schema/applicationCredentials';
 import type {

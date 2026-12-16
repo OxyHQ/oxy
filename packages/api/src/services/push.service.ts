@@ -28,7 +28,7 @@
  * no-op dressed up as a guarantee.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 import { getDb } from '../config/postgres';
 import { pushTokens } from '../db/schema/pushTokens';

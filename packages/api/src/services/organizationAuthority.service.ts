@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { organizationProfiles } from '../db/schema/organizationProfiles';

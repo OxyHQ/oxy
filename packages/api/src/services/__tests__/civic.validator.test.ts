@@ -30,7 +30,7 @@
 import { settleVouchCascades } from '../civic/vouchCascade.service';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { createHash, randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { canonicalize } from '@oxy.so/protocol';
 import type { SignedRecordEnvelope, ValidationVerdict } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

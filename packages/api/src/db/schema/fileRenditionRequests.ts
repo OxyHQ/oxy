@@ -21,8 +21,8 @@
  * exactly the backlog.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { timestamptz } from '@oxy.so/db';
 import { files } from './files';
 

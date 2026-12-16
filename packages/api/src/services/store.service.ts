@@ -16,7 +16,7 @@
  * is next repaired.
  */
 
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql, type SQL } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { appCategories } from '../db/schema/appCategories';
 import { appGrants } from '../db/schema/appGrants';

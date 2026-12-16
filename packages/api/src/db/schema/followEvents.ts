@@ -26,8 +26,8 @@
  * and make it un-fixable for events already written.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, jsonb, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { appGrants } from './appGrants';
 import { applications } from './applications';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';

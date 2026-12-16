@@ -53,7 +53,7 @@
  *   META_GRAPH_ACCESS_TOKEN / META_IG_BUSINESS_ACCOUNT_ID  Optional Graph fallback credentials
  */
 
-import { and, asc, eq, gt, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis, getRedisClient } from '../config/redis';
 import { users } from '../db/schema/users';

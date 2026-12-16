@@ -1,7 +1,7 @@
 /** Original operation context forwarded by its verified recipient to Oxy. */
 import type { CapabilityTicketClaims, CatalogTool } from '@oxy.so/contracts';
 import { verifyCapabilityTicket } from '@oxy.so/core/server';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { capabilityTicketSigningConfig } from '../config/capabilityTicketSigning';
 import { capabilityExecutionAuthorizations } from '../db/schema/agency';

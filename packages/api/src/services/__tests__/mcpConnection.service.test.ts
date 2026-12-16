@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { AppCapabilityCatalog } from '@oxy.so/contracts';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { accountMembers } from '../../db/schema/accountMembers';

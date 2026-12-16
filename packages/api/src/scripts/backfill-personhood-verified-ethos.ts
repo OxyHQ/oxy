@@ -25,7 +25,7 @@
  *   DRY_RUN=true   Report who would be awarded without writing
  */
 
-import { and, eq, gt, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { personhoodStatuses } from '../db/schema/personhoodStatuses';
 import { ethosTransactions } from '../db/schema/ethosTransactions';

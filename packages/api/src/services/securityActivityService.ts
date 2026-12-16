@@ -39,7 +39,7 @@
  * rename ever reaches a client.
  */
 
-import { and, count, desc, eq, gte } from 'drizzle-orm';
+import { and, count, desc, eq, gte } from '@oxy.so/db/drizzle';
 import type { Request } from 'express';
 import { getDb } from '../config/postgres';
 import {

@@ -3,7 +3,7 @@
  * a test can import it without the script connecting to Postgres on load.
  */
 
-import { and, asc, gt, isNotNull, like, ne } from 'drizzle-orm';
+import { and, asc, gt, isNotNull, like, ne } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { fileVariants } from '../db/schema/fileVariants';
 import type { S3Service } from '../services/s3Service';

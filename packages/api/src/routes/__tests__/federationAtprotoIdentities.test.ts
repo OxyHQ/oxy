@@ -14,7 +14,7 @@
  */
 
 import crypto, { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 import express from 'express';
 import request from 'supertest';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

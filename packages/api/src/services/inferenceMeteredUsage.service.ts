@@ -23,7 +23,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import {
   costCenterUsageSchema,

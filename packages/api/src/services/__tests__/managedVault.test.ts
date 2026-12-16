@@ -34,7 +34,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const mockSafeFetch = jest.fn();
 jest.mock('@oxy.so/core/server', () => ({

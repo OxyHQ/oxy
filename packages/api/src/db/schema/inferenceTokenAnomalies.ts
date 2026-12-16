@@ -56,7 +56,7 @@
  * instant of detection — two sweeps observing one spike must collide.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   check,
@@ -66,7 +66,7 @@ import {
   pgTable,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { users } from './users';
 

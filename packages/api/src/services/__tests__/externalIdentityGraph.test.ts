@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { eq, type SQL } from 'drizzle-orm';
-import { PgDialect } from 'drizzle-orm/pg-core';
+import { eq, type SQL } from '@oxy.so/db/drizzle';
+import { PgDialect } from '@oxy.so/db/drizzle/pg-core';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import {
   users,

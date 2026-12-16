@@ -35,7 +35,17 @@
  * of either, so it is the one place that must keep normalizing.
  */
 
-import { and, asc, countDistinct, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  countDistinct,
+  eq,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import type { SelectedRow } from '@oxy.so/db';
 import { topicRelations } from '../db/schema/topicRelations';

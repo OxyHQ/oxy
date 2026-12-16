@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from '@oxy.so/db/drizzle';
 
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';

@@ -49,8 +49,8 @@
  * erasure needs an explicit retention decision rather than a cascade.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, updatedAt } from '@oxy.so/db';
 import { currencyCode, currencyCodeCheck, exactAmount } from './ledgerColumns';
 import { users } from './users';

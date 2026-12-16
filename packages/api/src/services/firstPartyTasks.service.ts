@@ -1,5 +1,5 @@
 import { firstPartyTaskInputSchema, type FirstPartyTaskInput } from '@oxy.so/contracts';
-import { and, eq, gt, isNull, inArray } from 'drizzle-orm';
+import { and, eq, gt, isNull, inArray } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { firstPartyTasks } from '../db/schema/agency';
 import { users } from '../db/schema/users';

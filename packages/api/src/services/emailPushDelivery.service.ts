@@ -18,7 +18,7 @@
  */
 
 import { INBOX_EMAIL_PUSH_CHANNEL, INBOX_EMAIL_PUSH_TYPE } from '@oxy.so/contracts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { pushTokens } from '../db/schema/pushTokens';
 import { pushService } from './push.service';

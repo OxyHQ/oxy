@@ -19,7 +19,7 @@
 
 import { randomUUID } from 'node:crypto';
 import * as nodeCrypto from 'crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 const mockDeactivate = jest.fn();
 const mockGetAccessToken = jest.fn();

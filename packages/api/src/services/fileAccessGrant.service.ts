@@ -10,7 +10,7 @@
  * mid-stream.
  */
 
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { applications, fileAccessGrants } from '../db/schema';
 import type { FileRecord } from '../types/file.types';

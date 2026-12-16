@@ -16,7 +16,7 @@
  * {@link consumeEmailCode} but are confirmed by their own routes.
  */
 import crypto from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from '@oxy.so/db/drizzle';
 import {
   EMAIL_CODE_LENGTH,
   EMAIL_CODE_MAX_ATTEMPTS,

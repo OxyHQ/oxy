@@ -39,7 +39,7 @@ import {
   type KeyObject,
   type X509Certificate,
 } from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from '@oxy.so/db/drizzle';
 import {
   isTrustedApplication,
   OXY_APP_ASSERTION_AUDIENCE,

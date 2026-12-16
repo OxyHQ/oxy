@@ -5,7 +5,7 @@
  * test says otherwise.
  */
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { userLinkMetadata } from '../../db/schema/userLinkMetadata';
 import { users } from '../../db/schema/users';

@@ -2,7 +2,7 @@ import type { AccountAccessGrant, OrganizationType } from '@oxy.so/contracts';
 import { accountInvitationService } from '../services/accountInvitation.service';
 import express from 'express';
 import type { Request } from 'express';
-import { and, count, eq, ne } from 'drizzle-orm';
+import { and, count, eq, ne } from '@oxy.so/db/drizzle';
 import {
   isOperatorSwitchTargetKind,
   type AccountCategoryId,

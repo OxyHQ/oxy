@@ -23,8 +23,8 @@
  * than an omission.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, integer, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { generatedId, timestamptz } from '@oxy.so/db';
 import { users } from './users';
 

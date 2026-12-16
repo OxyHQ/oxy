@@ -8,7 +8,7 @@ import profilesRouter from '../../routes/profiles';
 import usersRouter from '../../routes/users';
 import searchRouter from '../../routes/search';
 import type { Request } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));
 jest.mock('../../server', () => ({ emitSessionUpdate: jest.fn() }));
 jest.mock('../../utils/socket', () => ({

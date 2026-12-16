@@ -2,7 +2,7 @@
  * No HTTP identity, staff session, credential or membership is manufactured here.
  */
 import { createHash } from 'node:crypto';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import {
   applications,

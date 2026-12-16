@@ -22,7 +22,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from '@oxy.so/db/drizzle';
 import { signedRecordSigningInput } from '@oxy.so/protocol';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { repoHeads } from '../../db/schema/repoHeads';

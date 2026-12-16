@@ -16,7 +16,7 @@
  *    it (`createdByUserId`), same penalty.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { ethosService } from '../ethos.service';
 import { getDb } from '../../config/postgres';
 import { validationRequests } from '../../db/schema/validationRequests';

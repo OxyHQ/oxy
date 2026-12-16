@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import type { Request, Response } from 'express';
 import { USERNAME_INVALID_MESSAGE, USERNAME_LOWERCASE_MESSAGE } from '@oxy.so/contracts';
 

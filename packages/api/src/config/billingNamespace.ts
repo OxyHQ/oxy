@@ -1,5 +1,5 @@
 /** Physical billing database boundary. Session GUCs never establish provisioning. */
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import type { DatabaseOrTransaction } from './postgres';
 

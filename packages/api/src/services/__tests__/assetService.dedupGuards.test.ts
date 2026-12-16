@@ -18,7 +18,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { files, users } from '../../db/schema';
 import type { S3Service } from '../s3Service';

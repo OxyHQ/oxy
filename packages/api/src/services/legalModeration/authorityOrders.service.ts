@@ -22,7 +22,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from '@oxy.so/db/drizzle';
 import {
   AUTHORITY_ORDER_ERROR_CODES,
   GEO_RESTRICTION_WORLDWIDE,

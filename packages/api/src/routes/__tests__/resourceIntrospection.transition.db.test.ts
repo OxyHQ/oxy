@@ -7,7 +7,7 @@ jest.mock('../../server', () => ({ __esModule: true, emitSessionUpdate: jest.fn(
 import express, { type Request } from 'express';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { resourceIntrospectionSchema } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';

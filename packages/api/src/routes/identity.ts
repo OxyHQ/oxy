@@ -51,8 +51,8 @@
 import { Router, type Request, type Response } from 'express';
 import crypto from 'crypto';
 import dns from 'dns';
-import { and, eq, sql, type SQL } from 'drizzle-orm';
-import type { PgColumn } from 'drizzle-orm/pg-core';
+import { and, eq, sql, type SQL } from '@oxy.so/db/drizzle';
+import type { PgColumn } from '@oxy.so/db/drizzle/pg-core';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/asyncHandler';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../utils/error';

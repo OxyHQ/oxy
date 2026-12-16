@@ -25,8 +25,8 @@
  * write publishes until someone decides otherwise (fail open).
  */
 import type { MetricDefinition } from '@oxy.so/telemetry/metrics';
-import { getTableColumns, type SQL } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { getTableColumns, type SQL } from '@oxy.so/db/drizzle';
+import type { AnyPgColumn } from '@oxy.so/db/drizzle/pg-core';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { emfPublisher } from './emfPublishers';

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { NamedRouteParams } from '../types/routeParams';
 import { isSupervised } from '../services/supervisionPolicy.service';
 import type { Request, Response } from 'express';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from '@oxy.so/db/drizzle';
 import { publicColumns } from '@oxy.so/db/assert';
 import { getDb } from '../config/postgres';
 import { authChallenges } from '../db/schema/authChallenges';

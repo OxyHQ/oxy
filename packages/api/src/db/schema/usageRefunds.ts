@@ -44,8 +44,8 @@ import { enumValues } from './enumValues';
  * `reservation_expiry` rather than `reservation_release`.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList } from '@oxy.so/db';
 import { usageRefundReasonSchema } from '@oxy.so/contracts';
 import { currencyCode, currencyCodeCheck, exactAmount } from './ledgerColumns';

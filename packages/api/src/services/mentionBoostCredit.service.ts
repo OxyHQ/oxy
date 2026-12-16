@@ -8,7 +8,7 @@ import {
   type MentionBoostCreditResolveRequest,
 } from '@oxy.so/contracts';
 import { uuidv7 } from '@oxy.so/db';
-import { and, asc, eq, gt, inArray, lte, min, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lte, min, sql } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../config/postgres';
 import { accountMembers } from '../db/schema/accountMembers';
 import {

@@ -9,7 +9,7 @@
  * explicitly.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { EXPIRY_SWEEP_TARGETS } from '../expiry';
 import { subscriptions } from '../schema/subscriptions';

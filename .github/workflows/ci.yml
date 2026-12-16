@@ -1235,6 +1235,18 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun scripts/check-api-raw-fetch.mjs
 
+      # drizzle-orm is imported only by @oxy.so/db; everything else imports it through
+      # `@oxy.so/db/drizzle` (see scripts/check-drizzle-owner.mjs). Bun's isolated linker
+      # links drizzle once per optional-peer context, and two copies are two sets of
+      # classes and types (API Build failed on them under Bun 1.4.5). Parsed with
+      # `typescript`; fixture cases first.
+      - name: 'Drizzle Owner Guard: fixture tests'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun scripts/test-check-drizzle-owner.mjs
+      - name: 'Drizzle Owner Guard: check'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun scripts/check-drizzle-owner.mjs
+
       # Contracts' username-policy census walks EVERY source file in the
       # repository, so no suite's dependency closure contains all of its inputs.
       # It also runs here, in the one job that is never scoped, so a pull

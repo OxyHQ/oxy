@@ -50,7 +50,7 @@
  * retired `models-stats.ts` did with its literal `isHealthy: true`.
  */
 
-import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from '@oxy.so/db/drizzle';
 import type {
   AuthorizedRoute,
   AvailabilityScope,

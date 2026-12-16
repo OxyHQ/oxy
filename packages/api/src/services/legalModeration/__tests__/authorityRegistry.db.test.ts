@@ -2,7 +2,7 @@
  * Seeding the authority registry against a REAL Postgres: an idempotent upsert that grants nothing.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { AUTHORITY_SEED } from '../../../config/authoritySeed';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { authorities } from '../../../db/schema';

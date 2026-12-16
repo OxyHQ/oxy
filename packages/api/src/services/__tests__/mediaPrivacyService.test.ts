@@ -31,7 +31,7 @@ import { signMediaToken, verifyMediaToken } from '../../utils/mediaToken';
  * the predicate the server will actually execute, not a mock's idea of it.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { blocks, files, restrictions, userFollows, users } from '../../db/schema';
 import type { FileRecord } from '../../types/file.types';

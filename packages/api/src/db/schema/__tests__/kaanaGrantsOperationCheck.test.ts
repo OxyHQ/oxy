@@ -8,7 +8,7 @@
  * default, so it does not depend on the table's shape.
  */
 import { grantOperationSchema } from '@kaana.ai/contracts/internal';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { KAANA_GRANT_OPERATIONS } from '../kaanaGrants';
 

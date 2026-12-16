@@ -40,7 +40,7 @@ import {
   type FederationFollowState,
   type FederationFollowTargetKind,
 } from '@oxy.so/contracts';
-import { and, asc, eq, gt, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, or } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { blocks } from '../../db/schema/blocks';
 import { externalIdentities, externalIdentityActors } from '../../db/schema/externalIdentities';

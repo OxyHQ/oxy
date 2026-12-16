@@ -38,7 +38,7 @@
  */
 
 import type { AccountKind } from '@oxy.so/contracts';
-import { and, asc, eq, gt, isNull, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, type SQL } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis, getRedisClient } from '../config/redis';
 import { users } from '../db/schema/users';

@@ -39,8 +39,8 @@
  * turns that constraint into an answer rather than a 500.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { EXTERNAL_PAYMENT_KINDS, EXTERNAL_PAYMENT_PROVIDERS } from '@oxy.so/contracts';
 import { billingLedgerEntries } from './billingLedgerEntries';

@@ -20,7 +20,7 @@ import type { AgentKeyBinding } from './agentKeyAuthority.service';
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import {
   mcpOauthAccountLinkIntents,

@@ -18,7 +18,7 @@
  * belongs to the store module rather than to the platform.
  */
 
-import { index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 
 export const appCategories = pgTable(

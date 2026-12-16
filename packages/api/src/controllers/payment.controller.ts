@@ -24,7 +24,7 @@
  */
 
 import type { Response } from 'express';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from '@oxy.so/db/drizzle';
 import type { AuthRequest } from '../middleware/auth';
 import { getDb } from '../config/postgres';
 import { transactions } from '../db/schema/transactions';

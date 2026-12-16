@@ -7,7 +7,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applicationCredentialAuditEvents } from '../../db/schema/applicationCredentialAuditEvents';
 import { applicationCredentials } from '../../db/schema/applicationCredentials';

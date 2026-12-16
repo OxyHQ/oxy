@@ -52,7 +52,7 @@
  * Env: DATABASE_URL (required), BATCH_SIZE (default 500 folders per page).
  */
 
-import { and, asc, eq, gt, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, type SQL, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { mailboxes } from '../db/schema/mailboxes';
 import { logger } from '../utils/logger';

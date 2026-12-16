@@ -5,7 +5,7 @@
  * can import it without the services that create limitations.
  */
 
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../../config/postgres';
 import { accountLimitations } from '../../db/schema/copyrightStrikes';
 import { ApiError } from '../../utils/error';

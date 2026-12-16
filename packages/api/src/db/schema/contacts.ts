@@ -33,8 +33,8 @@
  * this index covers the query it does not.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, tsvector, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

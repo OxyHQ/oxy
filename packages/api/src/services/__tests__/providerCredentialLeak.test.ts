@@ -1,5 +1,5 @@
 import { providerConnectionSchema } from '@oxy.so/contracts';
-import { getTableColumns } from 'drizzle-orm';
+import { getTableColumns } from '@oxy.so/db/drizzle';
 import { inferenceProviderConnections } from '../../db/schema/inferenceProviderConnections';
 import { ProviderCredentialValue } from '../kaanaCredentialControl';
 import { containsDeep } from '../secretLeakProbe';

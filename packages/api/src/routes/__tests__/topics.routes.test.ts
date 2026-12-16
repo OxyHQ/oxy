@@ -16,7 +16,7 @@
 
 import express from 'express';
 import http from 'http';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 
 const mockAuthMiddleware = jest.fn();
 

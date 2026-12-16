@@ -3,7 +3,7 @@
  * (`colorPalette`, `themePalette`); a colour with no palette of the running engine is solved when it is read; the backfill counts first.
  */
 import { colorPalette, PALETTE_ENGINE } from '@oxy.so/bloom-language/paint-engine';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { colorPalettes } from '../../db/schema/colorPalettes';
 import {

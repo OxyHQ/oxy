@@ -1,7 +1,7 @@
 import { avatarKeepingMirror } from '../utils/federatedAvatar';
 import { sameObservedRow, updateUserObserved } from '../utils/observedUserWrite';
 import { ConflictError } from '../utils/error';
-import { and, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, ne, or, sql, type SQL } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';
 import {
   canonicalUserRedirects,

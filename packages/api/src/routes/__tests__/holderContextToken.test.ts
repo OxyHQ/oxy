@@ -5,7 +5,7 @@ import { deviceContextTokenV1ResponseSchema } from '@oxy.so/contracts';
 import { deviceContextTokenV1ResponseCheck } from '@oxy.so/contracts/client';
 import { OxyServices } from '@oxy.so/core';
 import express, { type Request } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));
 jest.mock('../../middleware/auth', () => ({

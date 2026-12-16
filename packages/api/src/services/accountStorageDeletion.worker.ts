@@ -60,7 +60,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from '@oxy.so/db/drizzle';
 import { applyPublicPrefix, isPublicKey, stripPublicPrefix } from '../config/cdn';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { FILE_LIVE_STATUSES, files } from '../db/schema/files';

@@ -30,7 +30,7 @@
  */
 
 import crypto from 'crypto';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from '@oxy.so/db/drizzle';
 import { INSTANCE_ACTOR_USERNAME } from '@oxy.so/federation';
 import { getDb } from '../../config/postgres';
 import { federationKeyPairs } from '../../db/schema/federationKeyPairs';

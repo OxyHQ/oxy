@@ -21,7 +21,7 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { safeFetch, SsrfRejection } from '@oxy.so/core/server';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from '@oxy.so/db/drizzle';
 import { getDb, type Database } from '../config/postgres';
 import { accountEventDeliveries, accountEvents } from '../db/schema/accountEvents';
 import { applications } from '../db/schema/applications';

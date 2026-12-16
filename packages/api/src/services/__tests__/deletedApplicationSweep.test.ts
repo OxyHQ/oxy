@@ -23,7 +23,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 
 const mockObjects = new Map<string, Buffer>();
 const mockS3 = {

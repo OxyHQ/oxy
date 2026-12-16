@@ -21,7 +21,7 @@
 
 import type { Request } from 'express';
 import type { PlatformClient } from '@oxy.so/contracts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';
 import { applicationRecognition } from '../db/schema/applicationRecognition';

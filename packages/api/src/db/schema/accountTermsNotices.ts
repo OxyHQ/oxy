@@ -18,8 +18,8 @@
  * are the whole record. Rows of past versions are kept as that record.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

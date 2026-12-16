@@ -35,7 +35,7 @@ import { recordBouncedDelivery } from '../services/emailDelivery.service';
 import type { EmailSuppressionReason } from '../db/schema/emailSuppressions';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { extractUsername } from '../config/email.config';
 import { tracedFetch } from '../utils/tracedFetch';
 

@@ -19,7 +19,7 @@
  * of its own, and the read is one indexed lookup per bearer.
  */
 
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';
 import { applications } from '../db/schema/applications';

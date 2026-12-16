@@ -11,7 +11,7 @@
  *   federation domain is never one.
  */
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { getDb } from '../../config/postgres';
 import { atprotoIdentities } from '../../db/schema/atprotoIdentities';

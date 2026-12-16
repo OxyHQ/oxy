@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import { accountMembers, applicationCredentials, applications, sessions } from '../../db/schema';
 import type { AccessTokenIdentity } from '../../utils/sessionUtils';

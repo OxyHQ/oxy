@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Request } from 'express';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));
 jest.mock('../../server', () => ({ __esModule: true, emitSessionUpdate: jest.fn() }));
 jest.mock('../../middleware/rateLimiter', () => ({

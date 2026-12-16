@@ -39,7 +39,7 @@
  * materialised path rather than three ideas about the shape of the tree.
  */
 
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import {
   costCenterSchema,

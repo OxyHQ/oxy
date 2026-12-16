@@ -51,7 +51,7 @@ jest.mock('../../services/updates/publish.service', () => ({
   listUpdates: jest.fn(),
 }));
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import {
   applicationCredentials,

@@ -2,7 +2,7 @@ import { hasServiceAuthority, hasServiceCapability } from '../utils/serviceAutho
 import { resolveLiveAgencyServicePrincipal } from '../services/agencyServicePrincipal.service';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import {
   organizationSchema,
   organizationListSchema,

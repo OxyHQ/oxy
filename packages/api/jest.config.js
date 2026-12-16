@@ -118,6 +118,9 @@ module.exports = {
     '^@oxy.so/db$': '<rootDir>/../db/src/index.ts',
     '^@oxy.so/db/migrate$': '<rootDir>/../db/src/migrate/index.ts',
     '^@oxy.so/db/expiry$': '<rootDir>/../db/src/expiry.ts',
+    '^@oxy.so/db/drizzle$': '<rootDir>/../db/src/drizzle/index.ts',
+    '^@oxy.so/db/drizzle/pg-core$': '<rootDir>/../db/src/drizzle/pg-core.ts',
+    '^@oxy.so/db/drizzle/postgres-js$': '<rootDir>/../db/src/drizzle/postgres-js.ts',
     '^@oxy.so/db/testing$': '<rootDir>/../db/src/testing.ts',
     '^@oxy.so/db/assert$': '<rootDir>/../db/src/assert/index.ts',
     // NodeNext source uses `.js` extensions on relative imports of TS files

@@ -25,7 +25,7 @@
  * by a DID document the user controls.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { linkedAccountOauthChallenges } from '../../db/schema/userLinkedAccounts';
 import { logger } from '../../utils/logger';

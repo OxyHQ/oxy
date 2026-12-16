@@ -42,8 +42,8 @@
  * serialisation.
  */
 
-import { and, desc, eq, isNull } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, desc, eq, isNull } from '@oxy.so/db/drizzle';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import { uuidv7 } from '@oxy.so/db';
 import {
   effectiveSameModelDeployment,

@@ -13,8 +13,8 @@ import {
   notInArray,
   or,
   sql,
-} from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import type {
   AccountKind,
   DeviceAccountContext,

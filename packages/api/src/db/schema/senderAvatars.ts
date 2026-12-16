@@ -27,8 +27,8 @@
  * what an expired row was always supposed to cause.
  */
 
-import { sql, type SQL } from 'drizzle-orm';
-import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql, type SQL } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { generatedId, timestamptz } from '@oxy.so/db';
 
 /** Where the avatar came from. `none` records a resolved absence, so it caches too. */

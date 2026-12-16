@@ -1,6 +1,6 @@
 /** Revalidate legacy bridge identity through the same Oxy discovery authority. */
 import { closeRedis } from '../src/config/redis';
-import { asc, gt, sql } from 'drizzle-orm';
+import { asc, gt, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import { externalIdentityActors } from '../src/db/schema/externalIdentities';
 import { users } from '../src/db/schema/users';

@@ -5,7 +5,7 @@
  * identity assertions use live session/context validation and propagate outages.
  */
 import type { InferenceEnvironment } from '@oxy.so/contracts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';
 import { applications } from '../db/schema/applications';

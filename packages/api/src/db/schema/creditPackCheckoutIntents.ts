@@ -1,6 +1,14 @@
 import { createdAt, timestamptz } from '@oxy.so/db';
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  uniqueIndex,
+} from '@oxy.so/db/drizzle/pg-core';
 import { users } from './users';
 
 /**

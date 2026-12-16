@@ -84,7 +84,7 @@
  * to grow an explicit retention decision.
  */
 
-import { type SQL, sql } from 'drizzle-orm';
+import { type SQL, sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   check,
@@ -93,7 +93,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { DEFAULT_BILLING_CURRENCY } from './billingSubscriptions';
 import { users } from './users';

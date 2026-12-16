@@ -67,7 +67,7 @@
  * already content-free; it keeps it that way.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import {
   type Grant,
   type GrantOperation,

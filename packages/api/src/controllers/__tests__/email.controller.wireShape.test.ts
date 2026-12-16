@@ -33,7 +33,7 @@ jest.mock('../../services/emailPushDelivery.service', () => ({
 
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { DEFAULT_MAILBOXES } from '../../config/email.config';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { mailboxes } from '../../db/schema/mailboxes';

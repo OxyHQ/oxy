@@ -7,7 +7,7 @@
  * hex `users.color` to an exact seed (`resolveProfileColor`).
  */
 import sharp from 'sharp';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from '@oxy.so/db/drizzle';
 import { hexFromArgb, seedsFromRgbBytes } from '@oxy.so/bloom/color-engine';
 import { getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';

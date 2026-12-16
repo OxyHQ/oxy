@@ -4,7 +4,7 @@ import { hasServiceAuthority } from '../utils/serviceAuthority';
 /** Present-requester approval within the existing capability ticket family. */
 import { createHash } from 'node:crypto';
 import { ApiError } from '../utils/error';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { canonicalCapabilityJson } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';

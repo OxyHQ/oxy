@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { type Transaction, getDb } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { appGrants } from '../db/schema/appGrants';

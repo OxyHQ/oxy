@@ -10,7 +10,7 @@
  */
 
 import { Router, type Response } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import {
   CONSOLE_TERMS_VERSION,
   acceptConsoleTermsInputSchema,

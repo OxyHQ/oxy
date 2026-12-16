@@ -1,5 +1,5 @@
 import { productDefinitionSchema, standalonePlusProduct } from '@oxy.so/contracts';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { CLARITY_BACKEND_APPLICATION_ID } from '../config/firstPartyApplications';
 import { INBOX_APPLICATION_ID } from '../config/inboxInference';
 import { getDb } from '../config/postgres';

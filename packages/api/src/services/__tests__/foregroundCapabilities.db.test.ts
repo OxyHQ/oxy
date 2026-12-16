@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import express, { type Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import request from 'supertest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { verifyCapabilityTicket } from '@oxy.so/core/server';
 import { createInternalCatalogMcpClient } from '../../../../mcp/src/index';
 

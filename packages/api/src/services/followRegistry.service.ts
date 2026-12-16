@@ -25,7 +25,7 @@
  * that the thing exists, and it is the operation that costs a scope.
  */
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { followNamespaces } from '../db/schema/followNamespaces';
 import { followTargetKinds, type FollowKindCapabilities } from '../db/schema/followTargetKinds';

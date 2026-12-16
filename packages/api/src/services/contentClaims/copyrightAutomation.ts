@@ -12,7 +12,7 @@
  *  - {@link processReceivedCopyrightClaims} is the sweep's net under all of it.
  */
 
-import { and, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, inArray, lte, sql } from '@oxy.so/db/drizzle';
 import { DMCA_NOTICE_ELEMENTS, type DmcaNoticeElementCode } from '@oxy.so/contracts';
 import { getDb, type Transaction } from '../../config/postgres';
 import {

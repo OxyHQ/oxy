@@ -6,7 +6,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { readResponseBody } from '@oxy.so/core/server';
 import { getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';

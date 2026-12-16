@@ -35,7 +35,7 @@ import express from 'express';
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 /** The account `authMiddleware` injects for the current test. */
 let currentUserId = '';

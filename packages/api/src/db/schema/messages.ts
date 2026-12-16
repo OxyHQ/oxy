@@ -42,7 +42,7 @@
  * never stripped — and no other column here holds an IP.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   bigint,
@@ -54,7 +54,7 @@ import {
   jsonb,
   pgTable,
   text,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { MESSAGE_CARD_TYPES } from '@oxy.so/contracts';
 import { createdAt, generatedId, timestamptz, tsvector, updatedAt } from '@oxy.so/db';
 import { mailboxes } from './mailboxes';

@@ -13,7 +13,7 @@
  * new size of an image) cannot stay unrestricted.
  */
 
-import { and, eq, isNotNull, isNull, lt, or } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, or } from '@oxy.so/db/drizzle';
 import { GEO_RESTRICTION_WORLDWIDE } from '@oxy.so/contracts';
 import { applyPublicPrefix, isServedPublicly } from '../../config/cdn';
 import { getDb, type DatabaseOrTransaction } from '../../config/postgres';

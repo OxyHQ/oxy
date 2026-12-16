@@ -58,8 +58,8 @@ import { enumValues } from './enumValues';
  * leave `account_balances.reserved_balance` permanently overstated.
  */
 
-import { sql } from 'drizzle-orm';
-import { bigint, check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { inferenceEnvironmentSchema, usageReservationStatusSchema } from '@oxy.so/contracts';
 import { applicationCredentials } from './applicationCredentials';

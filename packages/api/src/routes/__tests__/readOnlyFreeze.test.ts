@@ -14,7 +14,7 @@ import express from 'express';
 import type http from 'http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 
 process.env.ACCESS_TOKEN_SECRET = 'readonly-test-access-secret';
 process.env.REFRESH_TOKEN_SECRET = 'readonly-test-refresh-secret';

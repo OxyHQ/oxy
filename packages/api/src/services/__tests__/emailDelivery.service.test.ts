@@ -59,7 +59,7 @@ jest.mock('../inboxRealtime', () => ({
 }));
 
 import { createHash, randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { EMAIL_QUOTAS } from '../../config/email.config';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { sendMessageForUser } from '../../controllers/email.controller';

@@ -24,7 +24,7 @@ jest.mock('../../utils/logger', () => ({
   logger: { error: jest.fn(), info: jest.fn(), debug: jest.fn(), warn: jest.fn() },
 }));
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { USERS_PROTECTED_COLUMNS } from '../../db/schema/protectedColumns';
 import { users } from '../../db/schema/users';

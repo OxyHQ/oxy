@@ -40,8 +40,17 @@
  * (`composeModelReference` in `services/inferenceCatalogue.service.ts`).
  */
 
-import { sql } from 'drizzle-orm';
-import { check, date, index, integer, pgTable, text, unique, boolean } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  check,
+  date,
+  index,
+  integer,
+  pgTable,
+  text,
+  unique,
+  boolean,
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   createdAt,
   inList,

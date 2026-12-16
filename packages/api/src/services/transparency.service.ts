@@ -59,7 +59,7 @@ import type {
   TransparencyCheckpoint as TransparencyCheckpointDto,
   TransparencyInclusionProof,
 } from '@oxy.so/contracts';
-import { asc, desc, eq, gte, inArray } from 'drizzle-orm';
+import { asc, desc, eq, gte, inArray } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { isUniqueViolation } from '@oxy.so/db';
 import { repoHeads } from '../db/schema/repoHeads';

@@ -1,5 +1,5 @@
 /** Normalized trusted evidence only; not a financial ledger or remote verification. */
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   check,
   foreignKey,
@@ -9,7 +9,7 @@ import {
   text,
   integer,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList, timestamptz } from '@oxy.so/db';
 import {
   accessSubscriptionSources,

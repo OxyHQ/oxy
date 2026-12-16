@@ -1,6 +1,6 @@
 import { createdAt, timestamptz } from '@oxy.so/db';
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { users } from './users';
 
 /** A one-time order, independent of subscription offers and entitlements. */

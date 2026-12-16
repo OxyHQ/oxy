@@ -13,7 +13,7 @@ import { isSupervised } from './supervisionPolicy.service';
  * an app grant or scopes. No raw header can select a different account.
  */
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { appGrants } from '../db/schema/appGrants';
 import { applications } from '../db/schema/applications';

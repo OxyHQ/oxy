@@ -17,8 +17,8 @@
  * shadow user being purged later. `target_user_id` CASCADEs with the account.
  */
 
-import { check, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
+import { check, index, integer, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

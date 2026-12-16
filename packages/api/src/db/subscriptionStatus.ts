@@ -27,7 +27,7 @@
  * `now()`, which is not IMMUTABLE.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import type { Database } from '../config/postgres';
 
 /**

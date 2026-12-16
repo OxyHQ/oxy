@@ -44,8 +44,8 @@
  * under the reports.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList, updatedAt } from '@oxy.so/db';
 import { COST_CENTER_STATUSES } from '@oxy.so/contracts';
 import { users } from './users';

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { accountClosureFences } from '../../db/schema/accountClosureFences';
 import { applicationAccountTotals } from '../../db/schema/applicationAccountRegistrations';

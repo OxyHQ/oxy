@@ -8,7 +8,7 @@
 import type { OptionalUserOrServiceRequest } from '../middleware/optionalAuth';
 import { showAsCallerApplication } from '../utils/callerAppProfile';
 import type { Request, Response, NextFunction } from 'express';
-import { and } from 'drizzle-orm';
+import { and } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { peopleSearchPlan, servePeopleSearch } from '../services/peopleSearchMode.service';

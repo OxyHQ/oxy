@@ -28,7 +28,7 @@
  *   against the same snapshot the foreign keys are enforced in.
  */
 
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from '@oxy.so/db/drizzle';
 import { createHash } from 'node:crypto';
 import type {
   AssetInitItem,

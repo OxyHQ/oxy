@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile, readlink, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb } from '../src/config/postgres';
 import { applications } from '../src/db/schema/applications';
 import { applicationCredentials } from '../src/db/schema/applicationCredentials';

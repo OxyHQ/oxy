@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from '@oxy.so/db/drizzle';
 import type { PostalAddress, PostalAddressInput, PostalAddressUpdate } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { users } from './schema/users';

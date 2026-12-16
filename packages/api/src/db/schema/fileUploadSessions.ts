@@ -46,7 +46,7 @@
  * uploads only what is missing.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   boolean,
@@ -57,7 +57,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { files, FILE_VISIBILITIES } from './files';
 import { storageByteReservations } from './storageByteReservations';

@@ -3,7 +3,7 @@
  * Consolidates validation logic used across controllers and routes
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { NotFoundError, BadRequestError, ValidationError } from './error';

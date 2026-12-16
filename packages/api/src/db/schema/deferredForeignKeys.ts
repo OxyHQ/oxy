@@ -79,7 +79,7 @@ import { identityLinkRequests } from './identityLinkRequests';
 import { mastodonAppRegistrations } from './userLinkedAccounts';
 import { federatedAccountMoves } from './federatedAccountMoves';
 import { inferenceCatalogueBlocklist } from './inferenceCatalogueSync';
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import type { PgColumn, PgTable } from '@oxy.so/db/drizzle/pg-core';
 import type { DeferredForeignKey } from '@oxy.so/db/assert';
 import { appAffinitySeenEvents } from './appAffinitySeenEvents';
 import { appEndorsementEdges } from './appEndorsementEdges';

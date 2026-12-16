@@ -26,7 +26,7 @@
  * the account: deleting the account (or resetting the keychain) leaves nothing.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   check,
@@ -38,7 +38,7 @@ import {
   text,
   unique,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   KEYCHAIN_ENROLLMENT_STATUSES,
   KEYCHAIN_PLATFORMS,

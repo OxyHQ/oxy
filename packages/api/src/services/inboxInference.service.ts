@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import type { InferenceError, InferenceMessage, ResponseFormat } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { INBOX_APPLICATION_ID, INBOX_ROUTING_PROFILE_ID } from '../config/inboxInference';

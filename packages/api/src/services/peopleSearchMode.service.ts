@@ -10,7 +10,7 @@
  */
 
 import { sqlStateOf } from '@oxy.so/db';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { peopleSearchFoldedRollout } from '../config/peopleSearchFlags';
 import { getDb } from '../config/postgres';
 import { peopleSearchBackfills } from '../db/schema/peopleSearch';

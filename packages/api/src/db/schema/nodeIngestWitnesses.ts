@@ -23,7 +23,7 @@
  * has.
  */
 
-import { index, pgTable, text } from 'drizzle-orm/pg-core';
+import { index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { signedRecords } from './signedRecords';
 import { users } from './users';

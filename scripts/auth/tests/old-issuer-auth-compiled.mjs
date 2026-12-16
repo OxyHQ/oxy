@@ -16,7 +16,7 @@ assert.match(url.pathname, /^\/oxy_rehearsal_1519_[a-f0-9]{16}$/);
 assert.equal(process.env.NODE_ENV, 'production');
 assert.equal(process.env.OXY_API_URL, 'https://api.oxy.so');
 const require = createRequire(resolve(root, 'packages/api/package.json'));
-const { sql } = require('drizzle-orm');
+const { sql } = require('@oxy.so/db/drizzle');
 const { users } = require(resolve(root, 'packages/api/dist/db/schema/users.js'));
 const { getDb, connectPostgres, closePostgres } = require(
   resolve(root, 'packages/api/dist/config/postgres.js'),

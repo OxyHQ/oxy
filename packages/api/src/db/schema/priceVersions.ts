@@ -86,7 +86,7 @@ import { enumValues } from './enumValues';
  * at. That is the exposure, and it is smaller than the audit trail's.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   check,
@@ -96,7 +96,7 @@ import {
   text,
   uniqueIndex,
   type AnyPgColumn,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { priceVersionStatusSchema, USAGE_UNITS } from '@oxy.so/contracts';
 import { currencyCode, currencyCodeCheck, exactAmount } from './ledgerColumns';

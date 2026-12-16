@@ -1,5 +1,5 @@
 /** Product-specific cosmetic permission. Generic bundle premium is never authority. */
-import { and, eq, gt, lte, inArray } from 'drizzle-orm';
+import { and, eq, gt, lte, inArray } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { billingSubscriptions, subscriptions, accountClosureFences } from '../db/schema';
 import { loadProductBillingCatalogue } from './productBillingCatalogue.service';

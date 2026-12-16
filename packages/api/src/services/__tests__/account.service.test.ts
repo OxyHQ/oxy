@@ -14,7 +14,7 @@ import { insertAccountFixture } from '../../db/__fixtures__/accountIdentity';
  * The whole run shares one database, so every test mints its own accounts.
  */
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import {
   ACCOUNT_CATEGORY_IDS,
   CHILD_ACCOUNT_KINDS,

@@ -4,7 +4,7 @@
  */
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { accountMembers } from '../../db/schema/accountMembers';

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applicationCredentials, excludeWorkloadRows } from '../db/schema/applicationCredentials';
 import { NotFoundError } from '../utils/error';

@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, sql } from "@oxy.so/db/drizzle";
 import { closePostgres, connectPostgres, getDb } from "../src/config/postgres";
 import {
   inferenceModelRevisions,

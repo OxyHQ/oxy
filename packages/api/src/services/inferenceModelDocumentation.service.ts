@@ -54,7 +54,7 @@
  * constraint that makes a customer's pin definite.
  */
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from '@oxy.so/db/drizzle';
 import { isUniqueViolation } from '@oxy.so/db';
 import {
   type AliaModelReleaseManifest,

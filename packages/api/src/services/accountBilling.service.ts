@@ -46,7 +46,7 @@
  * holding a `claimed` result may talk to the processor.
  */
 
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import {
   accountBillingStateSchema,

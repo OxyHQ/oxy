@@ -19,7 +19,7 @@
  * lossy parse at ingest and invent a precision the publisher never claimed.
  */
 
-import { pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { inferenceModelRevisions } from './inferenceModelRevisions';
 

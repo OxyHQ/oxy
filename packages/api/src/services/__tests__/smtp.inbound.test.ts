@@ -32,7 +32,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { inArray, sql } from 'drizzle-orm';
+import { inArray, sql } from '@oxy.so/db/drizzle';
 import type { SMTPServerDataStream, SMTPServerSession } from 'smtp-server';
 
 import * as postgres from '../../config/postgres';

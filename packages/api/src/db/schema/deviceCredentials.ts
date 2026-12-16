@@ -59,8 +59,8 @@
  * a new one nobody holds.
  */
 
-import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { type AnyPgColumn, check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 import { deviceSessions } from './deviceSessions';

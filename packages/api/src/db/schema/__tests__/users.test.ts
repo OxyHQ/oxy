@@ -14,7 +14,7 @@ import { insertAccountFixtures } from '../../__fixtures__/accountIdentity';
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { maybeHashEmail, maybeHashPhone } from '../../../utils/contactHash';
 import { USER_COLOR_PRESETS, randomUserColor, users } from '../users';

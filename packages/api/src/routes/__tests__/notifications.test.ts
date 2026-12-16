@@ -21,7 +21,7 @@ import express from 'express';
 import http from 'http';
 import type { AddressInfo } from 'net';
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq } from '@oxy.so/db/drizzle';
 
 /** Identity the mocked bearer middleware resolves. */
 const mockBearerUser = { current: '' };

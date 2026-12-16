@@ -15,7 +15,7 @@
 
 import { isOwnAtprotoDid } from './federation/atprotoIdentity.service';
 import { replaceSourceProfileLinks } from './profileLinks.service';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import {
   blueskyHandleFromUsername,
   BSKY_NETWORK_DOMAIN,

@@ -15,7 +15,7 @@ import express from 'express';
 import http from 'http';
 import type { AddressInfo } from 'net';
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { avatarCharacterFor, type AvatarCharacter } from '@oxy.so/contracts';
 
 let actingUserId = '';

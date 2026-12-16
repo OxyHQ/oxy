@@ -23,7 +23,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const OPERATOR_ID = '6a0000000000000000000001';
 const ORG_ID = '6a0000000000000000000010';

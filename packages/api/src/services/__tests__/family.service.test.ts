@@ -7,7 +7,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
  * another test's rows.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { familyMembers } from '../../db/schema/families';
 import { users } from '../../db/schema/users';

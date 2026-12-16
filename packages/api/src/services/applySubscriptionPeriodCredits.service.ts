@@ -1,5 +1,5 @@
 /** Receipt, cap assignment and per-grant credits share one rollback boundary. */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { billingSubscriptions } from '../db/schema/billingSubscriptions';
 import {

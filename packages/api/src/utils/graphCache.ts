@@ -1,6 +1,6 @@
 import { getDb } from '../config/postgres';
 import { externalIdentities, canonicalUserRedirects } from '../db/schema/externalIdentities';
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 /**
  * Viewer-Graph Cache
  *

@@ -23,7 +23,7 @@
  * answering a narrower question is the failure mode this table exists to avoid.
  */
 
-import { and, asc, desc, eq, isNotNull, sql, type Column, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, sql, type Column, type SQL } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { qualified } from '@oxy.so/db';
 import { userLocations } from '../db/schema/userLocations';

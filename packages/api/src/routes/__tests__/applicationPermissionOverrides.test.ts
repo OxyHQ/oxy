@@ -32,7 +32,7 @@ import express from 'express';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 jest.mock('../../middleware/auth', () => ({
   authMiddleware: (

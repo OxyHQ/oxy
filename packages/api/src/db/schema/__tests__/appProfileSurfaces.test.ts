@@ -17,8 +17,8 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { eq, inArray } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/postgres-js';
+import { eq, inArray } from '@oxy.so/db/drizzle';
+import { drizzle } from '@oxy.so/db/drizzle/postgres-js';
 import postgres, { type Sql } from 'postgres';
 import { DATABASE_CASING } from '@oxy.so/db';
 import type { Database } from '../../../config/postgres';

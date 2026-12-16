@@ -13,7 +13,7 @@
  *   5. the health check backing GET /health reports a live database
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { checkPostgresHealth, closePostgres, connectPostgres, getDb } from '../../config/postgres';
 
 /** Global setup names every throwaway database with this prefix. */

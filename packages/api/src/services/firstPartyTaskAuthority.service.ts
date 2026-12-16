@@ -4,7 +4,7 @@ import {
   catalogToolAllowsActor,
   type FirstPartyExecutionAuthorizationInput,
 } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { users } from '../db/schema/users';

@@ -10,7 +10,7 @@ import { routeMetricsMiddleware, stopRouteMetrics } from './middleware/routeMetr
 import express from 'express';
 import { oxyTrustProxy } from '@oxy.so/core/server';
 import http from 'node:http';
-import { count, ne, sql } from 'drizzle-orm';
+import { count, ne, sql } from '@oxy.so/db/drizzle';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 import profilesRouter from './routes/profiles';
 import usersRouter from './routes/users';

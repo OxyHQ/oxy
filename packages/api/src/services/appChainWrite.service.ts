@@ -51,7 +51,7 @@
  * environment that cannot sign must not accept writes it will silently drop.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';

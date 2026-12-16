@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import type { Peable } from '@peable.to/sdk';
 import { getDb, type Transaction } from '../config/postgres';
 import {

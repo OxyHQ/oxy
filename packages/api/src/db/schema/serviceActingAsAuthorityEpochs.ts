@@ -4,8 +4,8 @@
  * mistake a new grant for the old one (ABA). Bump in the grant/revoke transaction.
  * User/application deletion cascades because those UUID identities cease to exist.
  */
-import { sql } from 'drizzle-orm';
-import { bigint, check, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, check, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

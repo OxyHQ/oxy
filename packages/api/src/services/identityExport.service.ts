@@ -53,7 +53,7 @@
  * `formatUserResponse` remains the second, independent gate.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { canonicalize } from '@oxy.so/protocol';
 import type {
   ExportBundle,

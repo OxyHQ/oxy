@@ -1,5 +1,5 @@
 import { withContentHashLock } from './contentHashLock';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import type { DatabaseOrTransaction, Transaction } from '../config/postgres';
 import { randomUUID } from 'crypto';
 import type { FileOwnerColumns, FileRecord, NewFileVariant } from '../types/file.types';

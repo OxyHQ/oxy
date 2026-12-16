@@ -7,7 +7,7 @@
  * a refusal writes nothing; and the window rolls.
  */
 
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 
 const readStatus = jest.fn();
 jest.mock('../identitySignals/crowdSource', () => ({

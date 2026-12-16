@@ -1,5 +1,5 @@
 import type { Peable, TaxTransaction } from '@peable.to/sdk';
-import { and, eq, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, isNull, lte, or } from '@oxy.so/db/drizzle';
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import { getDb } from '../config/postgres';
 import { mentionBoostCheckoutIntents as intents } from '../db/schema/mentionBoostCheckoutIntents';

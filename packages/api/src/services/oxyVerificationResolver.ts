@@ -17,7 +17,7 @@
  * passes BOTH the custodial-key check and the signature check.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import type { ResolvedVerificationMethods, VerificationMethodResolver } from '@oxy.so/protocol';
 import { OXY_DID, parseUserDid } from './did.service';
 import { getDb } from '../config/postgres';

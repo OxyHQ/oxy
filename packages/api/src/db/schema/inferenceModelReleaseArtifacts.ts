@@ -26,8 +26,8 @@
  * wrote both in one transaction.
  */
 
-import { sql } from 'drizzle-orm';
-import { bigint, check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { inferenceModelReleases } from './inferenceModelReleases';
 

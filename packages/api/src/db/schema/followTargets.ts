@@ -28,7 +28,7 @@
  * the thing, never a source of truth about it.
  */
 
-import { index, jsonb, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { index, jsonb, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { followTargetKinds } from './followTargetKinds';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
