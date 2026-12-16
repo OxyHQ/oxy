@@ -4,6 +4,7 @@
  * user's ActivityPub aliases from it.
  */
 
+import { atprotoIdentityByDid } from '../federation/atprotoIdentity.service';
 import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { isUniqueViolation } from '@oxy.so/db';
 import type { LinkedAccount, ServiceLinkedAccount } from '@oxy.so/contracts';
@@ -93,6 +94,13 @@ async function recordLinkedAccount(
     .for('update')
     .limit(1);
   if (live && live.userId !== userId) throw new LinkedAccountAlreadyClaimed();
+  // A Bluesky identity Mention publishes for another account is that account's,
+  // and nobody can prove it over OAuth anyway (its password is never handed out):
+  // refused like a live claim, so one DID never names two people.
+  if (account.network === 'atproto') {
+    const published = await atprotoIdentityByDid(account.accountKey);
+    if (published && published.userId !== userId) throw new LinkedAccountAlreadyClaimed();
+  }
   if (live) {
     await tx
       .update(userLinkedAccounts)
