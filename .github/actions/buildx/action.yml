@@ -1,0 +1,49 @@
+name: Buildx builder
+description: >-
+  docker buildx's docker-container builder with nothing on Docker Hub's path:
+  the builder image comes from Google's Docker Hub mirror, pinned by digest, and
+  the builder pulls docker.io base images through that mirror first.
+
+# The ONE definition of an Oxy image builder, for every repository's deploy
+# (`uses: OxyHQ/oxy/.github/actions/buildx@main` in place of
+# `docker/setup-buildx-action`).
+#
+# Why: setup-buildx-action boots its builder from `moby/buildkit:buildx-stable-1`
+# on Docker Hub, through the runner's own Docker Hub login. On 2026-12-16 that
+# login failed for every pull ("unauthorized: incorrect username or password",
+# then "toomanyrequests: too many failed login attempts") and Allo's backend
+# could not deploy five times in a row while nothing was wrong with Allo.
+#
+# What changes:
+# - The builder image is `mirror.gcr.io/moby/buildkit` at a pinned digest. A
+#   digest names the bytes, so the mirror can only serve the image we pinned
+#   (other Oxy repositories already pin the same digest from Docker Hub).
+# - `[registry."docker.io"] mirrors` makes the builder fetch every docker.io
+#   image (the Dockerfiles' `FROM`, all digest-pinned) from mirror.gcr.io first
+#   and fall back to Docker Hub only when the mirror lacks it, never the reverse.
+#   The mirror is asked anonymously, so the runner's Docker Hub login is not on
+#   that path.
+#
+# Refresh the pin with the buildkit release you mean to run: the digest is the
+# multi-platform index of `moby/buildkit:<version>`, checked on mirror.gcr.io
+# (`curl -sI https://mirror.gcr.io/v2/moby/buildkit/manifests/sha256:<digest>`).
+inputs:
+  buildkit-image:
+    description: The buildkit image the builder runs. Callers never pass it.
+    default: mirror.gcr.io/moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+
+outputs:
+  name:
+    description: The builder's name.
+    value: ${{ steps.buildx.outputs.name }}
+
+runs:
+  using: composite
+  steps:
+    - id: buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        driver-opts: image=${{ inputs.buildkit-image }}
+        buildkitd-config-inline: |
+          [registry."docker.io"]
+            mirrors = ["mirror.gcr.io"]
