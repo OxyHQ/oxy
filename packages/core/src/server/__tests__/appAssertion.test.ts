@@ -4,7 +4,8 @@
  * A service reads the application a request comes from ONLY through this
  * verification, so every way to forge, stretch or move an assertion reads as
  * no app: a wrong signature, issuer, audience or type, another person's or
- * another session's assertion, an expired one, a JWKS that cannot answer.
+ * another session's assertion, an expired one. A JWKS that cannot answer is
+ * neither: `OxyJwksUnavailableError`, so the service says "try again".
  */
 
 import { generateKeyPairSync, randomUUID, sign as signBytes } from 'node:crypto';
@@ -16,6 +17,7 @@ import {
   verifyOxyAppAssertion,
   type OxyAppAssertionClaims,
 } from '../appAssertion';
+import { OxyJwksUnavailableError } from '../jwks';
 
 const NOW = new Date('2026-10-16T12:00:00.000Z');
 const NOW_SECONDS = Math.floor(NOW.getTime() / 1000);
@@ -175,9 +177,17 @@ describe('verifyAppAssertion', () => {
     ).resolves.toBeNull();
   });
 
-  it('reads no app when the JWKS cannot be read', async () => {
+  it('says the keys cannot be read when the JWKS cannot answer: transient, never "no app"', async () => {
     await expect(
       verify(sign(), {
+        resolvePublicKey: async () => {
+          throw new Error('JWKS down');
+        },
+      }),
+    ).rejects.toBeInstanceOf(OxyJwksUnavailableError);
+    // A malformed token never reaches the key set: still no app, whatever the JWKS does.
+    await expect(
+      verify('not-a-token', {
         resolvePublicKey: async () => {
           throw new Error('JWKS down');
         },

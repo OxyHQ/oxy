@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 7.91.0
+
+Same `@oxy.so/contracts`.
+
+### Changed
+
+- **An app assertion whose keys cannot be read is "try again", never "no app".** `verifyAppAssertion` throws `OxyJwksUnavailableError` when Oxy's JWKS cannot be read and no key set read within `JWKS_MAX_STALE_MS` (6 hours) holds the token's key, or when a `resolvePublicKey` passed in throws. It still returns `null` for every token that is not valid. A service answers 503 on the error instead of refusing the app (Allo refused a device registration with a permanent 403 during an Oxy outage). Callers that want the old reading catch it: `verifyAppAssertion(...).catch(() => null)`.
+- **`createOxyJwksKeyResolver` keeps the last-known-good key set.** Past its five-minute cache window, while the set cannot be read, a key the last set held is still served for up to 6 hours; past that, or for a key it lacks (a rotation during an outage), it throws `OxyJwksUnavailableError` instead of resolving to `undefined`. A failed read is retried at most every five seconds. A fresh set still resolves an unknown `kid` to `undefined`. Capability tickets keep their reading (a key set that cannot be read is `unknown_key`).
+
+### Added
+
+- `OxyJwksUnavailableError` and `JWKS_MAX_STALE_MS` from `@oxy.so/core/server`.
+
 ## 7.90.0
 
 Same `@oxy.so/contracts`.

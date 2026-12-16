@@ -11,6 +11,10 @@ import { createPublicKey, type KeyObject } from 'node:crypto';
 const KEY_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 const JWKS_CACHE_MS = 5 * 60 * 1000;
 const JWKS_REFRESH_FLOOR_MS = 60 * 1000;
+/** After a failed read, the next attempt waits at least this long: an outage is not a fetch per request. */
+const JWKS_RETRY_FLOOR_MS = 5 * 1000;
+/** How long the last key set read stays usable while Oxy's JWKS cannot be read (last-known-good). */
+export const JWKS_MAX_STALE_MS = 6 * 60 * 60 * 1000;
 const JWKS_FETCH_TIMEOUT_MS = 5_000;
 const JWKS_MAX_BYTES = 64 * 1024;
 const JWKS_MAX_KEYS = 20;
@@ -49,6 +53,22 @@ function parseJwks(value: unknown): Map<string, KeyObject> {
   return result;
 }
 
+/**
+ * Oxy's key set could not be read (unreachable, an error status, a malformed or oversized answer) and no key set read
+ * within {@link JWKS_MAX_STALE_MS} holds the key asked for. Transient: the token is neither valid nor invalid, so a
+ * caller answers "try again" (503), never "refused".
+ */
+export class OxyJwksUnavailableError extends Error {
+  /** What failed underneath (the fetch, the status, the parse). */
+  readonly cause?: unknown;
+
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message);
+    this.name = 'OxyJwksUnavailableError';
+    this.cause = options?.cause;
+  }
+}
+
 export interface OxyJwksKeyResolverOptions {
   readonly jwksUrl: string;
   readonly fetch?: typeof fetch;
@@ -56,9 +76,14 @@ export interface OxyJwksKeyResolverOptions {
 }
 
 /**
- * Cached Ed25519 JWKS resolver. An unknown `kid` refreshes at most once a
- * minute, so a flood of forged key ids cannot turn into a flood of fetches. A
- * failed refresh keeps serving keys that are still inside their cache window.
+ * Cached Ed25519 JWKS resolver.
+ *
+ * - A key in a key set read within the last five minutes is served from the cache; an unknown `kid` against a fresh
+ *   set resolves to `undefined` (no such key: the token is invalid), and refreshes at most once a minute, so a flood of
+ *   forged key ids cannot turn into a flood of fetches.
+ * - When the set cannot be read, the last one read is still served for up to {@link JWKS_MAX_STALE_MS}
+ *   (last-known-good). Past that, or for a key it does not hold, the resolver throws {@link OxyJwksUnavailableError}:
+ *   "cannot say", never "no such key". A failed read is retried at most every five seconds.
  */
 export function createOxyJwksKeyResolver(
   options: OxyJwksKeyResolverOptions,
@@ -66,8 +91,11 @@ export function createOxyJwksKeyResolver(
   const fetchImpl = options.fetch ?? fetch;
   const clock = options.clock ?? Date.now;
   let keys = new Map<string, KeyObject>();
-  let expiresAt = 0;
+  /** When `keys` was read; it is fresh until `fetchedAt + JWKS_CACHE_MS`. */
+  let fetchedAt = Number.NEGATIVE_INFINITY;
   let lastAttemptAt = Number.NEGATIVE_INFINITY;
+  /** Why the last read failed, or `null` when it succeeded. */
+  let lastFailure: unknown = null;
   let pending: Promise<void> | undefined;
 
   const refresh = async (): Promise<void> => {
@@ -88,7 +116,11 @@ export function createOxyJwksKeyResolver(
         if (Buffer.byteLength(body, 'utf8') > JWKS_MAX_BYTES)
           throw new Error('JWKS exceeds the size limit');
         keys = parseJwks(JSON.parse(body) as unknown);
-        expiresAt = clock() + JWKS_CACHE_MS;
+        fetchedAt = clock();
+        lastFailure = null;
+      } catch (error) {
+        lastFailure = error;
+        throw error;
       } finally {
         clearTimeout(timer);
       }
@@ -102,15 +134,24 @@ export function createOxyJwksKeyResolver(
 
   return async (keyId: string) => {
     const now = clock();
+    const fresh = fetchedAt + JWKS_CACHE_MS > now;
     const cached = keys.get(keyId);
-    if (cached && expiresAt > now) return cached;
-    if (expiresAt <= now || now - lastAttemptAt >= JWKS_REFRESH_FLOOR_MS) {
+    if (cached && fresh) return cached;
+    const floor = fresh ? JWKS_REFRESH_FLOOR_MS : JWKS_RETRY_FLOOR_MS;
+    if (now - lastAttemptAt >= floor) {
       try {
         await refresh();
       } catch {
-        // Fall through: a still-valid cached key is served, anything else is unknown.
+        // Decided below: the last-known-good set, or "cannot say".
       }
     }
-    return expiresAt > clock() ? keys.get(keyId) : undefined;
+    const at = clock();
+    // A fresh set (just read, or read within the cache window) answers for every key id, unknown ones included.
+    if (fetchedAt + JWKS_CACHE_MS > at) return keys.get(keyId);
+    const lastKnownGood = fetchedAt + JWKS_MAX_STALE_MS > at ? keys.get(keyId) : undefined;
+    if (lastKnownGood) return lastKnownGood;
+    throw new OxyJwksUnavailableError(`Oxy's JWKS cannot be read (${options.jwksUrl})`, {
+      cause: lastFailure,
+    });
   };
 }
