@@ -32,6 +32,20 @@ jest.mock('../../middleware/auth', () => {
     },
   };
 });
+/** Set to answer the live consumer as one of Oxy's own workloads (ADR 0066), which a credential fixture cannot be. */
+let mockFirstPartyConsumer = false;
+jest.mock('../../services/agencyServicePrincipal.service', () => {
+  const actual = jest.requireActual('../../services/agencyServicePrincipal.service');
+  return {
+    ...actual,
+    resolveLiveAgencyServicePrincipal: async (token: ServiceTokenPayload) => {
+      const live = await actual.resolveLiveAgencyServicePrincipal(token);
+      return live && mockFirstPartyConsumer
+        ? { ...live, authority: 'first_party', scopes: undefined }
+        : live;
+    },
+  };
+});
 jest.mock('../../middleware/rateLimiter', () => ({
   rateLimit: () => (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
@@ -142,6 +156,20 @@ it('requires actual bearer proof, exact session and consumer binding, then live 
   const good = await post('/service/session', input);
   expect(good.status).toBe(200);
   expect(good.body.user.id).toBe(child);
+  // The Oxy device goes to Oxy's own services only, never to an external consumer.
+  const [row] = await getDb()
+    .select({ deviceId: sessions.deviceId })
+    .from(sessions)
+    .where(eq(sessions.sessionId, current.sessionId));
+  expect(good.body.deviceId).toBeUndefined();
+  mockFirstPartyConsumer = true;
+  try {
+    const own = await post('/service/session', input);
+    expect(own.status).toBe(200);
+    expect(own.body.deviceId).toBe(row.deviceId);
+  } finally {
+    mockFirstPartyConsumer = false;
+  }
   const [otherApp] = await getDb()
     .insert(applications)
     .values({ name: 'Other consumer', ownerAccountId: guardian })
