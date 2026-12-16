@@ -1,0 +1,21 @@
+name: No Docker Hub
+description: >-
+  Fails when a workflow or composite action of the calling repository pulls an
+  image from Docker Hub anonymously (services, job containers, docker:// steps,
+  setup-buildx-action's default builder, docker pull, --driver-opt image=).
+
+# The ONE guard, for every Oxy repository's CI (`uses: OxyHQ/oxy/.github/actions/no-docker-hub@main`
+# in a job of its own, after checkout). Docker Hub rate-limits anonymous pulls (429) and the
+# runner's Docker Hub login failed outright on 2026-12-16: either stopped CI and deploys in
+# Allo, oxy, Mention and Gemies. What to use instead is in check.ts's header.
+#
+# It runs its own Bun so it never depends on the caller's toolchain; give it a job of its own
+# so the Bun it installs is not the one the caller's later steps use.
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.5
+    - shell: bash
+      run: bun "$GITHUB_ACTION_PATH/check.ts" "$GITHUB_WORKSPACE"

@@ -8,11 +8,18 @@ export { isLoopbackOrigin } from '@oxy.so/contracts/client';
 import { CENTRAL_IDP_APEX } from './authWebUrl';
 import { registrableApex } from './registrableApex';
 
-/** Official first-party registrable apexes (mirrors API trusted origins). */
+/**
+ * Official first-party registrable apexes (mirrors API trusted origins). Every
+ * subdomain of one of these counts as official, so an apex is listed only when
+ * Oxy's apps own all of its names.
+ *
+ * mention.earth is NOT one: since 2026-12-13 its subdomains are Mention users'
+ * Bluesky handles (`<username>.mention.earth`, Mention docs/bluesky-native.md),
+ * and the apex only redirects to mention.org.
+ */
 const OFFICIAL_APEXES = new Set([
   'oxy.so',
   'fairco.in',
-  'mention.earth',
   'mention.org',
   'homiio.com',
   'alia.onl',

@@ -1,0 +1,10 @@
+[
+  {
+    "where": ".github/workflows/forge-candidate-image-proof.yml jobs.candidate-image.steps[2]",
+    "why": "Frozen security evidence: scripts/forge-remediation-proof-proposal.mjs pins this run's exact step names and the workflow's blob, so changing the builder step invalidates the recorded Forge proof. Runs only on pull requests that touch patches/, package.json or bun.lock."
+  },
+  {
+    "where": ".github/workflows/forge-queue-image-inspection.yml jobs.inspection.steps[2]",
+    "why": "The same Forge proof's queue-image inspection; its build job runs only while the committed Forge audit policy is ACTIVE (scripts/forge-audit-policy.mjs)."
+  }
+]
