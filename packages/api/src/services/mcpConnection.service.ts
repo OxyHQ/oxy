@@ -22,6 +22,7 @@ import type { AgentKeyBinding } from './agentKeyAuthority.service';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
+import { getAuthWebOrigin } from '../config/env';
 import {
   mcpOauthAccountLinkIntents,
   mcpOauthClients,
@@ -90,7 +91,7 @@ function sha256(value: string): string {
 }
 
 function authOrigin(): string {
-  return (process.env.OXY_AUTH_URL ?? 'https://auth.oxy.so').replace(/\/$/, '');
+  return (process.env.OXY_AUTH_URL ?? getAuthWebOrigin()).replace(/\/$/, '');
 }
 
 /**

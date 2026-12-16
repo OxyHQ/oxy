@@ -1,4 +1,5 @@
 import { urlCheck, utf16MaxLength, utf16MinLength } from '@oxy.so/contracts';
+import { getAuthWebOrigin } from '../config/env';
 import { readSessionAgentBinding } from '../services/agentKeyAuthority.service';
 import express, { type Request, type Response } from 'express';
 import { and, desc, eq, isNull } from 'drizzle-orm';
@@ -56,7 +57,7 @@ export const mcpOAuthDiscoveryRouter = express.Router();
 
 const issuer = (): string => (process.env.OXY_API_URL ?? 'https://api.oxy.so').replace(/\/$/, '');
 const authorizationEndpoint = (): string =>
-  new URL('/authorize', process.env.OXY_AUTH_URL ?? 'https://auth.oxy.so').toString();
+  new URL('/authorize', process.env.OXY_AUTH_URL ?? getAuthWebOrigin()).toString();
 
 // These limiters key on the caller's IP. Every MCP client connection registers its own
 // client and then reads it back, and every user of one MCP client (an AI app's backend,

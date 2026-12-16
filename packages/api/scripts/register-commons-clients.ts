@@ -1,17 +1,14 @@
 #!/usr/bin/env bun
 /**
- * Idempotent admin script: register the two production `Application` client ids
- * required by the "Sign in with Oxy" feature —
+ * Idempotent admin script: register the production `Application` client id
+ * required by the "Sign in with Oxy" feature: Commons by Oxy, the native
+ * self-sovereign identity wallet whose `OxyProvider clientId`
+ * (`EXPO_PUBLIC_OXY_CLIENT_ID` in `packages/commons/constants/oxy.ts`) must be a
+ * real registered public `ApplicationCredential`. (It also registered "Oxy Auth"
+ * until the auth app joined accounts: that record is retired by the seed,
+ * `legacyNames` on "Oxy Accounts".)
  *
- *   1. Commons by Oxy  — the native self-sovereign identity wallet whose
- *      `OxyProvider clientId` (`EXPO_PUBLIC_OXY_CLIENT_ID` in
- *      `packages/commons/constants/oxy.ts`) must be a real registered public
- *      `ApplicationCredential`.
- *   2. Oxy Auth        — the third-party OAuth IdP app, which ALSO acts as its
- *      own Relying Party for the Sign-in-with-Oxy QR handoff and therefore
- *      needs a public client id + its own redirect origins.
- *
- * Both Applications live in the production "Oxy" team workspace, owned by the
+ * The Application lives in the production "Oxy" team workspace, owned by the
  * platform user `oxy`. For each app this UPSERTS (never duplicates on re-run):
  *   - Application       keyed by (name + createdByUserId = oxyId)
  *   - a single owner AccountMember for oxy on the Oxy org account (app access
@@ -27,12 +24,6 @@
  * `POST /auth/session/deliver/:authorizeCode` (automatic push delivery of a
  * pending sign-in request). Capabilities are UNIONed into an existing record,
  * never stripped.
- *
- * The "Oxy Auth" app is the SAME record seeded by
- * `scripts/seed-oxy-applications.ts` (idempotency key is name + owner). This
- * script reuses that record and its credential; the only delta is that it UNIONS
- * the auth-RP redirect origins into `redirectUris` (the seed already registers
- * `https://auth.oxy.so`; this script is idempotent if that origin is present).
  *
  * Safety:
  *   - No deletes, no drops. Existing redirectUris/scopes are UNIONed, never
@@ -63,7 +54,6 @@
  *
  * Output (non-secret client ids — safe to log and parse from ECS task logs):
  *   COMMONS_CLIENT_ID=<oxy_dk_...>
- *   AUTH_IDP_CLIENT_ID=<oxy_dk_...>
  */
 
 import crypto from 'crypto';
@@ -106,7 +96,7 @@ const OXY_OWNER_USER_ID = '69b2d3df5d12f58c9800d651';
 const OXY_OWNER_USERNAME = 'oxy';
 const DRY_RUN_PLACEHOLDER_ID = '000000000000000000000000';
 
-type ClientKey = 'COMMONS_CLIENT_ID' | 'AUTH_IDP_CLIENT_ID';
+type ClientKey = 'COMMONS_CLIENT_ID';
 
 interface ClientSpec {
   /** Output env key printed at the end. */
@@ -136,17 +126,6 @@ const CLIENTS: ClientSpec[] = [
     redirectUris: ['commons://', 'oxycommons://'],
     scopes: ['user:read'],
     capabilities: [IDENTITY_APPROVAL_CAPABILITY],
-  },
-  {
-    key: 'AUTH_IDP_CLIENT_ID',
-    name: 'Oxy Auth',
-    description:
-      'Official Oxy authentication app and third-party OAuth Identity Provider, acting as its own Relying Party for Sign in with Oxy.',
-    websiteUrl: 'https://auth.oxy.so',
-    type: 'first_party',
-    redirectUris: ['https://auth.oxy.so'],
-    scopes: ['user:read'],
-    capabilities: [],
   },
 ];
 
@@ -484,7 +463,6 @@ async function register(): Promise<void> {
     mapping.find((m) => m.key === key)?.clientId ?? 'ERROR-missing';
 
   console.log(`COMMONS_CLIENT_ID=${byKey('COMMONS_CLIENT_ID')}`);
-  console.log(`AUTH_IDP_CLIENT_ID=${byKey('AUTH_IDP_CLIENT_ID')}`);
   console.log('OXY_SIGNIN_CLIENTS_JSON=' + JSON.stringify({ dryRun, clients: mapping }));
 }
 

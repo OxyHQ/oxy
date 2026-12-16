@@ -455,14 +455,15 @@ export function isDevelopment(): boolean {
 }
 
 /**
- * The IdP's web origin (`auth.oxy.so`): the browser bridge, the OAuth pages
- * and the page an email sign-in link opens. Overridable via
+ * The IdP's web origin (`accounts.oxy.so`, which took auth.oxy.so's place when
+ * the auth app joined accounts): the browser bridge, the OAuth pages and the
+ * page an email sign-in link opens. Overridable via
  * `AUTH_WEB_ORIGIN` for staging. Loopback origins are accepted separately, in
  * every environment, by the route guard itself.
  */
 export function getAuthWebOrigin(): string {
   const configured = process.env.AUTH_WEB_ORIGIN?.trim();
-  return configured || 'https://auth.oxy.so';
+  return configured || 'https://accounts.oxy.so';
 }
 
 /**
