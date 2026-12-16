@@ -44,6 +44,14 @@ jest.mock('../../middleware/optionalAuth', () => ({
   },
 }));
 
+// The calling application's own profile overrides (ADR 0073) come from the
+// database; this suite has none, and checks the route asks for the verified
+// application's (`app-1`, the mocked service caller's), never a request value.
+const mockLoadAppProfileOverlays = jest.fn();
+jest.mock('../../services/profileResolution.service', () => ({
+  loadAppProfileOverlays: (...args: unknown[]) => mockLoadAppProfileOverlays(...args),
+}));
+
 jest.mock('../../services/email.service', () => ({
   emailService: { deleteAllUserData: jest.fn() },
 }));
@@ -152,6 +160,7 @@ afterAll((done) => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetUsersByIds.mockReset();
+  mockLoadAppProfileOverlays.mockReset().mockResolvedValue(new Map());
 });
 
 describe('POST /users/by-ids (A1)', () => {
@@ -226,11 +235,32 @@ describe('POST /users/by-ids (A1)', () => {
     expect(mockGetUsersByIds).toHaveBeenCalledTimes(1);
     // `include` is omitted, so the service gets its full default.
     expect(mockGetUsersByIds).toHaveBeenCalledWith(['u1', 'u2'], undefined);
+    expect(mockLoadAppProfileOverlays).toHaveBeenCalledWith(['u1', 'u2'], 'app-1');
     expect(res.body.data).toEqual([dto]);
     // Canonical, server-owned display name + counts ride along in the DTO.
     const data = res.body.data as Array<{ name: { displayName: string }; _count: unknown }>;
     expect(data[0].name.displayName).toBe('Alice');
     expect(data[0]._count).toEqual({ followers: 12, following: 3 });
+  });
+
+  it("shows the calling application its own override of each account (Mention's avatar on its posts)", async () => {
+    const dto = {
+      id: 'u1',
+      username: 'alice',
+      name: { displayName: 'Alice', full: 'Alice', first: 'Alice' },
+      avatar: 'file-1',
+    };
+    mockGetUsersByIds.mockResolvedValueOnce([dto]);
+    mockLoadAppProfileOverlays.mockResolvedValueOnce(
+      new Map([['u1', { displayName: 'Alice on Mention', avatar: 'file-mention' }]]),
+    );
+
+    const res = await requestJson(server, 'POST', '/users/by-ids', { ids: ['u1'] });
+
+    expect(res.status).toBe(200);
+    const [shown] = res.body.data as Array<{ name: { displayName: string }; avatar: string }>;
+    expect(shown.name.displayName).toBe('Alice on Mention');
+    expect(shown.avatar).toBe('file-mention');
   });
 
   it('is NOT captured by the /:userId param route (registered first)', async () => {
