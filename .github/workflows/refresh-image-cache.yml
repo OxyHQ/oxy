@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: ./.github/actions/buildx
 
       # `type=gha` needs the Actions runtime token and cache URL, which only
       # JavaScript actions receive (see deploy-aws.yml).
@@ -81,7 +81,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: ./.github/actions/buildx
 
       - name: Expose the Actions cache to buildx
         uses: crazy-max/ghaction-github-runtime@v4

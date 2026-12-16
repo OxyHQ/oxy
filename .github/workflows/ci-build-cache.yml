@@ -112,7 +112,7 @@ jobs:
           key: ${{ steps.ffmpeg.outputs.cache-key }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: ./.github/actions/buildx
 
       # `type=gha` needs the Actions runtime token and cache URL, which only
       # JavaScript actions receive; without this buildx silently skips the

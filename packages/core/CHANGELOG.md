@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 7.89.1
+
+Same `@oxy.so/contracts`.
+
+### Security
+
+- **`isOfficialWebOrigin` no longer trusts mention.earth or any subdomain of it.** Since 2026-12-13 every `<username>.mention.earth` is a Mention user's Bluesky handle, so the apex cannot be first-party: any account holder would have had an official origin. The apex only redirects to mention.org, so nothing needs it.
+
 ## 7.89.0
 
 Same `@oxy.so/contracts`.
