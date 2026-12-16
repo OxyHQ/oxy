@@ -1021,6 +1021,7 @@ jobs:
           node --test .github/scripts/pin-seldon-race.test.mjs
           node --test .github/scripts/plan-android-beta.test.mjs
           node --test .github/scripts/bloom-pin.test.mjs
+          node --test .github/scripts/sdk-consumers.test.mjs
           bash .github/scripts/test-run-external-identity-reconciliation.sh
           bash .github/scripts/test-collect-external-identity-task.sh
           python3 .github/scripts/test-read-external-identity-api-logs.py
