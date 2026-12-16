@@ -41,6 +41,7 @@ import {
 } from 'node:crypto';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import {
+  isTrustedApplication,
   OXY_APP_ASSERTION_AUDIENCE,
   OXY_APP_ASSERTION_TTL_SECONDS,
   type AppAssertionChallengePurpose,
@@ -53,7 +54,7 @@ import {
   type AppAttestKeyResponse,
   type ApplicationRecognition,
 } from '@oxy.so/contracts';
-import { signOxyAppAssertion } from '@oxy.so/core/server';
+import { signOxyAppAssertion, type OxyAppAuthority } from '@oxy.so/core/server';
 import {
   appAttestAllowedEnvironments,
   appleAppAttestationRootCertificate,
@@ -218,14 +219,24 @@ export function appAssertionRequestHash(input: {
  * own application on its own platform, and on `oxyos`/`astro` it is required:
  * the platform recognised the application when it minted the token, and Oxy
  * re-checked that token's application and platform credential on this request.
+ *
+ * Also whether the application is one of Oxy's own (`authority`, signed into
+ * the assertion): its staff-controlled trust fields, which the code registry
+ * seeds (`scripts/seedOxyApplicationsSpecs.ts`, ADR 0066), read by
+ * `isTrustedApplication` as every other trust gate reads them.
  */
 async function recognitionFor(
   caller: AppAssertionCaller,
   applicationId: string,
   platform: AppAssertionRequest['platform'],
-): Promise<ApplicationRecognition> {
+): Promise<{ recognition: ApplicationRecognition; authority: OxyAppAuthority }> {
   const [application] = await getDb()
-    .select({ status: applications.status })
+    .select({
+      status: applications.status,
+      type: applications.type,
+      isOfficial: applications.isOfficial,
+      isInternal: applications.isInternal,
+    })
     .from(applications)
     .where(eq(applications.id, applicationId))
     .limit(1);
@@ -251,7 +262,10 @@ async function recognitionFor(
           ? recognition.ios !== null
           : true;
   if (!declared) throw new AppAssertionRefusal('platform_not_registered');
-  return recognition;
+  return {
+    recognition,
+    authority: isTrustedApplication(application) ? 'first_party' : 'third_party',
+  };
 }
 
 /** `POST /apps/assertions/challenge`. */
@@ -346,7 +360,7 @@ export async function registerAppAttestKey(
   request: AppAttestKeyRequest,
   deps: AppAssertionDependencies,
 ): Promise<AppAttestKeyResponse> {
-  const recognition = await recognitionFor(caller, request.applicationId, 'ios');
+  const { recognition } = await recognitionFor(caller, request.applicationId, 'ios');
   const ios = recognition.ios as NonNullable<ApplicationRecognition['ios']>;
   const now = deps.now();
   const { requestHash } = await burnChallenge(
@@ -519,7 +533,11 @@ export async function issueAppAssertion(
   origin: string | undefined,
   deps: AppAssertionDependencies,
 ): Promise<AppAssertionResponse> {
-  const recognition = await recognitionFor(caller, request.applicationId, request.platform);
+  const { recognition, authority } = await recognitionFor(
+    caller,
+    request.applicationId,
+    request.platform,
+  );
   if (request.platform === 'web') {
     const [registered] = origin
       ? await getDb()
@@ -557,6 +575,7 @@ export async function issueAppAssertion(
       sid: caller.sessionId,
       app: request.applicationId,
       platform: request.platform,
+      authority,
       iat: issuedAt,
       exp: expiresAt,
       jti: randomUUID(),

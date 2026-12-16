@@ -374,7 +374,7 @@ describe('web: the browser’s Origin', () => {
     await expect(readBack(issued.body.assertion, w.person)).resolves.toEqual({
       applicationId: w.mention,
       platform: 'web',
-      authority: null,
+      authority: 'third_party',
     });
     const claims = JSON.parse(
       Buffer.from(issued.body.assertion.split('.')[1], 'base64url').toString(),
@@ -386,6 +386,7 @@ describe('web: the browser’s Origin', () => {
       sid: `session-${w.person}`,
       app: w.mention,
       platform: 'web',
+      authority: 'third_party',
     });
     expect(claims.exp - claims.iat).toBe(300);
     expect(typeof claims.jti).toBe('string');
@@ -395,6 +396,33 @@ describe('web: the browser’s Origin', () => {
     await expect(readBack(issued.body.assertion, w.staff)).resolves.toBeNull();
     now = new Date(now.getTime() + 301_000);
     await expect(readBack(issued.body.assertion, w.person)).resolves.toBeNull();
+  });
+
+  it("signs the application's authority from its trust fields, as the code registry seeds them", async () => {
+    const w = await world();
+    const ask = () =>
+      as(w.person).assertion({ applicationId: w.mention, platform: 'web' }, w.mentionIds.origin);
+    const third = await ask();
+    expect(third.status).toBe(200);
+    await expect(readBack(third.body.assertion, w.person)).resolves.toMatchObject({
+      authority: 'third_party',
+    });
+    for (const trust of [
+      { type: 'first_party' as const },
+      { isOfficial: true },
+      { isInternal: true },
+    ]) {
+      await getDb()
+        .update(applications)
+        .set({ type: 'third_party', isOfficial: false, isInternal: false, ...trust })
+        .where(eq(applications.id, w.mention));
+      const first = await ask();
+      expect(first.status).toBe(200);
+      await expect(readBack(first.body.assertion, w.person)).resolves.toMatchObject({
+        applicationId: w.mention,
+        authority: 'first_party',
+      });
+    }
   });
 
   it('refuses a wrong origin, no origin, and another application’s origin', async () => {
@@ -514,7 +542,7 @@ describe('android: Play Integrity', () => {
     await expect(readBack(issued.body.assertion, w.person)).resolves.toEqual({
       applicationId: w.mention,
       platform: 'android',
-      authority: null,
+      authority: 'third_party',
     });
     // The challenge is hashed at rest and spent.
     const [row] = await getDb()
@@ -675,7 +703,7 @@ describe('ios: App Attest', () => {
     await expect(readBack(first.body.assertion, w.person)).resolves.toEqual({
       applicationId: w.mention,
       platform: 'ios',
-      authority: null,
+      authority: 'third_party',
     });
     expect((await assertWith(w, device, 2)).status).toBe(200);
     const [key] = await getDb()

@@ -825,7 +825,7 @@ describe('the oxyos assertion lane (ADR 0058 2.7)', () => {
     expect(verified).toEqual({
       applicationId: dropsea.applicationId,
       platform: 'oxyos',
-      authority: null,
+      authority: 'first_party',
     });
 
     for (const body of [
