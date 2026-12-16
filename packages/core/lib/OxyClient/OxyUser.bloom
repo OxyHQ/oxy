@@ -203,7 +203,7 @@ public func joinedUser(_ held: OxyUser?, _ incoming: OxyUser) -> OxyUser {
 /// `GET /users/me` as the session's account; none when nobody is signed in or the answer names no
 /// account. A failed call throws its `SignInFailure`.
 @MainActor
-public func fetchCurrentUser(session: OxySession, apiURL: String = OXY_API_URL) async throws -> OxyUser? {
+public func fetchCurrentUser(session: OxySession, apiURL: String) async throws -> OxyUser? {
   if !session.isAuthenticated {
     return none
   }
