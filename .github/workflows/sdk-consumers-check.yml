@@ -1,0 +1,22 @@
+name: SDK consumers
+
+# The apps that read oxy's core and services by path (consumers.json), checked against this pull request and merge group with
+# their pins and their own compiler, oxy at this change: the SDK consumer guard (sdk-consumers.yml, this repository's reusable
+# workflow, called by path so a change to it checks itself). docs/engineering/build-and-deploy.md#the-sdk-consumer-guard.
+# A change that touches neither packages/core, packages/services, consumers.json nor the guard passes once its honesty check has.
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-consumers-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  consumers:
+    uses: ./.github/workflows/sdk-consumers.yml

@@ -1,0 +1,263 @@
+name: SDK consumers
+
+# The SDK consumer guard (docs/engineering/build-and-deploy.md#the-sdk-consumer-guard): the apps that read an SDK repository by path
+# (bloom.json's `"path"`), checked against the SDK's own pull request, the way Bloom's `apps` job checks the apps against Bloom
+# (Bloom's validate.yml, scripts/check-apps-against-bloom.sh). The apps build with their pins (`pins/<Repo>.pin`), so an SDK change
+# no longer breaks an app's main by itself; without this it would only show as a red pin bump (dep-pin.yml) after the SDK change
+# merged. Here it fails before it merges, and a breaking change lands new beside old (#the-sdk-pins).
+#
+# The SDK commits `consumers.json` (its format: .github/scripts/sdk-consumers.mjs). For each consumer one job lays out the owner's
+# tree (Mention at `Mention/.worktrees/app` with its `oxy` link, every other repository at `<Repo>`, as Mention's and Allo's CI do):
+# the consumer at the head of its line, each repository it reads by path at the consumer's pin of it (its line's head where it has
+# none yet), and this SDK at this change in place of its pin. It then runs the consumer's `bloom check --platform <platforms>` and
+# `bloom test` with the compiler the consumer uses: its published toolchain (Mention's `packages/frontend/toolchain`), else one built
+# from the Bloom commit its `bloom.pin` or `pins/Bloom.pin` names (Bloom's `main` where it has none), cached by commit. A consumer
+# with `kotlin` also compiles its Android Kotlin (`bloom build android --check-only`): `bloom check` runs no kotlinc and has passed
+# Kotlin that did not compile. A consumer that reaches Allo's engine builds its wasm first, as Mention's CI does.
+#
+# The honesty check runs on every call: it reads every bloom.json on the default branch and `bloom` of each public OxyHQ repository
+# and fails when one reads this SDK by path and consumers.json does not list it (or lists an app that reads nothing of it).
+# A change that touches none of consumers.json's `paths`, consumers.json or the guard's workflow skips the consumers (passes).
+#
+# Caller (`.github/workflows/sdk-consumers.yml` in the SDK repository):
+#   on: { pull_request: {}, merge_group: { types: [checks_requested] } }   # merge_group where the base has a merge queue
+#   permissions: { contents: read }
+#   jobs:
+#     consumers:
+#       uses: OxyHQ/oxy/.github/workflows/sdk-consumers.yml@main
+# The check to require is `<caller job> / SDK consumers`.
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: The consumers file, from the SDK repository's root
+        type: string
+        default: consumers.json
+      bloom-rust-toolchain:
+        description: The Rust toolchain the Bloom compiler is built with (as the apps' CI and Bloom's own build it)
+        type: string
+        default: 1.99.0
+      engine-rust-toolchain:
+        description: The Rust toolchain Allo's engine wasm is built with (Mention's and Allo's CI)
+        type: string
+        default: 1.100.1
+
+permissions:
+  contents: read
+
+env:
+  # What the generated Android project builds with (Bloom's android.rs; Mention's android-kotlin-bloom.yml).
+  GRADLE_VERSION: 9.4.1
+  ANDROID_PACKAGES: platforms;android-37.0 build-tools;37.0.0
+
+jobs:
+  plan:
+    name: Who reads this SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      sdk_dir: ${{ steps.matrix.outputs.sdk_dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: sdk
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .sdk-consumers-tools
+          sparse-checkout: .github/scripts/sdk-consumers.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The consumers
+        id: matrix
+        env:
+          CONFIG: sdk/${{ inputs.config }}
+        run: node .sdk-consumers-tools/.github/scripts/sdk-consumers.mjs matrix --config "$CONFIG" >>"$GITHUB_OUTPUT"
+      - name: Whether this change reaches them
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          CONFIG: sdk/${{ inputs.config }}
+          CONFIG_FILE: ${{ inputs.config }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) base=$PR_BASE; head=$PR_HEAD ;;
+            merge_group) base=$QUEUE_BASE; head=$QUEUE_HEAD ;;
+            *) echo "run=true" >>"$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          # A compare lists at most 300 files: more than that, or an error after retries (GitHub's proxy answers 504), runs it.
+          files=""
+          for attempt in 1 2 3 4; do
+            if files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$head" --jq '.files[].filename'); then break; fi
+            files="!"
+            sleep $((attempt * 5))
+          done
+          count=$(printf '%s\n' "$files" | grep -c . || true)
+          if [ "$files" = "!" ] || [ "$count" -ge 300 ]; then
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$files" | node .sdk-consumers-tools/.github/scripts/sdk-consumers.mjs scope --config "$CONFIG" --file "$CONFIG_FILE" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Every app that reads this SDK by path is listed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CONFIG: sdk/${{ inputs.config }}
+        run: node .sdk-consumers-tools/.github/scripts/sdk-consumers.mjs honesty --config "$CONFIG" --sdk-dir sdk
+
+  consumer:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.matrix != '{"include":[]}'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: tree/${{ needs.plan.outputs.sdk_dir }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .sdk-consumers-tools
+          sparse-checkout: .github/scripts/sdk-consumers.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Lay out the owner's tree, this change in place of the consumer's pin
+        id: tree
+        env:
+          CONFIG: tree/${{ needs.plan.outputs.sdk_dir }}/${{ inputs.config }}
+          CONSUMER: ${{ matrix.index }}
+        run: node .sdk-consumers-tools/.github/scripts/sdk-consumers.mjs layout --config "$CONFIG" --consumer "$CONSUMER" --root tree >>"$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: ${{ steps.tree.outputs.bun_file }}
+      - name: Install the consumer's published Bloom toolchain
+        if: steps.tree.outputs.compiler == 'toolchain'
+        env:
+          APP: ${{ steps.tree.outputs.app }}
+        run: |
+          set -euo pipefail
+          bun install --cwd "$APP/toolchain" --frozen-lockfile --ignore-scripts
+          echo "BLOOM=$GITHUB_WORKSPACE/$APP/toolchain/node_modules/.bin/bloom" >>"$GITHUB_ENV"
+      - name: Restore the compiler of the consumer's Bloom commit
+        id: bloom-bin
+        if: steps.tree.outputs.compiler == 'source'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bloom-bin
+          key: bloomc-bin-${{ runner.os }}-${{ inputs.bloom-rust-toolchain }}-${{ steps.tree.outputs.bloom_sha }}
+      - name: Build the Bloom compiler from source
+        if: steps.tree.outputs.compiler == 'source' && steps.bloom-bin.outputs.cache-hit != 'true'
+        working-directory: ${{ steps.tree.outputs.bloom_dir }}
+        env:
+          RUST_TOOLCHAIN: ${{ inputs.bloom-rust-toolchain }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" cargo build -p bloomc --bins --locked --release
+          mkdir -p "$RUNNER_TEMP/bloom-bin"
+          install -m 755 target/release/bloom target/release/bloomc "$RUNNER_TEMP/bloom-bin/"
+      - name: Save the compiler of this Bloom commit
+        if: steps.tree.outputs.compiler == 'source' && steps.bloom-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bloom-bin
+          key: bloomc-bin-${{ runner.os }}-${{ inputs.bloom-rust-toolchain }}-${{ steps.tree.outputs.bloom_sha }}
+      - name: Put the compiler on PATH
+        if: steps.tree.outputs.compiler == 'source'
+        run: echo "BLOOM=$RUNNER_TEMP/bloom-bin/bloom" >>"$GITHUB_ENV"
+      # Allo's chat engine as wasm, which the web build of a consumer that reaches it bundles (Mention's ci.yml, Allo's app job).
+      - name: Restore the chat engine's cargo cache
+        if: steps.tree.outputs.allo_engine != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ steps.tree.outputs.allo_engine }}/target
+          key: allo-engine-wasm-${{ runner.os }}-${{ inputs.engine-rust-toolchain }}-${{ hashFiles(format('{0}/Cargo.lock', steps.tree.outputs.allo_engine)) }}
+          restore-keys: allo-engine-wasm-${{ runner.os }}-${{ inputs.engine-rust-toolchain }}-
+      - name: Build Allo's chat engine for the web
+        if: steps.tree.outputs.allo_engine != ''
+        working-directory: ${{ steps.tree.outputs.allo_engine }}
+        env:
+          ENGINE_TOOLCHAIN: ${{ inputs.engine-rust-toolchain }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$ENGINE_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          RUSTUP_TOOLCHAIN="$ENGINE_TOOLCHAIN" ./scripts/build-wasm.sh
+          test -s bloom/bindings/AlloEngineWeb/web/allo_engine_wasm.js
+      - name: bloom check
+        working-directory: ${{ steps.tree.outputs.app }}
+        env:
+          PLATFORMS: ${{ steps.tree.outputs.platforms }}
+          CONSUMER: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          if ! "$BLOOM" check --platform "$PLATFORMS"; then
+            echo "::error::$CONSUMER no longer checks against this change. Keep what it uses working beside the new API until it moves (docs/engineering/build-and-deploy.md#the-sdk-pins), or check its line on its own: it may be red already."
+            exit 1
+          fi
+      - name: bloom test
+        working-directory: ${{ steps.tree.outputs.app }}
+        run: '"$BLOOM" test'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.tree.outputs.kotlin == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        if: steps.tree.outputs.kotlin == 'true'
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: true
+      - name: The Android SDK packages
+        if: steps.tree.outputs.kotlin == 'true'
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          # Word splitting is the package list.
+          # shellcheck disable=SC2086
+          "$sdkmanager" --install $ANDROID_PACKAGES >/dev/null
+      - name: Compile the Android app's Kotlin
+        if: steps.tree.outputs.kotlin == 'true'
+        working-directory: ${{ steps.tree.outputs.app }}
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true
+        run: '"$BLOOM" build android --check-only'
+
+  # The one check to require: green when every consumer passed, or when the change reaches none.
+  guard:
+    name: SDK consumers
+    needs: [plan, consumer]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          CONSUMERS: ${{ needs.consumer.result }}
+        run: |
+          echo "plan: $PLAN; consumers: $CONSUMERS"
+          [ "$PLAN" = success ] || { echo "::error::The plan (consumers.json, the scope or the honesty check) failed"; exit 1; }
+          case "$CONSUMERS" in
+            success|skipped) ;;
+            *) echo "::error::A consumer no longer checks against this change (its job above)"; exit 1 ;;
+          esac
