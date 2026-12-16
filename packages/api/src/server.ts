@@ -204,6 +204,7 @@ import {
 } from './services/contentClaims/contentClaimNotification.worker';
 import contentClaimRoutes from './routes/contentClaims';
 import authorityOrderRoutes from './routes/authorityOrders';
+import { seedAuthorityRegistry } from './services/legalModeration/authorityRegistry.service';
 import moderationStatementRoutes from './routes/moderationStatements';
 import {
   startModerationMailWorker,
@@ -1510,6 +1511,11 @@ export async function bootstrap(
       standingThresholds: BASELINE_STANDING_THRESHOLDS,
     }),
   );
+
+  // The Digital Services Coordinators an authority order may come from (idempotent upsert of
+  // config/authoritySeed.ts). Seeding grants nothing: an authority sends orders only after a
+  // callback through its published contact was recorded.
+  await tolerateReadOnlyAtBoot('Authority registry seed', () => seedAuthorityRegistry());
 
   // Periodically re-tally / expire stale civic validation requests. Unref'd
   // so it never keeps the process alive; failures are logged, never thrown.

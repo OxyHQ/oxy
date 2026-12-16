@@ -18,11 +18,6 @@ const registry: AuthorityEntry[] = [
 ];
 
 describe('the authority registry', () => {
-  it('ships with no authority until Legal adds one: nobody may send an order by accident', () => {
-    expect(AUTHORITY_REGISTRY).toEqual([]);
-    expect(findAuthorityForEmail('officer@justicia.example')).toBeNull();
-  });
-
   it('matches a mailbox on the domain or a subdomain of it, and nothing that only looks like it', () => {
     expect(findAuthorityForEmail('Officer@Justicia.Example', registry)?.id).toBe('es-court');
     expect(findAuthorityForEmail('officer@madrid.justicia.example', registry)?.id).toBe('es-court');

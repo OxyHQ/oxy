@@ -68,7 +68,7 @@ function parsePublicJwks(source: string): ServiceTokenPublicJwk[] {
       key.alg !== 'EdDSA' ||
       typeof key.kid !== 'string' ||
       !/^[A-Za-z0-9._-]{1,128}$/.test(key.kid) ||
-      Object.prototype.hasOwnProperty.call(key, 'd') ||
+      Object.hasOwn(key, 'd') ||
       seen.has(key.kid as string)
     ) {
       throw new Error(
