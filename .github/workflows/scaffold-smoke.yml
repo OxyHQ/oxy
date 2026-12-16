@@ -45,7 +45,7 @@ jobs:
       # .env verbatim instead of a CI-only connection string that could pass
       # while the shipped default is wrong.
       postgres:
-        image: postgres:17-alpine
+        image: public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: smokeapp
           POSTGRES_PASSWORD: smokeapp

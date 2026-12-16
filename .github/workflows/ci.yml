@@ -280,7 +280,7 @@ jobs:
       # migrate-time `CREATE EXTENSION` is what actually makes each database
       # usable.
       postgres:
-        image: postgis/postgis:17-3.5
+        image: mirror.gcr.io/postgis/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy
@@ -294,7 +294,7 @@ jobs:
           --health-retries 5
 
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6391:6379
         options: >-
@@ -664,7 +664,7 @@ jobs:
     # `CREATE EXTENSION postgis`.
     services:
       postgres:
-        image: postgis/postgis:17-3.5
+        image: mirror.gcr.io/postgis/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy
@@ -677,7 +677,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6390:6379
         options: >-
@@ -698,7 +698,7 @@ jobs:
           bun-version-file: package.json
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: ./.github/actions/buildx
 
       # `type=gha` needs the Actions runtime token and cache URL, which only
       # JavaScript actions receive; without this buildx silently skips the
@@ -1063,6 +1063,16 @@ jobs:
         timeout-minutes: 2
         run: python3 -B -m unittest discover -s .github/actions/reviewed-image -p 'test_*.py'
 
+      # No image from Docker Hub anonymously (429s and a failing runner login stopped CI and
+      # deploys on 2026-12-16): the same guard every Oxy repository runs through
+      # `.github/actions/no-docker-hub`, and its fixtures.
+      - name: 'No Docker Hub: guard and fixtures'
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        run: |
+          bun test ./.github/actions/no-docker-hub/check.test.ts
+          bun .github/actions/no-docker-hub/check.ts .
+
       # ── Phase 2: installed ─────────────────────────────────────────────────
 
       - name: Setup Node.js
@@ -1353,7 +1363,7 @@ jobs:
       # same way everywhere else in this repo so no job disagrees about what a
       # "Postgres service" means here.
       postgres:
-        image: postgis/postgis:17-3.5
+        image: mirror.gcr.io/postgis/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy
