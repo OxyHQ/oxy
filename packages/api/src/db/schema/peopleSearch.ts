@@ -31,7 +31,7 @@
  * the backfill rewrites rows of an older one.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   boolean,
@@ -42,7 +42,7 @@ import {
   pgTable,
   smallint,
   text,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, timestamptz, updatedAt } from '@oxy.so/db';
 import { userLocations } from './userLocations';
 import { users } from './users';

@@ -204,7 +204,7 @@ import {
   USER_MEDIA_MAX_BYTES,
   isAllowedCacheMime,
 } from '../constants/federationCache';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications, users } from '../db/schema';
 import { resolveFileHasAudio, resolveFileMediaMetadata } from '../utils/fileMediaMetadata';

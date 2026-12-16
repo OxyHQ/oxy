@@ -22,7 +22,7 @@
  * them, for any holder, and the answer is `unanswered`, so nothing is removed.
  */
 import crypto from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { readResponseJson, safeFetch } from '@oxy.so/core/server';
 import { getDb } from '../config/postgres';
 import { FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS } from '../constants/federationCache';

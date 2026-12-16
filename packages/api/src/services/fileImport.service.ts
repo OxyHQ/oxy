@@ -38,7 +38,7 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { safeFetch, SsrfRejection, UpstreamError } from '@oxy.so/core/server';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { USER_MEDIA_MAX_BYTES, isAllowedCacheMime } from '../constants/federationCache';
 import { fileSources, type FileSourceRow } from '../db/schema/fileSources';

@@ -122,7 +122,7 @@ jest.mock('@oxy.so/federation', () => {
   };
 });
 
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { blocks } from '../../db/schema/blocks';
 import { applications } from '../../db/schema/applications';

@@ -29,8 +29,8 @@
  * Append-only; the trigger lives in `inferenceModelReleaseImmutability.ts`.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { inferenceModelReleases } from './inferenceModelReleases';
 

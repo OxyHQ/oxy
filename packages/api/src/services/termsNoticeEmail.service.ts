@@ -15,7 +15,7 @@
  * one again on the next run; no account is ever silently skipped.
  */
 
-import { and, asc, count, countDistinct, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, eq, gt, isNull, or, sql } from '@oxy.so/db/drizzle';
 import { OXY_TERMS_NOTICE_PERIOD_DAYS, OXY_TERMS_VERSION } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { EMAIL_DOMAIN } from '../config/email.config';

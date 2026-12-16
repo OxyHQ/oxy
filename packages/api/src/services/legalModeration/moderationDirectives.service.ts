@@ -10,8 +10,8 @@
  * acknowledgement is how Oxy learns who wrote a page it could not see.
  */
 
-import { and, asc, eq, gt, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, asc, eq, gt, isNull, lt, ne, notExists, or, sql } from '@oxy.so/db/drizzle';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import type {
   ModerationDirectiveAck,
   ModerationDirectiveAction,

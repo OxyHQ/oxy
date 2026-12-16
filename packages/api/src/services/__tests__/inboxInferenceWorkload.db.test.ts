@@ -10,7 +10,7 @@
  * the edge (what the authority is then used for).
  */
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const mockOwnWorkloadIdentity = jest.fn();
 const mockExecuteInferenceRequest = jest.fn();

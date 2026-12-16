@@ -21,7 +21,7 @@ import express, { type Request } from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import {
   GRANT_SIGNATURE_DOMAIN,
   IDENTITY_SIGNATURE_DOMAIN,

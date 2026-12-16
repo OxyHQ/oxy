@@ -14,8 +14,8 @@
  * sweep in `db/expiry.ts` only reclaims storage.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { APP_ASSERTION_CHALLENGE_PURPOSES } from '@oxy.so/contracts';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';

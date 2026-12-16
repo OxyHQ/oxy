@@ -77,7 +77,7 @@ jest.mock('../../config/redis', () => ({
 
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { OXY_USER_INVALIDATION_CHANNEL } from '@oxy.so/contracts';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';

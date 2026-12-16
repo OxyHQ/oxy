@@ -18,8 +18,8 @@
  * they are this schema's own data, not the package's.
  */
 
-import { is, type Column } from 'drizzle-orm';
-import { PgTable, getTableConfig } from 'drizzle-orm/pg-core';
+import { is, type Column } from '@oxy.so/db/drizzle';
+import { PgTable, getTableConfig } from '@oxy.so/db/drizzle/pg-core';
 import { findIdColumnViolations } from '@oxy.so/db/assert';
 import { sqlColumnName } from '@oxy.so/db';
 import * as schema from '../index';

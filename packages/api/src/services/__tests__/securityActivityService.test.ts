@@ -31,7 +31,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { securityActivities } from '../../db/schema/securityActivities';
 import { users } from '../../db/schema/users';

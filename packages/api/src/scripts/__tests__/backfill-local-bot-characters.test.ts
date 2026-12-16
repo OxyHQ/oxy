@@ -6,7 +6,7 @@ jest.mock('../../config/redis', () => ({
 }));
 import { randomUUID } from 'node:crypto';
 import { avatarCharacterFor } from '@oxy.so/contracts';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';

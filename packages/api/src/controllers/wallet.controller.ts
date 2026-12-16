@@ -1,7 +1,7 @@
 import { utf16MinLength } from '@oxy.so/contracts';
 import type { Response } from 'express';
-import { and, count, desc, eq, getTableColumns, or, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, count, desc, eq, getTableColumns, or, sql } from '@oxy.so/db/drizzle';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import { z } from 'zod';
 
 import type { AuthRequest } from '../middleware/auth';

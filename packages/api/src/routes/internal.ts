@@ -87,7 +87,7 @@ import {
   infrastructureHeartbeatSchema,
 } from '../services/platformActivity.schema';
 import { publishPlatformActivity } from '../services/platformActivity.service';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { type AccountAccessVerdict, isDelegatedActAsEligibleKind } from '@oxy.so/contracts';
 import { publicColumns } from '@oxy.so/db/assert';

@@ -10,7 +10,7 @@
  * a stated exception rather than an oversight.
  */
 
-import { index, pgTable, text } from 'drizzle-orm/pg-core';
+import { index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

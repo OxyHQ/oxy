@@ -20,7 +20,7 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications, fileReferences, files, users } from '../../db/schema';
 import { addFileReferences } from '../fileRepository';

@@ -7,7 +7,7 @@
  * here or returned to it.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   boolean,
@@ -18,7 +18,7 @@ import {
   text,
   unique,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 import { userAuthMethods } from './userAuthMethods';

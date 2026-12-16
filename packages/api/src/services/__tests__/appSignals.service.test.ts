@@ -19,7 +19,7 @@
  *  - interest ingest is last-write-wins.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import {
   ENDORSEMENT_MEMBER_MAX_AWARDS,
   ENDORSEMENT_OWNER_DAILY_AWARDS,

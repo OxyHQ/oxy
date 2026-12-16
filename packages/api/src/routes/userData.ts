@@ -33,7 +33,7 @@
  */
 
 import { Router, type Response } from 'express';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq } from '@oxy.so/db/drizzle';
 import jwt from 'jsonwebtoken';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimiter';

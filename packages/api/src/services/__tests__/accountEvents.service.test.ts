@@ -7,7 +7,7 @@
 
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { OxyServer } from '@oxy.so/core/server';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { serviceTokenPublicJwks } from '../../config/serviceTokenSigning';
 import { accountEventDeliveries, accountEvents } from '../../db/schema/accountEvents';

@@ -9,7 +9,7 @@
  * as the same one's) and hands over that address tree.
  */
 
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { isValidSecp256k1PublicKey, normalizeSecp256k1PublicKey } from '@oxy.so/protocol/secp256k1';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { organizationIdentityKeys } from '../db/schema/organizationIdentityKeys';

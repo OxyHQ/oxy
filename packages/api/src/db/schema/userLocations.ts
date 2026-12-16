@@ -49,7 +49,7 @@
  * `routes/search.ts:45`), which is why the non-spatial indexes below stay.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   check,
   customType,
@@ -58,7 +58,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, tsvector, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

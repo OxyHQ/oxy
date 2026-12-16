@@ -54,7 +54,7 @@
  * `ERASURE_REQUEST_DEADLINE_DAYS`, and the queue sorts and filters by it.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   check,
@@ -65,7 +65,7 @@ import {
   primaryKey,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   CLAIMANT_RELATIONSHIPS,
   CLOSED_CONTENT_CLAIM_STATES,

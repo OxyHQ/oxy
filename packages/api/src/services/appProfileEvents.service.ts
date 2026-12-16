@@ -42,7 +42,7 @@
  */
 
 import type { AppProfileField } from '@oxy.so/contracts';
-import { and, arrayContains, eq, or, sql } from 'drizzle-orm';
+import { and, arrayContains, eq, or, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applicationAccountRegistrations } from '../db/schema/applicationAccountRegistrations';
 import { applications } from '../db/schema/applications';

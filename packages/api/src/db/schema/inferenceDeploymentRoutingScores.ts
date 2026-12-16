@@ -18,8 +18,8 @@
  */
 
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
-import { sql } from 'drizzle-orm';
-import { check, integer, numeric, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, integer, numeric, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { priceVersions } from './priceVersions';
 
 export const PRICE_ROUTING_SCORE_SOURCES = [

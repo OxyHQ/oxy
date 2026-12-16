@@ -27,7 +27,7 @@
  * Env: DATABASE_URL (and the API's usual env: Redis for the user cache).
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis } from '../config/redis';
 import { users } from '../db/schema/users';

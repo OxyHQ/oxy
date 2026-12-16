@@ -100,7 +100,7 @@ jest.mock('../federation/avatarFetchBackpressure', () => ({
 }));
 
 import { Readable } from 'stream';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { externalIdentities, externalIdentityActors } from '../../db/schema/externalIdentities';

@@ -29,7 +29,7 @@
  *   DATABASE_URL, S3 env   injected by ECS, as for the API itself
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import { PUBLIC_KEY_PREFIX } from '../src/config/cdn';
 import { stickerPacks, stickers } from '../src/db/schema/stickers';

@@ -53,7 +53,7 @@ import { integerCheck, isoDateTime, utf16MaxLength, utf16MinLength } from '@oxy.
  * a review: {@link SYNCED_LICENSE}. See docs/inference/catalogue.md.
  */
 
-import { and, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, or, sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
 import {

@@ -30,7 +30,7 @@
  * every assertion is scoped to rows the test wrote.
  */
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 
 const mockSafeFetch = jest.fn();
 jest.mock('@oxy.so/core/server', () => ({

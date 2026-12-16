@@ -14,7 +14,7 @@
  * and Oxy has checked the PLC document. A DID belongs to one account.
  */
 
-import { pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

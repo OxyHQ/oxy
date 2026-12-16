@@ -27,7 +27,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { canonicalize } from '@oxy.so/protocol';
 import type { PublicCard } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

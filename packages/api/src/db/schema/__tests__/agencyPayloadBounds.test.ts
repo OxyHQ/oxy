@@ -1,6 +1,6 @@
 /** PostgreSQL is the final write barrier for agency audit and limit JSON. */
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 
 const CHECK_VIOLATION = '23514';

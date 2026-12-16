@@ -11,7 +11,7 @@
  */
 
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { capabilityCatalogBindingSchema } from '@oxy.so/contracts';
 
 import { oxyProfileCapabilityCatalog } from '../../capabilities/oxy-profile.catalog';

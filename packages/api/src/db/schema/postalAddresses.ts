@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

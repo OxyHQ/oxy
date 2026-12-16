@@ -17,8 +17,8 @@
 import { randomUUID } from 'node:crypto';
 import express, { type NextFunction, type Response } from 'express';
 import rateLimit, { MemoryStore } from 'express-rate-limit';
-import { eq } from 'drizzle-orm';
-import http from 'node:http';
+import { eq } from '@oxy.so/db/drizzle';
+import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AccessTokenIdentity } from '../../utils/sessionUtils';
 

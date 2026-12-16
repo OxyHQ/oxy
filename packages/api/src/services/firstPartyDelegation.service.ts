@@ -14,7 +14,7 @@
  *   sharing, tenancy, limits);
  * - every use is counted in `first_party_delegation_activity`.
  */
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { firstPartyDelegationActivity } from '../db/schema/firstPartyDelegationActivity';

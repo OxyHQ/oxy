@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import sharp from 'sharp';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { fileVariants, files, users } from '../../db/schema';

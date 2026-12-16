@@ -1,5 +1,5 @@
 import { timestamptz } from '@oxy.so/db';
-import { bigint, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { bigint, index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { accessSubscriptionSources } from './productAccess';
 import { users } from './users';
 

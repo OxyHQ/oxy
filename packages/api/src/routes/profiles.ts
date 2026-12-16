@@ -9,8 +9,8 @@ import type { NamedRouteParams } from '../types/routeParams';
  */
 
 import { Router, type Request, type Response } from 'express';
-import { and, asc, eq, gt, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, asc, eq, gt, inArray, notInArray, sql, type SQL } from '@oxy.so/db/drizzle';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import { getDb } from '../config/postgres';
 import { appAffinityEdges } from '../db/schema/appAffinityEdges';
 import { applications } from '../db/schema/applications';

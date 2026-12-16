@@ -1,7 +1,7 @@
 import { integerCheck, urlCheck } from '@oxy.so/contracts';
 import { uuidv7 } from '@oxy.so/db';
 import type { Peable } from '@peable.to/sdk';
-import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { type BillingNamespace, assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import { getDb } from '../config/postgres';

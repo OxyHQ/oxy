@@ -24,7 +24,7 @@ import {
   OXY_SYSTEM_NOTIFICATION_PUSH_TYPE,
   type OxySystemNotificationPushData,
 } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';

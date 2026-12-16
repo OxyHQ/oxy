@@ -15,7 +15,7 @@
  */
 
 import { Router, type Request, type Response } from 'express';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne } from '@oxy.so/db/drizzle';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/asyncHandler';
 import {

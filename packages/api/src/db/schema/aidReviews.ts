@@ -6,8 +6,16 @@
  * cleared 30 days after the final jury decision. The outcome stays, with the
  * decision it is about.
  */
-import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from '@oxy.so/db/drizzle/pg-core';
 import { AID_REVIEW_STATUSES, type AidJuryDecision } from '@oxy.so/contracts';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { aidDecisions } from './aidDecisions';

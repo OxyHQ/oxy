@@ -20,7 +20,7 @@
  * `db/schema/notifications.ts`. So an entity id is validated by nothing.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 import { getDb } from '../config/postgres';
 import { notifications } from '../db/schema/notifications';

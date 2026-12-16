@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import { accessSubscriptionSources, accessGrants, accountClosureFences } from '../../db/schema';

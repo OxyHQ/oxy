@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { oxyAccountIdSchema } from '@oxy.so/contracts';
 import type { Peable } from '@peable.to/sdk';
 import { z } from 'zod';

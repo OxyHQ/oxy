@@ -12,8 +12,8 @@
  * CrowdSource erases it on the `account.deleted` event.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

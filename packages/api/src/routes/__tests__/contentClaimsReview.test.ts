@@ -30,7 +30,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { PassThrough, Readable } from 'node:stream';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from '@oxy.so/db/drizzle';
 
 let mockUser: { _id: string; isStaff: boolean } = { _id: 'nobody', isStaff: false };
 const mockObjects = new Map<string, Buffer>();

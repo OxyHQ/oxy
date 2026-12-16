@@ -6,7 +6,7 @@
  * exact-id transaction activate the row and deprecate its predecessor.
  */
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "@oxy.so/db/drizzle";
 import { closePostgres, connectPostgres, getDb } from "../src/config/postgres";
 import { applicationCredentialAuditEvents } from "../src/db/schema/applicationCredentialAuditEvents";
 import { applicationCredentials } from "../src/db/schema/applicationCredentials";

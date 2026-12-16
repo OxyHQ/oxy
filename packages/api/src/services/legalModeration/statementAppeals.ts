@@ -6,7 +6,7 @@
  * appealed through that application, which holds the CrowdSource case.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { STATEMENT_ERROR_CODES, type StatementAppeal } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';
 import { moderationJuryCases, statementsOfReasons } from '../../db/schema';

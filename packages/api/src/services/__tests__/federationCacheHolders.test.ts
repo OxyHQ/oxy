@@ -6,7 +6,7 @@
  * are checked against each other here.
  */
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { verifyFileHoldersQuery } from '@oxy.so/core/server';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications, users } from '../../db/schema';

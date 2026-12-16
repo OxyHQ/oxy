@@ -10,7 +10,7 @@
  * triggers were installed, and is reconciled before it is first read
  * (`storage_usage_lock`).
  */
-import { bigint, pgTable, text } from 'drizzle-orm/pg-core';
+import { bigint, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { timestamptz, updatedAt } from '@oxy.so/db';
 export const storageAccountUsage = pgTable('storage_account_usage', {
   accountId: text().primaryKey(), // no FK: reservations outlive a deleted account

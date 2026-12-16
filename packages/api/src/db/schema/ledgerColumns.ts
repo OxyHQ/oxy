@@ -62,8 +62,8 @@
  * and as a `string` from raw SQL, typed `number` either way.
  */
 
-import { sql, type SQL } from 'drizzle-orm';
-import { bigint, check, numeric, text, type PgColumn } from 'drizzle-orm/pg-core';
+import { sql, type SQL } from '@oxy.so/db/drizzle';
+import { bigint, check, numeric, text, type PgColumn } from '@oxy.so/db/drizzle/pg-core';
 import { INFERENCE_MONEY_SCALE, type UsageUnit } from '@oxy.so/contracts';
 
 /**

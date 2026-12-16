@@ -9,7 +9,7 @@
  */
 
 import { findSchemaInvariantViolations } from '@oxy.so/db/assert';
-import { Table, getTableColumns, getTableName, is, sql } from 'drizzle-orm';
+import { Table, getTableColumns, getTableName, is, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import * as schema from '../index';
 

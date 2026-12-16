@@ -4,7 +4,7 @@ import { personalPlanCheckoutIntents } from '../db/schema/personalPlanCheckoutIn
 /** Unmounted adapter of explicit, trusted normalized data. No provider/network calls. */
 import { createHash } from 'node:crypto';
 import { productOfferSegmentSchema, productSubscriptionSourceSchema } from '@oxy.so/contracts';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { type Transaction, getDb } from '../config/postgres';
 import {

@@ -48,7 +48,7 @@ import { lockLiveAgentKeyForAuthorization } from './agentKeyAuthority.service';
  * exactly once.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { appGrants } from '../db/schema/appGrants';
 import { intersectScopes, userConsentRequiredScopes } from '../utils/applicationScopes';

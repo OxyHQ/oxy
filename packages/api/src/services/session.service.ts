@@ -1,8 +1,8 @@
 import { supervisionProfiles } from '../db/schema/supervision';
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 import { hasOrganizationOperatingAuthority } from './organizationAuthority.service';
 import { supervisionValidAfter } from './supervisionPolicy.service';
-import { and, desc, asc, eq, gt, gte, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, asc, eq, gt, gte, isNull, ne, or, sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { sessions } from '../db/schema/sessions';
 import { users } from '../db/schema/users';

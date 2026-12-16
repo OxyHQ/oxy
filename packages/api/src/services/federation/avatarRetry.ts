@@ -13,7 +13,7 @@
  * gap for both the source-profile fetch (`actor` namespace) and the picture
  * download (`avatar` namespace), and the 429 cooldown the downloader records.
  */
-import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { logger } from '../../utils/logger';

@@ -5,7 +5,7 @@ import {
   deactivateSessionRows,
   type RevokedSession,
 } from './sessionRevocation.service';
-import { and, asc, desc, eq, gt, inArray, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, lte, ne, or, sql } from '@oxy.so/db/drizzle';
 import {
   ageBandOf,
   supervisionSchema,

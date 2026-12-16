@@ -12,7 +12,7 @@ import {
   type SMTPServerAddress,
   type SMTPServerDataStream,
 } from 'smtp-server';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   SMTP_INBOUND_CONFIG,
   EMAIL_DOMAIN,

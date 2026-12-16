@@ -3,7 +3,7 @@
  * (OxyHQ/oxy#2602, one release), asserted on the stored row.
  */
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { userService } from '../user.service';

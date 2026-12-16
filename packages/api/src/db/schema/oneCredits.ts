@@ -1,5 +1,13 @@
-import { bigint, check, foreignKey, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  pgTable,
+  primaryKey,
+  text,
+} from '@oxy.so/db/drizzle/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
 import { timestamptz } from '@oxy.so/db';
 import { billingTransactions } from './billingTransactions';
 import { accessGrants } from './productAccess';

@@ -33,7 +33,7 @@
  * ledger row because a moderator exercised erasure.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   check,
@@ -44,7 +44,7 @@ import {
   smallint,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   ETHOS_CATEGORIES as CONTRACT_ETHOS_CATEGORIES,
   ETHOS_TARGET_ENTITY_TYPES as CONTRACT_TARGET_ENTITY_TYPES,

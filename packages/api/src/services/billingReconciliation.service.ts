@@ -41,7 +41,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lt, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import {
   reconciliationDiscrepancySchema,

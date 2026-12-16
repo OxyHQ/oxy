@@ -1,7 +1,7 @@
 import { urlCheck, utf16MaxLength, utf16MinLength } from '@oxy.so/contracts';
 import { readSessionAgentBinding } from '../services/agentKeyAuthority.service';
 import express, { type Request, type Response } from 'express';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { mcpOAuthClientInfoResponseSchema, mcpOAuthConsentResponseSchema } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';

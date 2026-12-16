@@ -8,7 +8,7 @@
  * ibaillanos@instagram.com broken avatar. Every federated avatar write goes
  * through {@link persistFederatedAvatar}, which refuses anything else.
  */
-import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, sql, type SQL } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { type ObservedUserWrite, updateUserObserved } from './observedUserWrite';

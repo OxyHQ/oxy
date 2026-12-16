@@ -1,6 +1,6 @@
 /** Real PostgreSQL credit ledger; provider snapshots are synthetic, no remote effects. */
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { accountClosureFences } from '../../db/schema/accountClosureFences';

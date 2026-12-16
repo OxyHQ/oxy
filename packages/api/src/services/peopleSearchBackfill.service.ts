@@ -44,7 +44,7 @@
  */
 
 import { sqlStateOf } from '@oxy.so/db';
-import { asc, eq, gt, sql } from 'drizzle-orm';
+import { asc, eq, gt, sql } from '@oxy.so/db/drizzle';
 import { peopleSearchBackfillBlocked } from '../config/peopleSearchFlags';
 import { getDb, type Transaction } from '../config/postgres';
 import { peopleSearchBackfills, type PeopleSearchBackfillStage } from '../db/schema/peopleSearch';

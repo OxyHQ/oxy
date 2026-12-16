@@ -83,7 +83,7 @@ jest.mock('../../utils/logger', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
 
-import { inArray, sql } from 'drizzle-orm';
+import { inArray, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { appAffinityEdges } from '../../db/schema/appAffinityEdges';
 import { applications } from '../../db/schema/applications';

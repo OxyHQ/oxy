@@ -1,6 +1,6 @@
 /** Durable owned-byte claims survive crashes and account deletion until cleanup. */
-import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, boolean, check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 export const storageByteReservations = pgTable(
   'storage_byte_reservations',

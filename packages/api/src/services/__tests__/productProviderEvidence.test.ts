@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { productOfferSchema, productSubscriptionSourceSchema } from '@oxy.so/contracts';
 import { isCheckViolation, isForeignKeyViolation } from '@oxy.so/db';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, sql } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import {
   accessProviderPeriods,

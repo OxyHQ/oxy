@@ -11,7 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 import {
   KAANA_SPEECH_CATALOGUE,
   KAANA_TEXT_CATALOGUE,

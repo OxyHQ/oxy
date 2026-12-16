@@ -8,7 +8,7 @@
 import { INBOX_APPLICATION_ID } from '../config/inboxInference';
 import type { NamedRouteParams } from '../types/routeParams';
 import type { Request, Response } from 'express';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from '@oxy.so/db/drizzle';
 import { rfcMessageIdSchema } from '@oxy.so/contracts';
 import { emailService } from '../services/email.service';
 import { acceptOutboundMessage, retryMessageDelivery } from '../services/emailDelivery.service';

@@ -7,8 +7,8 @@
  * (`protectedColumns.ts`): never read by a whole-row select, never serialized.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

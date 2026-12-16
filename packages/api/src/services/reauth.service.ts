@@ -14,7 +14,7 @@
  * Passwords here count against the same per-account lockout as sign-in, and
  * authenticator codes against the authenticator's.
  */
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import {
   SIGN_IN_ERROR_CODES,
   type EmailVerificationStartResponse,

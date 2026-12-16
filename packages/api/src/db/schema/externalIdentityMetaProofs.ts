@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, primaryKey, text, timestamp } from '@oxy.so/db/drizzle/pg-core';
 import { users } from './users';
 import { externalIdentityActors } from './externalIdentities';
 

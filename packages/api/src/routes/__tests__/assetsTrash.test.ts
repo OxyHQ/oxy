@@ -15,7 +15,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 let mockSessionUserId = 'nobody';
 const mockObjects = new Map<string, Buffer>();

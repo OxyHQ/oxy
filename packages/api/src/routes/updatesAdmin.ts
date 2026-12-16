@@ -15,7 +15,7 @@ import { hasServiceAuthority } from '../utils/serviceAuthority';
  */
 
 import express from 'express';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import {
   assetInitRequestSchema,

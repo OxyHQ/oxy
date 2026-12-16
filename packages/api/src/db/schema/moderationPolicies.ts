@@ -35,7 +35,7 @@
  * of the repeat), which a child table would only re-encode.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   check,
@@ -45,7 +45,7 @@ import {
   pgTable,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 
 /** `active` is used for new effects; `retired` remains resolvable. */

@@ -10,7 +10,7 @@ import express from 'express';
 import type http from 'http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 process.env.ACCESS_TOKEN_SECRET = 'account-security-test-access';
 process.env.REFRESH_TOKEN_SECRET = 'account-security-test-refresh';

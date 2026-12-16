@@ -17,7 +17,7 @@
  * (and to 0171, before it ships) or by deleting those links deliberately —
  * never by guessing.
  */
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import { referenceApplicationCandidates } from '../src/services/fileReference.service';
 

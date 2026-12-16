@@ -4,7 +4,7 @@
  * only a provider readback of that session says it was paid.
  */
 import type { Peable } from '@peable.to/sdk';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import type { Transaction } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { users } from '../db/schema/users';

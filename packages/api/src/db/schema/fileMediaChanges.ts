@@ -15,8 +15,8 @@
  * and the hot table is not altered.
  */
 
-import { sql } from 'drizzle-orm';
-import { index, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { timestamptz } from '@oxy.so/db';
 import { files } from './files';
 

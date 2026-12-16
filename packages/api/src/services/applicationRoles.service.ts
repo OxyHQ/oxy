@@ -38,7 +38,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from '@oxy.so/db/drizzle';
 import {
   APPLICATION_ROLE_ERROR_CODES,
   APPLICATION_ROLE_GRANTS_PAGE_DEFAULT,

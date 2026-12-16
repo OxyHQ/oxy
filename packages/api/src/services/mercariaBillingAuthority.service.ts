@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { applicationCredentials } from '../db/schema/applicationCredentials';

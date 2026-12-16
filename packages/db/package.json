@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/db",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Oxy Postgres substrate — drizzle column and naming helpers, driver-error predicates, the migration ledger and deploy-phase planner, the TTL-replacement sweep, an ephemeral-database harness, and the schema-convention gates every Oxy backend is held to.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -48,6 +48,39 @@
       },
       "default": "./dist/esm/expiry.js"
     },
+    "./drizzle": {
+      "import": {
+        "types": "./dist/types/drizzle/index.d.ts",
+        "default": "./dist/esm/drizzle/index.js"
+      },
+      "require": {
+        "types": "./dist/types/drizzle/index.d.ts",
+        "default": "./dist/cjs/drizzle/index.js"
+      },
+      "default": "./dist/esm/drizzle/index.js"
+    },
+    "./drizzle/pg-core": {
+      "import": {
+        "types": "./dist/types/drizzle/pg-core.d.ts",
+        "default": "./dist/esm/drizzle/pg-core.js"
+      },
+      "require": {
+        "types": "./dist/types/drizzle/pg-core.d.ts",
+        "default": "./dist/cjs/drizzle/pg-core.js"
+      },
+      "default": "./dist/esm/drizzle/pg-core.js"
+    },
+    "./drizzle/postgres-js": {
+      "import": {
+        "types": "./dist/types/drizzle/postgres-js.d.ts",
+        "default": "./dist/esm/drizzle/postgres-js.js"
+      },
+      "require": {
+        "types": "./dist/types/drizzle/postgres-js.d.ts",
+        "default": "./dist/cjs/drizzle/postgres-js.js"
+      },
+      "default": "./dist/esm/drizzle/postgres-js.js"
+    },
     "./testing": {
       "import": {
         "types": "./dist/types/testing.d.ts",
@@ -79,6 +112,15 @@
       ],
       "expiry": [
         "dist/types/expiry.d.ts"
+      ],
+      "drizzle": [
+        "dist/types/drizzle/index.d.ts"
+      ],
+      "drizzle/pg-core": [
+        "dist/types/drizzle/pg-core.d.ts"
+      ],
+      "drizzle/postgres-js": [
+        "dist/types/drizzle/postgres-js.d.ts"
       ],
       "testing": [
         "dist/types/testing.d.ts"

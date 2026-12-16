@@ -12,7 +12,7 @@
  * application-token mint.
  */
 
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from '@oxy.so/db/drizzle';
 import type { ApplicationRecognition, ApplicationRecognitionWrite } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import {

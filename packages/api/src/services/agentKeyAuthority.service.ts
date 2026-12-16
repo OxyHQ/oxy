@@ -1,5 +1,5 @@
 /** Live autonomous signer checks shared by session validation and account RBAC. */
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { sessions } from '../db/schema/sessions';

@@ -29,7 +29,7 @@
  * an order of magnitude more and must be asked for by name.
  */
 
-import { and, eq, inArray, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, type SQL } from '@oxy.so/db/drizzle';
 import {
   type ModelPowerClass,
   type PowerLevel,

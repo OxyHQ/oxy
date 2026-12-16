@@ -19,8 +19,8 @@
  * (`config/authoritySeed.ts` names the evidence for each).
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { AUTHORITY_KINDS, AUTHORITY_ORDER_KINDS } from '@oxy.so/contracts';
 import { createdAt, inList, timestamptz, updatedAt } from '@oxy.so/db';
 

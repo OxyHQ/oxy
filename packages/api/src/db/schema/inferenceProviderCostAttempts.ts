@@ -40,8 +40,16 @@
  * cost of a request that failed over is the sum of all its attempts.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { PROVIDER_COST_SOURCES } from '@oxy.so/contracts';
 import {

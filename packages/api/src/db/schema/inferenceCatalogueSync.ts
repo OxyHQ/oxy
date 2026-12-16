@@ -18,8 +18,8 @@
  * "Automatic sync from Kaana".
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { MODEL_ID_CHECK_PATTERN } from './inferenceSlug';
 import { users } from './users';

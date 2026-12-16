@@ -7,7 +7,7 @@ import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
  * DatabaseOrTransaction preserves the caller's receipt/award rollback boundary.
  */
 
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from '@oxy.so/db/drizzle';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { CREDIT_REFRESH_INTERVAL_HOURS, userCredits } from './schema/userCredits';
 import { spendSubscriptionTrackedCredits } from '../services/subscriptionCreditLedger.service';

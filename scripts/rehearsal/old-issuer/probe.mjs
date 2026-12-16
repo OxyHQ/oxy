@@ -17,7 +17,7 @@ const { accountMembers } = require('./src/db/schema/accountMembers.ts');
 const { applications } = require('./src/db/schema/applications.ts');
 const { applicationCredentials } = require('./src/db/schema/applicationCredentials.ts');
 const { userAuthMethods } = require('./src/db/schema/userAuthMethods.ts');
-const { eq } = require('drizzle-orm');
+const { eq } = require('@oxy.so/db/drizzle');
 await connectPostgres();
 try {
   if (mode === 'seed') {

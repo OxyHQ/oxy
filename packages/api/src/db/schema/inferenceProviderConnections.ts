@@ -73,7 +73,7 @@
  * nothing to require, which is the resolver's job to answer, not a column's.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   bigint,
@@ -84,7 +84,7 @@ import {
   text,
   unique,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 import { inferenceProviders } from './inferenceProviders';

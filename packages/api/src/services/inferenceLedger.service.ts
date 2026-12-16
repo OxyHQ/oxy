@@ -52,7 +52,7 @@
  * comes back on its own while the discrepancy is loud.
  */
 
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { and, eq, lte, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { INFERENCE_MONEY_SCALE, type UsageUnit } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';

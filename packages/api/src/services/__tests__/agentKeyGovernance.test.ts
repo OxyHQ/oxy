@@ -2,7 +2,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 /** Responsible humans/bots use the same current RBAC, with fresh proof and SQL. */
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { deriveSecp256k1PublicKey } from '@oxy.so/protocol/secp256k1';
 import { buildAgentProofMessage, type AgentKeyOperation } from '@oxy.so/contracts';
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));

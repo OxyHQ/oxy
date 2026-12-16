@@ -44,8 +44,16 @@
  * instant of detection — two sweeps observing one spike must collide.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, doublePrecision, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  check,
+  doublePrecision,
+  index,
+  integer,
+  pgTable,
+  text,
+  unique,
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { currencyCode, currencyCodeCheck, exactAmount } from './ledgerColumns';
 import { users } from './users';

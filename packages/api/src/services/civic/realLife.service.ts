@@ -26,7 +26,7 @@
  */
 
 import crypto from 'crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { verifyEnvelopeSignature, type RejectionReason } from '@oxy.so/protocol';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { realLifeAttestationRecordSchema } from '@oxy.so/contracts';

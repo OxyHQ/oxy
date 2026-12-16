@@ -5,7 +5,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
  */
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import {
   IDENTITY_ERROR_CODES,

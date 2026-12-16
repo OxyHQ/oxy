@@ -1,5 +1,5 @@
 import { hasServiceAuthority, hasServiceCapability } from '../utils/serviceAuthority';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from '@oxy.so/db/drizzle';
 import {
   MESSAGE_ACCESS_MAX_SUPERVISED_PARTICIPANTS,
   type DeliveryAccessInput,

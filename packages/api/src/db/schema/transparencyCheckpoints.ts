@@ -52,8 +52,8 @@
  * real sign-store-read-verify test, not by argument.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, integer, pgTable, primaryKey, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 
 /** The one signature algorithm the protocol emits. */

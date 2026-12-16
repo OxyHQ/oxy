@@ -24,7 +24,7 @@
  * stored.
  */
 
-import { index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 import { deviceCredentials } from './deviceCredentials';

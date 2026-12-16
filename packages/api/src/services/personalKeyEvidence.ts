@@ -50,7 +50,7 @@
  * address tree holds is then not Oxy's to decide).
  */
 
-import { and, eq, ne, or, sql } from 'drizzle-orm';
+import { and, eq, ne, or, sql } from '@oxy.so/db/drizzle';
 import { isValidSecp256k1PublicKey, normalizeSecp256k1PublicKey } from '@oxy.so/protocol/secp256k1';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { personalIdentityKeyRetirements } from '../db/schema/personalIdentityKeyRetirements';

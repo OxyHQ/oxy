@@ -61,7 +61,7 @@ import { enumValues } from './enumValues';
  * been charged twice for one request.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   boolean,
@@ -72,7 +72,7 @@ import {
   text,
   unique,
   type AnyPgColumn,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { inferenceRequestOutcomeSchema, usageSourceSchema, USAGE_UNITS } from '@oxy.so/contracts';
 import { applicationCredentials } from './applicationCredentials';

@@ -46,7 +46,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 
 import express from 'express';
 

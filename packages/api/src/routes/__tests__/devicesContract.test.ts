@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const mockExchangeAuthCode = jest.fn();
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));

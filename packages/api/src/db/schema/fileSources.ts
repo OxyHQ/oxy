@@ -32,8 +32,8 @@
  * references decide its life (ADR 0043 D5).
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
 import { files } from './files';

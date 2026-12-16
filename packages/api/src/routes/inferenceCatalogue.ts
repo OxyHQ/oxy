@@ -55,7 +55,7 @@
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { NamedRouteParams } from '../types/routeParams';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import type { z } from 'zod';
 import { getDb } from '../config/postgres';
 import { isCataloguePublished, isMachineCredentialLaneEnabled } from '../config/rolloutFlags';

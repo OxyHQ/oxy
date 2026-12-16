@@ -13,8 +13,8 @@
  *   probe; the `sha256` handed out is the file row's own.
  */
 
-import { and, asc, count, desc, eq, inArray, max, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, asc, count, desc, eq, inArray, max, sql, type SQL } from '@oxy.so/db/drizzle';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import {
   STICKER_MAX_INSTALLED_PACKS,
   STICKER_PACK_MAX_STICKERS,

@@ -18,7 +18,7 @@
 import express from 'express';
 import http from 'http';
 import type { AddressInfo } from 'net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const mockAuthMiddleware = jest.fn();
 const mockServiceAuthMiddleware = jest.fn();

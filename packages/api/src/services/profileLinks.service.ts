@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { userLinkMetadata } from '../db/schema/userLinkMetadata';
 import { ConflictError } from '../utils/error';

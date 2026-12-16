@@ -6,7 +6,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import { productDefinitionSchema, productOfferSchema } from '@oxy.so/contracts';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import Stripe from 'stripe';
@@ -147,7 +147,7 @@ export function rehearsalErrorDiagnostic(error: unknown, phase: string) {
           ...(typeof code === 'string' && /^[a-z0-9_]{1,80}$/.test(code) ? { code } : {}),
           type,
           ...(Number.isInteger(status) ? { status } : {}),
-          ...(typeof param === 'string' && /^[a-z0-9_\[\].]{1,80}$/.test(param) ? { param } : {}),
+          ...(typeof param === 'string' && /^[a-z0-9_[\].]{1,80}$/.test(param) ? { param } : {}),
         }
       : {}),
   };

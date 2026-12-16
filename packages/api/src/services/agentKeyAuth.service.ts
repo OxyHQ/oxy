@@ -1,5 +1,5 @@
 /** Autonomous sign-in: live key + action-bound one-use proof + ordinary session. */
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from '@oxy.so/db/drizzle';
 import type { Request } from 'express';
 import {
   AGENT_PROOF_AUDIENCE,

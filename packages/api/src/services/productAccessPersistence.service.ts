@@ -14,7 +14,7 @@ import {
   productOfferSegmentSchema,
   productSubscriptionSourceSchema,
 } from '@oxy.so/contracts';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from '@oxy.so/db/drizzle';
 /** Generic internal writer. No HTTP grant lane, checkout or provider call. */
 import { z } from 'zod';
 import { type DatabaseOrTransaction, type Transaction, getDb } from '../config/postgres';

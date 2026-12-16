@@ -8,8 +8,8 @@
  * `emailFilters.ts`.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { EMAIL_FILTER_ACTION_TYPES } from '@oxy.so/contracts';
 import { generatedId } from '@oxy.so/db';
 import { emailFilters } from './emailFilters';

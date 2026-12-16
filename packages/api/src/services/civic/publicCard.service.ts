@@ -25,7 +25,7 @@ import type {
 import { signedPublicCardSchema } from '@oxy.so/contracts';
 import { getNormalizedUserHandle } from '@oxy.so/core';
 import { canonicalize } from '@oxy.so/protocol';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
 import { ethosBalances } from '../../db/schema/ethosBalances';

@@ -1,6 +1,6 @@
 import { decideSupervisedAsset, type SupervisedAssetPolicy } from './supervisionPolicy.service';
 import blockCache, { restrictCache } from '../utils/blockCache';
-import { and, eq, or, inArray } from 'drizzle-orm';
+import { and, eq, or, inArray } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { blocks, restrictions, userFollows, users } from '../db/schema';
 import { logger } from '../utils/logger';

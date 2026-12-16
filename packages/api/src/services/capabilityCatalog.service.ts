@@ -1,5 +1,5 @@
 import { createHash, sign as signBytes } from 'node:crypto';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import {
   appCapabilityCatalogSchema,
   canonicalCapabilityJson,

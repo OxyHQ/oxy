@@ -68,7 +68,7 @@
  * (500): its caller has already repeated it.
  */
 
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, sql } from '@oxy.so/db/drizzle';
 import type { DeviceProof, RedemptionWindow } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { authSessions } from '../db/schema/authSessions';

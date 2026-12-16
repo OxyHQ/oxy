@@ -26,8 +26,8 @@
  *    functional test can see because the answers stay correct.
  */
 
-import { eq, sql } from 'drizzle-orm';
-import { getTableConfig } from 'drizzle-orm/pg-core';
+import { eq, sql } from '@oxy.so/db/drizzle';
+import { getTableConfig } from '@oxy.so/db/drizzle/pg-core';
 import { sqlColumnName } from '@oxy.so/db';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { REQUIRED_EXTENSIONS } from '../extensions';

@@ -10,7 +10,7 @@
  * `update_channel_rollbacks.ts` for why it is a child table rather than `jsonb`.
  */
 
-import { pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 

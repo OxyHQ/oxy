@@ -18,7 +18,7 @@
  * classifier returned them.
  */
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { labels as labelsTable } from '../db/schema/labels';
 import { messages } from '../db/schema/messages';

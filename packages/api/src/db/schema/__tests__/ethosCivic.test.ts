@@ -12,7 +12,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import {
   CONDUCT_STANDINGS as CONTRACT_CONDUCT_STANDINGS,
   CONTRIBUTION_TIERS as CONTRACT_CONTRIBUTION_TIERS,

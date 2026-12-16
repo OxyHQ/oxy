@@ -11,7 +11,7 @@
  */
 
 import { createVerify } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 jest.mock('../assetService', () => ({
   __esModule: true,

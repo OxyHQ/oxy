@@ -19,7 +19,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 
 const mockInfo = jest.fn();
 const mockError = jest.fn();

@@ -39,7 +39,7 @@
  * caller may read as "fine, use Oxy's".
  */
 
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from '@oxy.so/db/drizzle';
 import {
   kaanaCredentialOutcomeRequestSchema,
   providerConnectionSchema,

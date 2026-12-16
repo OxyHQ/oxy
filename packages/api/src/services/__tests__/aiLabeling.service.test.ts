@@ -28,7 +28,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { SYSTEM_LABELS } from '../../constants/systemLabels';

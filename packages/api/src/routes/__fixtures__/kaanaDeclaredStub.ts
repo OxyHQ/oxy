@@ -12,7 +12,7 @@
 // it reads the fixture rows the audio and model-line fixtures insert into Oxy's
 // tables and declares them to the stub. Production code never does this.
 
-import { eq, like, or } from 'drizzle-orm';
+import { eq, like, or } from '@oxy.so/db/drizzle';
 import { type DeclaredModel, declaredModelSchema } from '@kaana.ai/contracts/internal';
 import type { UsageUnit } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';

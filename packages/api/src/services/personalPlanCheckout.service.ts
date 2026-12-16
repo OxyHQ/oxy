@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { uuidv7 } from '@oxy.so/db';
-import { and, eq, gt, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray } from '@oxy.so/db/drizzle';
 import {
   personalPlanCheckoutRequestSchema,
   productPlanCheckoutRequestSchema,

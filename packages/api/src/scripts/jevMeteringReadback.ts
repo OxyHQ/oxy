@@ -1,5 +1,5 @@
 import { executeRows, type SqlExecutor } from '@oxy.so/db';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import type { InferenceEnvironment } from '@oxy.so/contracts';
 import { readMeteredCapacity } from '../services/inferenceMeteredUsage.service';
 

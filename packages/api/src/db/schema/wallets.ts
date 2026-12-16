@@ -40,8 +40,8 @@
  * `deleteDisposableWallets`). Anything else keeps the account archived.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, numeric, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, numeric, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, updatedAt, generatedId } from '@oxy.so/db';
 import { users } from './users';
 

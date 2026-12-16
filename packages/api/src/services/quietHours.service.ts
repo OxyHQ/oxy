@@ -12,7 +12,7 @@
  * sign-in to approve, an account notice), which is why the push service does
  * not apply it by itself and each sender decides.
  */
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 import { ageBandOf, isWithinQuietHours, localTimeIn, protectionsFor } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';

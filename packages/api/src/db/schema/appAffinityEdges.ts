@@ -11,8 +11,16 @@
  * `app_affinity_seen_events`, which the foundation already landed.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, doublePrecision, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  check,
+  doublePrecision,
+  index,
+  integer,
+  pgTable,
+  text,
+  unique,
+} from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';

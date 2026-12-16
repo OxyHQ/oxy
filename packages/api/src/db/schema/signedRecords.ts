@@ -52,7 +52,7 @@ import { enumValues } from './enumValues';
  * either way.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   boolean,
@@ -63,7 +63,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { oxySignedRecordTypeSchema } from '@oxy.so/contracts';
 import type { OxySignedRecordType, SignedRecordEnvelope } from '@oxy.so/contracts';
 import { createdAt, generatedId, inList } from '@oxy.so/db';

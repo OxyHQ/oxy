@@ -37,7 +37,7 @@ import express from 'express';
 import http from 'http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { canonicalize } from '@oxy.so/protocol';
 import { exportBundleSchema, type SignedRecordEnvelope } from '@oxy.so/contracts';
 

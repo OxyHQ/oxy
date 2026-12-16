@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { billingSubscriptions } from '../db/schema/billingSubscriptions';
 import { subscriptions } from '../db/schema/subscriptions';

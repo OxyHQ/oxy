@@ -19,7 +19,7 @@ jest.mock('../../middleware/auth', () => ({
 
 import express from 'express';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { aidDecisions } from '../../db/schema/aidDecisions';

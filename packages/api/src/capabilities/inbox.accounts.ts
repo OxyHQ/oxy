@@ -1,5 +1,5 @@
 import type { CatalogMcpRegistrationOptions, McpExtraTool, McpPrincipal } from '@oxy.so/mcp';
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 
 import { getDb } from '../config/postgres';
 import { resolveEmailAddress } from '../config/email.config';

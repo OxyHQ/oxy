@@ -9,7 +9,7 @@
  *   solves the colours already saved ahead of that.
  */
 import { colorPalette, PALETTE_ENGINE, recipeOfColor } from '@oxy.so/bloom-language/paint-engine';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { colorPalettes } from '../db/schema/colorPalettes';
 import { logger } from '../utils/logger';

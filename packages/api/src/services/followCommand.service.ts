@@ -33,7 +33,7 @@ import { expandEquivalentUserIds, getEquivalentUserIds } from './externalIdentit
  * the insert, not a guess made before it.
  */
 
-import { and, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lte, or, sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { followApplicationOverrides } from '../db/schema/followApplicationOverrides';
 import {

@@ -24,7 +24,7 @@
  * Production runs only through .github/workflows/renew-kaana-routing-scores.yml.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { routingScoreValidityThreshold } from '../src/config/inferenceRoutingScoreValidity';
 import {
   KAANA_REVIEWED_PROVIDERS,

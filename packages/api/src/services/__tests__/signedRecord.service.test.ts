@@ -30,7 +30,7 @@
 
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { signedRecordSigningInput, verifyEnvelopeSignature } from '@oxy.so/protocol';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

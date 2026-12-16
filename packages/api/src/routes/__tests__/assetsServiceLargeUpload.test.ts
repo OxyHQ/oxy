@@ -29,7 +29,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 
 const mockServiceAuthMiddleware = jest.fn();
 const mockAuthMiddleware = jest.fn((_req: unknown, _res: unknown, next: () => void) => next());

@@ -23,7 +23,7 @@
  * so it can never pass vacuously.
  */
 
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { accountService } from '../account.service';

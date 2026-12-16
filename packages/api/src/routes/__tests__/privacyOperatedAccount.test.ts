@@ -37,7 +37,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 /**
  * Whose request it is. Mutated per test rather than re-mounting the app: the

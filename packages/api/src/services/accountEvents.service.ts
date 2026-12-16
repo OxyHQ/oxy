@@ -9,7 +9,7 @@
  */
 
 import type { AppProfileField } from '@oxy.so/contracts';
-import { and, asc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lt, sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';
 import { signServiceTokenEd25519 } from '../config/serviceTokenSigning';
 import {

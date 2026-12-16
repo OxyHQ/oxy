@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 /**
  * `GET /profiles/username/:username` answers an APPLICATION with the profile it shows
  * (OxyHQ/oxy#2602): its override laid over the Oxy default, for the VERIFIED caller

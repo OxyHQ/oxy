@@ -13,7 +13,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 
 let callingApplication = '';
 

@@ -35,7 +35,7 @@
  * cleared credential column below is therefore NULL.
  */
 
-import { type AnyPgColumn, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { deviceAccountContexts } from './deviceAccountContexts';
 import { users } from './users';

@@ -12,8 +12,16 @@
  * `toMessageDelivery` in `emailOutbox.service.ts` projects the row.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   EMAIL_DELIVERY_ERROR_CODES,
   EMAIL_OUTBOX_STATUSES,

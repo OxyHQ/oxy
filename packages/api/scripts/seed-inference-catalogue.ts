@@ -61,7 +61,7 @@
  *   DRY_RUN=1|true plan only, no writes
  */
 
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import { inferencePublishers } from '../src/db/schema/inferencePublishers';
 import { logger } from '../src/utils/logger';

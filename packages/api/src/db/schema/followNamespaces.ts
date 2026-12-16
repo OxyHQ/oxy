@@ -25,8 +25,8 @@
  * which is the only honest end state.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { createdAt, generatedId } from '@oxy.so/db';
 

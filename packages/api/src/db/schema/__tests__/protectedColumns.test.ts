@@ -19,7 +19,7 @@
 
 import { readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { getTableColumns, getTableName } from 'drizzle-orm';
+import { getTableColumns, getTableName } from '@oxy.so/db/drizzle';
 import { findImplicitWholeRowReads, publicColumns } from '@oxy.so/db/assert';
 import { blocks } from '../blocks';
 import {

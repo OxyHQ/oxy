@@ -33,8 +33,8 @@
  * forces a human to look; this constraint alone would not.
  */
 
-import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, boolean, check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

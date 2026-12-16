@@ -57,7 +57,7 @@
  * makes it true of the database rather than only of the code.
  */
 
-import { integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { inferenceModelRevisions } from './inferenceModelRevisions';
 import { users } from './users';

@@ -7,7 +7,7 @@
 
 import http from 'node:http';
 import { randomUUID, verify as verifySignature, type KeyObject } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import type { UsageUnit } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';
 import { accountBalances } from '../../db/schema/accountBalances';

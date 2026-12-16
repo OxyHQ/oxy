@@ -10,7 +10,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import {
   UPDATE_ASSET_KEY_PREFIX as SERVICE_UPDATE_ASSET_KEY_PREFIX,

@@ -3,7 +3,7 @@
  * intake (docs/moderation/legal-flows-design.md §2.1).
  */
 
-import { isNotNull } from 'drizzle-orm';
+import { isNotNull } from '@oxy.so/db/drizzle';
 import type { AuthorityOrderKind } from '@oxy.so/contracts';
 import type { AuthorityEntry } from '../../config/authorityRegistry';
 import {

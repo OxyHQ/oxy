@@ -5,7 +5,7 @@
  * may: they never decide who receives aid (EU AI Act art. 5; GDPR art. 22).
  * No decision is computed: a person writes it, and a person signs it.
  */
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from '@oxy.so/db/drizzle';
 import type { AidDecision, RecordAidDecisionInput, StaffAidDecision } from '@oxy.so/contracts';
 import { isUniqueViolation } from '@oxy.so/db';
 import { getDb } from '../config/postgres';

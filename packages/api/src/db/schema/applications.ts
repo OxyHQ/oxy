@@ -38,8 +38,8 @@
  * are different relations wearing the same shape. See each column.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { APPLICATION_SCOPES } from '../../utils/applicationScopes';
 import { createdAt, generatedId, textArrayLiteral, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';

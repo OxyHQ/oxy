@@ -21,7 +21,7 @@
  *     (OxyHQ/Mention#1169) and the storage deletion of the account's uploads
  *     (OxyHQ/Mention#1178) commit in the same transaction.
  */
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import type { OrganizationDeletionChoices } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { aidDecisions } from '../db/schema/aidDecisions';

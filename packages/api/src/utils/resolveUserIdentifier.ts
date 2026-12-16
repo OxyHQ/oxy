@@ -35,7 +35,7 @@
  * so nothing can read a public key in its place.
  */
 
-import { eq, or, sql } from 'drizzle-orm';
+import { eq, or, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { ConflictError } from './error';

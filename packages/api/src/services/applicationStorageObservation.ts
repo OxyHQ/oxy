@@ -66,7 +66,7 @@
  * the numbers that tripped it, which is what the person paged reads first.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getEnvVar } from '../config/env';
 import { type DatabaseOrTransaction, getDb } from '../config/postgres';
 import { FILE_LIVE_STATUS_SQL_LIST } from '../db/schema/files';

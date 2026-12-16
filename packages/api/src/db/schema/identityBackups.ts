@@ -26,7 +26,7 @@
  * snapshot time is `client_created_at`; the last write is `updated_at`.
  */
 
-import { integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

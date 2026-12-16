@@ -21,7 +21,7 @@
  */
 
 import { z } from 'zod';
-import { and, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { verifyEnvelopeSignature, type RejectionReason } from '@oxy.so/protocol';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';

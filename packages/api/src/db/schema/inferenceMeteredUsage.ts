@@ -39,8 +39,8 @@
  * exactly why it is not a column on a per-request row.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { INFERENCE_ECONOMIC_TREATMENTS } from '@oxy.so/contracts';
 import { applicationCredentials } from './applicationCredentials';

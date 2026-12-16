@@ -8,7 +8,7 @@
  * another's kinds, an event deleted at the moment a consumer needed it.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { applications } from '../applications';
 import { followApplicationOverrides } from '../followApplicationOverrides';

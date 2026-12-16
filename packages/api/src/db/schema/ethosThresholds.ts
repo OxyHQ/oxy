@@ -33,8 +33,8 @@
  * thresholds.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { ETHOS_THRESHOLD_FEATURES } from '../../utils/ethosThresholds.constants';
 import { ETHOS_THRESHOLD_ACTIONS } from '../../utils/ethosThresholds';

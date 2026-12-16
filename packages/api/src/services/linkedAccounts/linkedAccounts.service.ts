@@ -5,7 +5,7 @@
  */
 
 import { atprotoIdentityByDid } from '../federation/atprotoIdentity.service';
-import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from '@oxy.so/db/drizzle';
 import { isUniqueViolation } from '@oxy.so/db';
 import type { LinkedAccount, ServiceLinkedAccount } from '@oxy.so/contracts';
 import { getDb, type Transaction } from '../../config/postgres';

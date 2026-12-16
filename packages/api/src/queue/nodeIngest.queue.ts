@@ -23,7 +23,7 @@
  */
 
 import { Queue, Worker, type Job } from 'bullmq';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { userNodes } from '../db/schema/userNodes';
 import { ingestFromNode } from '../services/nodeSync.service';

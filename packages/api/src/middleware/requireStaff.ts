@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import type { NextFunction, Response } from 'express';
 import { getDb } from '../config/postgres';
 import { STAFF_CAPABILITIES, users, type StaffCapability } from '../db/schema/users';

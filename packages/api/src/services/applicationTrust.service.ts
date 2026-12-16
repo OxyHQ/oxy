@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { createAuthorityCache } from '../utils/authorityCache';

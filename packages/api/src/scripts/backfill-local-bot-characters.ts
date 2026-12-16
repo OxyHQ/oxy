@@ -8,7 +8,7 @@
  */
 import { createHash } from 'node:crypto';
 import { avatarCharacterFor } from '@oxy.so/contracts';
-import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis, getRedisClient } from '../config/redis';
 import { users } from '../db/schema/users';

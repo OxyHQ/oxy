@@ -12,7 +12,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { inArray, sql } from 'drizzle-orm';
+import { inArray, sql } from '@oxy.so/db/drizzle';
 
 /** Per file: what the fake pipeline does with it. Absent: succeeds at once. */
 const mockBehaviour = new Map<string, () => Promise<void>>();

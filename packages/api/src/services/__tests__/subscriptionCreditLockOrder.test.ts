@@ -1,6 +1,6 @@
 /** Deterministic real-PG barriers; no public clock/lock injection or provider effects. */
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb, type Transaction } from '../../config/postgres';
 import {
   users,

@@ -18,7 +18,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 let mockUser: { _id: string } = { _id: 'nobody' };
 const mockServiceApp: { current: Record<string, unknown> | null } = { current: null };

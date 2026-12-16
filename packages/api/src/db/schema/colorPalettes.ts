@@ -9,8 +9,8 @@
  * not run. `palette` is the engine's wire format: its recipe and each scheme's scope variables and theme colours.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, jsonb, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { timestamptz } from '@oxy.so/db';
 
 export const colorPalettes = pgTable(

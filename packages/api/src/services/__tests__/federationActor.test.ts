@@ -29,7 +29,7 @@ import { closePostgres, connectPostgres } from '../../config/postgres';
 import { ACCOUNT_KINDS } from '@oxy.so/contracts';
 import { localActorTypeForAccountKind } from '@oxy.so/federation';
 import { getUserActor, getUserKeyPair } from '../federation.service';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { appProfileSurfaces } from '../../db/schema/appProfileSurfaces';

@@ -27,8 +27,8 @@
  * `CASCADE` from `applications`: a deleted application has no profile to show.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
 

@@ -36,7 +36,7 @@
  * (`allowedOrigins.ts` → this module), avoiding an import cycle.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from './postgres';
 import { isDatabaseConnected } from '../utils/dbConnection';
 import { applications } from '../db/schema/applications';

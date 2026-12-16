@@ -11,7 +11,7 @@
 import express, { type Request, type Response } from 'express';
 import { z } from 'zod';
 import { authorityOrderCreateSchema, type AuthorityOrderCreate } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';

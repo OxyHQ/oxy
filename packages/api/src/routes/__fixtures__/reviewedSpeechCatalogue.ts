@@ -1,5 +1,5 @@
 // Keep reusable helpers outside __tests__ so Jest does not collect them as a suite.
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import {
   KAANA_REVIEWED_CANDIDATE_PRIORITY,
   KAANA_SPEECH_MODEL,

@@ -18,7 +18,7 @@
  * and adopts a claim whose task died before it could deliver.
  */
 
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, like } from '@oxy.so/db/drizzle';
 import { randomUUID } from 'node:crypto';
 import { EMAIL_DOMAIN, SMTP_OUTBOUND_CONFIG } from '../config/email.config';
 import { getDb } from '../config/postgres';

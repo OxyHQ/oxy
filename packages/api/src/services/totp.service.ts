@@ -17,7 +17,7 @@
  *   ({@link TOTP_LOCKOUT_SCOPE}), separate from the password's.
  */
 import crypto from 'node:crypto';
-import { and, count, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, count, eq, isNotNull, isNull, lt, or, sql } from '@oxy.so/db/drizzle';
 import {
   SIGN_IN_ERROR_CODES,
   TOTP_BACKUP_CODE_COUNT,

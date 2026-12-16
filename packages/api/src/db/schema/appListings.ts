@@ -39,7 +39,7 @@
  * schedule — still derived, still one source.
  */
 
-import { index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { appCategories } from './appCategories';
 import { applications } from './applications';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';

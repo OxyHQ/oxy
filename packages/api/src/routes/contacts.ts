@@ -35,7 +35,7 @@
 
 import { Router, type Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from '@oxy.so/db/drizzle';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimiter';
 import { hashedIpKey } from '../utils/ipKey';

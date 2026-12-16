@@ -22,7 +22,7 @@
  *    nor collected by the lifecycle sweep while one does.
  */
 
-import { eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { eq, inArray, sql, type SQL } from '@oxy.so/db/drizzle';
 import { OPEN_CONTENT_CLAIM_STATES } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../../config/postgres';
 import { blockedContentHashes } from '../../db/schema';

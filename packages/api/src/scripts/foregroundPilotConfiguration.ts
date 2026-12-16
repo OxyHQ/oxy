@@ -2,7 +2,7 @@ import { isoDateTime, utf16MinLength } from '@oxy.so/contracts';
 /** Historical I05 receipt parser and bounded credential revocation only.
  * Scope fields validate old receipts; they are never read from or written to workloads. */
 import { canonicalCapabilityJson } from '@oxy.so/contracts';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { getDb } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';

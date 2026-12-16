@@ -1,6 +1,6 @@
 /** Existing external MCP media permission, forwarded by its registered resource server. */
 import type { Request } from 'express';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { mcpOauthConnectionAccounts, mcpOauthGrants } from '../db/schema/mcpOAuth';
 import { ForbiddenError } from '../utils/error';

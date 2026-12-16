@@ -39,7 +39,7 @@
  * trigger a delivery pass reads.
  */
 
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import {

@@ -43,7 +43,7 @@
  */
 
 import { Router, type Request, type Response } from 'express';
-import { and, count, eq, gt } from 'drizzle-orm';
+import { and, count, eq, gt } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { files } from '../db/schema/files';

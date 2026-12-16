@@ -68,7 +68,7 @@
  * together.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   boolean,
@@ -82,7 +82,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   ACCOUNT_CATEGORY_IDS as CONTRACT_ACCOUNT_CATEGORY_IDS,
   ACCOUNT_CATEGORY_KINDS as CONTRACT_ACCOUNT_CATEGORY_KINDS,

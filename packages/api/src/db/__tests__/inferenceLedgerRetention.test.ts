@@ -17,7 +17,7 @@
  * has to be shown finding something.
  */
 
-import { getTableName } from 'drizzle-orm';
+import { getTableName } from '@oxy.so/db/drizzle';
 import { EXPIRY_SWEEP_TARGETS } from '../expiry';
 import {
   INFERENCE_USAGE_RETENTION_SECONDS,

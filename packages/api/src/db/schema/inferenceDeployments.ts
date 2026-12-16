@@ -47,7 +47,7 @@ import { enumValues } from './enumValues';
  * `CUSTOMER_SAFE_DEPLOYMENT_COLUMNS` and the classification test.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   check,
@@ -59,7 +59,7 @@ import {
   text,
   unique,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   availabilityScopeSchema,
   commercialPermissionSchema,

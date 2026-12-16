@@ -34,8 +34,8 @@
  * GiST index.
  */
 
-import { SQL, is, sql } from 'drizzle-orm';
-import { IndexedColumn, PgDialect, getTableConfig } from 'drizzle-orm/pg-core';
+import { SQL, is, sql } from '@oxy.so/db/drizzle';
+import { IndexedColumn, PgDialect, getTableConfig } from '@oxy.so/db/drizzle/pg-core';
 import { DATABASE_CASING, sqlColumnName } from '@oxy.so/db';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { REQUIRED_EXTENSIONS } from '../extensions';

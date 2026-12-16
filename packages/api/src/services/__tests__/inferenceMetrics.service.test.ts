@@ -36,7 +36,7 @@
  */
 
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import {
   KAANA_BASE_URL_VARIABLE,
   KAANA_SIGNING_KEY_ID_VARIABLE,

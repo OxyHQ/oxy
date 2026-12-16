@@ -61,7 +61,7 @@ import { asyncHandler, sendSuccess } from '../utils/asyncHandler';
 import { ForbiddenError, UnauthorizedError } from '../utils/error';
 import { resolveUserIdToObjectId } from '../utils/validation';
 import type { IdentityBindingRecord } from '../services/identityBinding.service';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { moderationEffects } from '../db/schema/moderationEffects';
 import type { ModerationEffectRow } from '../services/moderationEthos.service';

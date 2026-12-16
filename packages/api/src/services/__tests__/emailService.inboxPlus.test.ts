@@ -14,7 +14,7 @@ jest.mock('../inboxPlusAccess.service', () => ({
 }));
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { EMAIL_QUOTAS } from '../../config/email.config';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { billingSubscriptions } from '../../db/schema/billingSubscriptions';

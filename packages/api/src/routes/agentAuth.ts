@@ -1,7 +1,7 @@
 /** Autonomous account entry. Keys stay in the caller; the API sees only proofs. */
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { agentChallengeRequestSchema, agentVerifyRequestSchema } from '@oxy.so/contracts';
 import { rateLimit } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';

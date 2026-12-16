@@ -1,6 +1,6 @@
 /** Operator control-plane metadata; no tenant content or extra authorization lane. */
-import { sql } from 'drizzle-orm';
-import { pgTable, text, uuid, check } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { pgTable, text, uuid, check } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

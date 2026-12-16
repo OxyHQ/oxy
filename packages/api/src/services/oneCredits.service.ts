@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, or, sql } from '@oxy.so/db/drizzle';
 import { OXY_ONE_PERSONAL_TIERS } from '@oxy.so/contracts';
 import { type DatabaseOrTransaction, getDb, type Transaction } from '../config/postgres';
 import { accessProducts, accountClosureFences } from '../db/schema';

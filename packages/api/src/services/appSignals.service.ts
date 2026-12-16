@@ -31,7 +31,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { and, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, sql } from '@oxy.so/db/drizzle';
 
 import { getDb } from '../config/postgres';
 import {

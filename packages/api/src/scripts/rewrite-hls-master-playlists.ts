@@ -38,7 +38,7 @@
  *   DRY_RUN=true   Report what would change without writing (default false)
  */
 
-import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { fileVariants } from '../db/schema/fileVariants';
 import { HLS_MASTER_PLAYLIST_CACHE_CONTROL } from '../config/cdn';

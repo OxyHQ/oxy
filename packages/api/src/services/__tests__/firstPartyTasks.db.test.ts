@@ -14,7 +14,7 @@ jest.mock('../securityActivityService', () => ({
 jest.mock('../../server', () => ({ __esModule: true, emitSessionUpdate: jest.fn() }));
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { applications } from '../../db/schema/applications';

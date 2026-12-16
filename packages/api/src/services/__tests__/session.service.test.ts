@@ -17,7 +17,7 @@ import { insertAccountFixture } from '../../db/__fixtures__/accountIdentity';
 
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 /*
  * The global `jest.setup.cjs` mocks `jsonwebtoken` to a constant string. That is

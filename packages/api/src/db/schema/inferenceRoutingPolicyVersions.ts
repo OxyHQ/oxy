@@ -47,7 +47,7 @@
  * makes the same call for the same reason.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   check,
@@ -57,7 +57,7 @@ import {
   text,
   unique,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList } from '@oxy.so/db';
 import { currencyCodeCheck, exactAmount } from './ledgerColumns';
 import { inferenceModelRevisions } from './inferenceModelRevisions';

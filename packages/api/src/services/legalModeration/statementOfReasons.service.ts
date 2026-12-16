@@ -21,7 +21,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lte, sql } from '@oxy.so/db/drizzle';
 import {
   STATEMENT_ERROR_CODES,
   STATEMENT_STANDARD_REDRESS,

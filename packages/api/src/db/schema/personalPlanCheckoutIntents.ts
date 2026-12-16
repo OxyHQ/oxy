@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   pgTable,
   text,
@@ -7,7 +7,7 @@ import {
   uniqueIndex,
   check,
   foreignKey,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, timestamptz } from '@oxy.so/db';
 import { users } from './users';
 import { accessOffers, accessSubscriptionSources } from './productAccess';

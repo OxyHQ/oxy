@@ -15,8 +15,8 @@
  * storage, an hour late, so a late poll is told "expired" rather than "unknown".
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, jsonb, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, jsonb, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { IDENTITY_LINK_STATUSES, type IdentityProof } from '@oxy.so/contracts';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';

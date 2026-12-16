@@ -20,8 +20,8 @@
  * Kept 90 days (`db/expiry.ts`).
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, jsonb, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 
 /** `report` counts and samples; `enforce` also acts. (`off` never writes a row.) */

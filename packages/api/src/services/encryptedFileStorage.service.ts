@@ -29,7 +29,7 @@
  * can misfile nothing but its own person's uploads.
  */
 
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications, files } from '../db/schema';
 import { applicationWebOrigins } from '../db/schema/applicationRecognition';

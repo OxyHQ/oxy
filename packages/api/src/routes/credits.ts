@@ -1,6 +1,6 @@
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import { Router, type Response } from 'express';
-import { and, eq, gte, or, sql } from 'drizzle-orm';
+import { and, eq, gte, or, sql } from '@oxy.so/db/drizzle';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { readOneCreditBalance } from '../services/oneCredits.service';
 import { type Database, type DatabaseOrTransaction, getDb } from '../config/postgres';

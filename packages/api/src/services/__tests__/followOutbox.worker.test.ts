@@ -23,7 +23,7 @@
  * scoping honest rather than a workaround.
  */
 
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { FOLLOW_EVENT_TYPES, followEvents } from '../../db/schema/followEvents';

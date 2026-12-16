@@ -12,8 +12,8 @@
  * `linked_at`, and the key addresses a row directly.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, unique, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { users } from './users';
 

@@ -5,7 +5,7 @@ import { hasServiceAuthority } from '../utils/serviceAuthority';
 /** Live authority and product audience. Access is independent of billing read. */
 import { getDb } from '../config/postgres';
 import { accountClosureFences, applicationCredentials } from '../db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and } from '@oxy.so/db/drizzle';
 import { subjectProductAccessQuerySchema, type SubjectProductAccessQuery } from '@oxy.so/contracts';
 import type { AccessTokenIdentity } from '../utils/sessionUtils';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '../utils/error';

@@ -66,7 +66,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
-import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lte, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   type DeletedApplicationSample,

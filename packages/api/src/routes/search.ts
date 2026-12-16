@@ -1,6 +1,6 @@
 import { optionalUserOrServiceAuth } from '../middleware/optionalAuth';
 import express, { type Request, type Response } from 'express';
-import { and } from 'drizzle-orm';
+import { and } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { logger } from '../utils/logger';

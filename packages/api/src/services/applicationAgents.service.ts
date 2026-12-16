@@ -12,7 +12,7 @@
  * that application.
  */
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from '@oxy.so/db/drizzle';
 import type {
   AgentAvailability,
   ApplicationAgent,

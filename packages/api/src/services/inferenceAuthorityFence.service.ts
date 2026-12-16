@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { canonicalize } from '@oxy.so/protocol';
 import { executeRows } from '@oxy.so/db';
 import type { InferenceEnvironment } from '@oxy.so/contracts';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../config/postgres';
 import { inferenceAuthorityFences } from '../db/schema/inferenceAuthorityFences';
 import { applications } from '../db/schema/applications';

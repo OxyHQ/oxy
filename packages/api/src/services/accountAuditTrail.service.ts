@@ -81,7 +81,7 @@
  * that case a test cannot tell a correct cursor from a lucky one.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 
 /** Which table a trail entry came from. Also the ordering's tiebreak. */

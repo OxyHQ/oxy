@@ -24,7 +24,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, inArray, isNotNull, ne } from '@oxy.so/db/drizzle';
 import type { Transaction } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { fileEventDeliveries, type FileEventType } from '../db/schema/fileEventDeliveries';

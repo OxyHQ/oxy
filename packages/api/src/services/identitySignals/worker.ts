@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { canAttestWorkloadIdentity } from '@oxy.so/core/server';
 import { sqlStateOf } from '@oxy.so/db';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { identitySignalOutbox as outbox } from '../../db/schema/identitySignalOutbox';
 import { isDatabaseReadOnlyError, logBackgroundFailure } from '../../utils/databaseReadOnly';

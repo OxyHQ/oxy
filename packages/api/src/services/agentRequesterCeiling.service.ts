@@ -11,7 +11,7 @@
  * the person present, and only when that person's own execution authorization
  * names it.
  */
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from '@oxy.so/db/drizzle';
 import type {
   AgentRequesterCeiling,
   AgentRequesterCeilingWrite,

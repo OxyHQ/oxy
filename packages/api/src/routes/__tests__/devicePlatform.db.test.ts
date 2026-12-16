@@ -20,7 +20,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import express, { type Request } from 'express';
 import request from 'supertest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 process.env.DEVICE_ID_SALT ??= 'platform-test-device-id-salt-0123456789abcdef';
 

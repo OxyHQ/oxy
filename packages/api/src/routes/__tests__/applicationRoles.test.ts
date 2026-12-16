@@ -14,7 +14,7 @@ import express from 'express';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 
 let currentSubjectId = '';
 let currentOperatorId = '';

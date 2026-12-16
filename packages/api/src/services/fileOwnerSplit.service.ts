@@ -37,7 +37,7 @@ import { withStorageQuota } from './storageQuota.service';
  * `file_references.id`.
  */
 
-import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { fileReferences, files, fileVariants, messageAttachments, messages } from '../db/schema';
 import type { FileRecord } from '../types/file.types';

@@ -15,7 +15,7 @@ import express from 'express';
 import type http from 'http';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const mockSendCode = jest.fn();
 let mockRelays: { name: string }[] = [{ name: 'test-relay' }];

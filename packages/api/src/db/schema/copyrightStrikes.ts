@@ -14,8 +14,8 @@
  * (`services/dmca/repeatInfringerPolicy.ts`), never configuration.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { contentClaimCounterNotices, contentClaims } from './contentClaims';
 import { statementsOfReasons } from './statementsOfReasons';

@@ -52,7 +52,7 @@ jest.mock('../../middleware/rateLimiter', () => ({
 }));
 
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { mailboxes } from '../../db/schema/mailboxes';
 import { users } from '../../db/schema/users';

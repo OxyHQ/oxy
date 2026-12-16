@@ -54,7 +54,7 @@ jest.mock('../federation/avatarFetchBackpressure', () => ({
 
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { externalIdentities, externalIdentityActors } from '../../db/schema/externalIdentities';

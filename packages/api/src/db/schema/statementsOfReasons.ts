@@ -40,8 +40,16 @@
  * is complete; only its delivery waits.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   type STATEMENT_CONTEST_KINDS,
   STATEMENT_DECISION_BASES,

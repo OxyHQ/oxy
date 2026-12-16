@@ -26,8 +26,8 @@
  * record.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, numeric, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, numeric, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 import { WALLET_AMOUNT } from './wallets';

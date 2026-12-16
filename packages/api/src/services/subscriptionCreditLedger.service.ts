@@ -2,7 +2,7 @@ import { integerCheck, utf16MaxLength, utf16MinLength } from '@oxy.so/contracts'
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
 /** Subscription-credit accounting, separate from monetary account_balances. */
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import type { DatabaseOrTransaction, Transaction } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';

@@ -8,7 +8,7 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { OxyServer } from '@oxy.so/core/server';
 import { SsrfRejection } from '@oxy.so/core/server';
-import { and, eq, isNull, ne, or } from 'drizzle-orm';
+import { and, eq, isNull, ne, or } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { serviceTokenPublicJwks } from '../../config/serviceTokenSigning';
 import { accountEventDeliveries } from '../../db/schema/accountEvents';

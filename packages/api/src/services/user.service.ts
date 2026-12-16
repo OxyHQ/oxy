@@ -19,7 +19,7 @@ import { USERS_BY_IDS_INCLUDES, type UsersByIdsInclude } from '../schemas/users.
  *   rows, so a malformed id takes the "no such user" path.
  */
 
-import { and, eq, inArray, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, ne, notInArray, or, sql, type SQL } from '@oxy.so/db/drizzle';
 import { publicColumns } from '@oxy.so/db/assert';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { blocks } from '../db/schema/blocks';

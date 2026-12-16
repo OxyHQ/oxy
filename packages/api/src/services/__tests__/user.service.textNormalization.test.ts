@@ -15,7 +15,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { userLinkMetadata } from '../../db/schema/userLinkMetadata';
 import { userLocations } from '../../db/schema/userLocations';

@@ -21,7 +21,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, eq, getTableColumns } from 'drizzle-orm';
+import { and, eq, getTableColumns } from '@oxy.so/db/drizzle';
 import {
   KAANA_INITIAL_BALANCED_FORMULA_REF,
   KAANA_INITIAL_SCORE_POLICY,

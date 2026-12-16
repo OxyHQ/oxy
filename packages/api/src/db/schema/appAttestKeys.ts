@@ -21,8 +21,8 @@
  * `application_id` CASCADE: the key proves nothing about an application that is gone.
  */
 
-import { sql } from 'drizzle-orm';
-import { bigint, check, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, check, index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 

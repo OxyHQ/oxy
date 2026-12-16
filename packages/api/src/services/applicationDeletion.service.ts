@@ -34,7 +34,7 @@
  * deleted application with nothing left matches nothing.
  */
 
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from '@oxy.so/db/drizzle';
 import { applyPublicPrefix } from '../config/cdn';
 import { type DatabaseOrTransaction, getDb, type Transaction } from '../config/postgres';
 import { applications } from '../db/schema/applications';

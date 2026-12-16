@@ -9,7 +9,7 @@
  * `getDb()`.
  */
 
-import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import type { PostgresJsDatabase } from '@oxy.so/db/drizzle/postgres-js';
 import type postgres from 'postgres';
 import { logger } from '../utils/logger';
 import { ConfigurationError, getEnvNumber } from './env';

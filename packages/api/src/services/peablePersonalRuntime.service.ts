@@ -1,6 +1,6 @@
 import { integerCheck, urlCheck } from '@oxy.so/contracts';
 import { readFile } from 'node:fs/promises';
-import { and, asc, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, or } from '@oxy.so/db/drizzle';
 import type { Peable, PeableOxyHost, WebhookEvent } from '@peable.to/sdk';
 import { z } from 'zod';
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';

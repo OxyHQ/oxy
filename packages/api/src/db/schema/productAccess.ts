@@ -1,5 +1,5 @@
 /** I07 access provenance. No catalogue rows or financial balances are seeded. */
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   boolean,
@@ -11,7 +11,7 @@ import {
   primaryKey,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

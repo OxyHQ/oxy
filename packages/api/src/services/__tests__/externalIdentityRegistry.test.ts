@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
-import { PgDatabase } from 'drizzle-orm/pg-core';
+import { eq, sql } from '@oxy.so/db/drizzle';
+import { PgDatabase } from '@oxy.so/db/drizzle/pg-core';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import {
   registerExternalIdentity,

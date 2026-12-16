@@ -12,7 +12,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from '@oxy.so/db/drizzle';
 import { uuidv7 } from '@oxy.so/db';
 import { getDb, type Database, type DatabaseOrTransaction } from '../../config/postgres';
 import {

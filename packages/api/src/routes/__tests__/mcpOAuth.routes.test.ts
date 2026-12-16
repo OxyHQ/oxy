@@ -6,7 +6,7 @@
 
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { mcpOAuthConsentResponseSchema, type AppCapabilityCatalog } from '@oxy.so/contracts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import express from 'express';
 import request from 'supertest';
 

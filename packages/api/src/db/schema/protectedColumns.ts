@@ -65,8 +65,8 @@ import {
  * the two guards `hashedEmail` / `hashedPhone` have. This module is the first.
  */
 
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
-import { getTableColumns } from 'drizzle-orm';
+import type { PgColumn, PgTable } from '@oxy.so/db/drizzle/pg-core';
+import { getTableColumns } from '@oxy.so/db/drizzle';
 import { authSessions } from './authSessions';
 import { federationKeyPairs } from './federationKeyPairs';
 import { inferenceDeployments } from './inferenceDeployments';

@@ -23,7 +23,7 @@
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Readable } from 'stream';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { fileVariants, files, users } from '../../db/schema';
 import { AssetService } from '../assetService';

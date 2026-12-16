@@ -24,7 +24,7 @@ import express from 'express';
 import http from 'http';
 import crypto from 'crypto';
 import type { AddressInfo } from 'net';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 
 // ONE pooled connection, so a `set time zone` issued from a test is the session
 // the route's own query then runs on. That is what makes the UTC day-bucket

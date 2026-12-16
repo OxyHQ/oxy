@@ -87,7 +87,7 @@ try {
     id,
   );
   checked++;
-  const { sql } = require('drizzle-orm');
+  const { sql } = require('@oxy.so/db/drizzle');
   const rows = await pg
     .getDb()
     .execute(

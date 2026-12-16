@@ -12,7 +12,7 @@
  * standard profile applies to an unknown age (ADR 0068, section 4), the same
  * reading `protectionsFor` gives it.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { ageBandOf } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';

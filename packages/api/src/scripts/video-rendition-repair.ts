@@ -1,4 +1,4 @@
-import { and, asc, eq, like, sql } from 'drizzle-orm';
+import { and, asc, eq, like, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { files } from '../db/schema/files';
 import { fileVariants } from '../db/schema/fileVariants';

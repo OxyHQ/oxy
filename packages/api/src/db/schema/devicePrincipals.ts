@@ -47,8 +47,8 @@
  * personal context's `session_id`, at the one site that creates both.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { generatedId, timestamptz } from '@oxy.so/db';
 import { deviceSessions } from './deviceSessions';
 import { users } from './users';

@@ -2,7 +2,7 @@ import { createAccountSchema, updateAccountSchema } from '../../schemas/account.
 import { userService } from '../user.service';
 import { hasOrganizationOperatingAuthority } from '../organizationAuthority.service';
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import {
   users,

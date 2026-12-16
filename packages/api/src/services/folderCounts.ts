@@ -11,7 +11,7 @@
  * Once the backfill reports zero NULL folders, the fallbacks never run.
  */
 
-import { and, eq, inArray, not, sql } from 'drizzle-orm';
+import { and, eq, inArray, not, sql } from '@oxy.so/db/drizzle';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { mailboxes } from '../db/schema/mailboxes';
 import { messages } from '../db/schema/messages';

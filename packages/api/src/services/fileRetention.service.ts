@@ -77,7 +77,7 @@
  * space to the filesystem, and RDS storage never shrinks anyway.
  */
 
-import { and, asc, eq, exists, gt, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, isNotNull, lte, or, sql } from '@oxy.so/db/drizzle';
 import { qualified } from '@oxy.so/db';
 import { IMAGE_VARIANTS } from '@oxy.so/utils/image';
 import { stripPublicPrefix } from '../config/cdn';
