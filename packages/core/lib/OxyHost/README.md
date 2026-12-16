@@ -51,7 +51,7 @@ import OxyCore          // OxySession, BootOutcome, SignInFailure ...
 import OxyClient        // OxyUser, accountDisplayName, the HTTP wire ...
 import OxyHost          // OxyAccount; on Android also OxyNativeHost
 
-@State private var account = OxyAccount(clientId: "<the app's Oxy application id>")
+@State private var account = OxyAccount(clientId: "<the app's Oxy application id>", apiURL: BuildConfig.oxyApi)
 .task { await account.start() }
 ```
 
@@ -60,7 +60,7 @@ On Android an app may also drive the host itself:
 ```swift
 import OxyDeviceSession // the device session: the broker, SharedMirroringStore, bootJoiningDevice ...
 
-let host = OxyNativeHost(clock: { Date.now.millisecondsSince1970 })   // apiURL defaults to https://api.oxy.so
+let host = OxyNativeHost(apiURL: BuildConfig.oxyApi, clock: { Date.now.millisecondsSince1970 })   // the app's bloom.json `config`
 let outcome = await host.boot()               // .session(_, _, user) | .signedOut(_); never signs in by itself
 let signedIn = try await host.signInWithOxy() // false: Commons absent, holds no identity or refuses this app
 let ended = await host.signOut()              // the active account leaves the device's one session

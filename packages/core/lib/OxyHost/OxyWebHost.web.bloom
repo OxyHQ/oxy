@@ -1,6 +1,6 @@
 // The Oxy session of a web page with no React, wired: what a Bloom web app creates once at load.
 //
-//     let host = OxyWebHost(clock: { Date.now.millisecondsSince1970 })
+//     let host = OxyWebHost(apiURL: BuildConfig.oxyApi, clock: { Date.now.millisecondsSince1970 })
 //     let outcome = await host.boot()
 //     try await host.auth.emailStart("ana@example.com")     // the sign-in calls, committed on `host.session`
 //
@@ -30,7 +30,7 @@ public final class OxyWebHost {
   public let auth: OxyAuth
   public let apiURL: String
 
-  public init(apiURL: String = OXY_API_URL, clock: () -> Double) {
+  public init(apiURL: String, clock: () -> Double) {
     self.apiURL = apiURL
     self.store = WebCredentialStore()
     self.transport = HttpAuthTransport(baseURL: apiURL)
