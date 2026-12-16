@@ -3817,8 +3817,7 @@ router.post(
  *                                 Position among the source's audio streams, from 0.
  *                                 Two tracks may share a language: key by index.
  *                             language:
- *                               type: string
- *                               nullable: true
+ *                               type: [string, "null"]
  *                               description: >
  *                                 BCP 47 tag (`en`, `es`, `pt-BR`), or null when the
  *                                 source does not say.
