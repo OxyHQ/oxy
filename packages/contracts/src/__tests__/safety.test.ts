@@ -9,6 +9,7 @@ import {
   messageAccessInputSchema,
   messageAccessBatchInputSchema,
   deliveryAccessBatchInputSchema,
+  safetySessionValidationSchema,
 } from '../safety';
 
 const effects = () => ({
@@ -236,4 +237,33 @@ it('bounds minimal employer selection and rejects extra directory content or ide
         items: [{ requestedAccountId: 'old', organization: { ...organization, [key]: 'unrated' } }],
       }).success,
     ).toBe(false);
+});
+
+describe('the supervised session answer', () => {
+  const answer = {
+    valid: true,
+    sessionId: 'session-1',
+    expiresAt: '2026-12-17T00:00:00.000Z',
+    lastActivity: '2026-12-16T00:00:00.000Z',
+    user: { id: 'person-1', username: 'person', name: { displayName: 'Person' } },
+    actor: {
+      schemaVersion: 1,
+      effectiveAccountId: 'person-1',
+      actorAccountId: 'person-1',
+      delegated: false,
+    },
+  };
+
+  it("names the Oxy device for Oxy's own services, and still parses without it", () => {
+    expect(safetySessionValidationSchema.parse({ ...answer, deviceId: 'device-1' }).deviceId).toBe(
+      'device-1',
+    );
+    expect(safetySessionValidationSchema.parse(answer).deviceId).toBeUndefined();
+  });
+
+  it('refuses an empty device id', () => {
+    expect(safetySessionValidationSchema.safeParse({ ...answer, deviceId: '' }).success).toBe(
+      false,
+    );
+  });
 });

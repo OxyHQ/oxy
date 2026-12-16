@@ -4,11 +4,11 @@
 
 ## 7.92.0
 
-Same `@oxy.so/contracts`.
+`@oxy.so/contracts` 7.30.0.
 
 ### Added
 
-- **`getOxyDeviceId(req)`: the Oxy device a user session belongs to.** `server.middleware.auth()` sets `req.oxyDeviceId` from Oxy's session validation (`deviceId`, which `/session/validate-header` and `/session/validate` already answer), never from a header or the bearer's undecoded claim. Every Oxy app that joined the same shared DeviceSession (ADR 0029) presents the same id, so a service can tell two apps on one phone apart from two phones (Allo uses it to send one chat notification per phone). `null` for a request that is not a user session, or when Oxy reports none. `SessionValidation.deviceId` is typed. Additive.
+- **`getOxyDeviceId(req)`: the Oxy device a user session belongs to.** `server.middleware.auth()` sets `req.oxyDeviceId` from Oxy's session validation (`deviceId`, which `/session/validate-header` and `/session/validate` already answer, and the supervised lane's `POST /safety/service/session` will answer to Oxy's own services once its consumers run this version), never from a header or the bearer's undecoded claim. Every Oxy app that joined the same shared DeviceSession (ADR 0029) presents the same id, so a service can tell two apps on one phone apart from two phones (Allo uses it to send one chat notification per phone). `null` for a request that is not a user session, or when Oxy reports none. `SessionValidation.deviceId` is typed. Additive.
 
 ## 7.91.0
 
