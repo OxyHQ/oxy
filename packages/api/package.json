@@ -66,7 +66,7 @@
     "@opentelemetry/instrumentation-undici": "^0.34.0",
     "@opentelemetry/sdk-node": "^0.300.0",
     "@kaana.ai/contracts": "8.16.0",
-    "@levischuck/tiny-cbor": "^0.3.6",
+    "@levischuck/tiny-cbor": "^0.4.2",
     "@noble/curves": "catalog:",
     "@oxy.so/bloom": "catalog:",
     "@oxy.so/bloom-language": "3.1.0",
