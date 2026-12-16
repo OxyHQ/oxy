@@ -52,6 +52,11 @@ export interface SessionValidation {
   source?: string;
   /** Who acted, and as whom, read off the session row (issue #1520). */
   actor?: AccountActorChain;
+  /**
+   * The Oxy device the session belongs to (the shared DeviceSession, ADR 0029): every Oxy app that joined the
+   * same device presents a session with the same `deviceId`. Absent from an older API.
+   */
+  deviceId?: string | null;
 }
 
 interface AccessTokenClaims {
