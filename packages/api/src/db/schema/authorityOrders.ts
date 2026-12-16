@@ -97,7 +97,7 @@ export const authorityOrders = pgTable(
     informationRequested: text(),
     // ---- who sent it (docs/moderation/legal-flows-design.md §2.4) ---------------------------------
     /** The sender's mailbox domain: what the order is checked against, and how a pending order finds its authority. */
-    senderEmailDomain: text().notNull().default(''),
+    senderEmailDomain: text().notNull(),
     verificationStatus: text({ enum: AUTHORITY_VERIFICATION_STATUSES })
       .notNull()
       .default('unverified'),

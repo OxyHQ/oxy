@@ -17,6 +17,8 @@ ALTER TABLE "authority_orders" ALTER COLUMN "territorial_scope" DROP NOT NULL;--
 ALTER TABLE "authority_orders" ADD COLUMN "redress_information" text;--> statement-breakpoint
 ALTER TABLE "authority_orders" ADD COLUMN "missing_elements" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
 ALTER TABLE "authority_orders" ADD COLUMN "sender_email_domain" text DEFAULT '' NOT NULL;--> statement-breakpoint
+-- Rows from before this migration have no sender domain to record; the column is required from here on, with no default.
+ALTER TABLE "authority_orders" ALTER COLUMN "sender_email_domain" DROP DEFAULT;--> statement-breakpoint
 ALTER TABLE "authority_orders" ADD COLUMN "verification_status" text DEFAULT 'unverified' NOT NULL;--> statement-breakpoint
 ALTER TABLE "authority_orders" ADD COLUMN "sender_domain_official" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "authority_orders" ADD COLUMN "sender_domain_matches_authority" boolean DEFAULT false NOT NULL;--> statement-breakpoint

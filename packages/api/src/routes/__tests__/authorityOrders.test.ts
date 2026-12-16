@@ -113,7 +113,7 @@ jest.mock('../../queue/assetVariants.queue', () => ({
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { applications, blockedContentHashes, files, users } from '../../db/schema';
+import { applications, authorities, files, users } from '../../db/schema';
 import { errorHandler } from '../../middleware/errorHandler';
 import { MENTION_APPLICATION_ID } from '../../config/firstPartyContentUrls';
 import type { AuthorityEntry } from '../../config/authorityRegistry';
@@ -139,7 +139,6 @@ import { openSecret } from '../../utils/secretBox';
 import authorityOrdersRouter from '../authorityOrders';
 
 import { assetService } from '../../services/assetServiceSingleton';
-import { renderContentClaimMail } from '../../services/contentClaims/contentClaim.mail';
 import { sealFileWebhookSecret } from '../../services/fileEvents.service';
 import fileCache from '../../utils/fileCache';
 
@@ -201,12 +200,6 @@ async function account(options: { staffCapabilities?: string[]; isStaff?: boolea
     })
     .returning({ id: users.id });
   return row.id;
-}
-
-async function reviewer(): Promise<string> {
-  const id = await account({ isStaff: true, staffCapabilities: ['content:claims'] });
-  mockUser = { _id: id, isStaff: true };
-  return id;
 }
 
 async function application(subscribed: boolean, fixedId?: string): Promise<string> {
@@ -349,6 +342,26 @@ beforeAll(async () => {
   process.env.DEVICE_ID_SALT ??= 'test-device-id-salt-that-is-long-enough-000';
   process.env.ASSET_CDN_URL = 'https://cloud.oxy.so';
   await connectPostgres();
+  // The registry is passed in, but an order's `authority_id` is a foreign key: the rows must exist. They carry no
+  // callback, so the database-backed intake registry (authorityRegistry.db.test, same worker database) stays closed.
+  for (const entry of registry) {
+    await getDb()
+      .insert(authorities)
+      .values({
+        id: entry.id,
+        country: entry.memberState,
+        name: entry.name,
+        englishName: entry.name,
+        contactUrl: entry.contactUrl ?? 'https://authority.example/contact',
+        websiteDomain: new URL(entry.contactUrl ?? 'https://authority.example/contact').hostname,
+        allowedEmailDomains: [...entry.emailDomains],
+        kind: entry.kind,
+        orderKinds: entry.orderKinds,
+      })
+      .onConflictDoNothing();
+  }
+  // Orders that name a Mention page store the application they resolved to.
+  await application(false, MENTION_APPLICATION_ID);
   const app = express();
   app.use(express.json());
   app.use('/authority-orders', authorityOrdersRouter);

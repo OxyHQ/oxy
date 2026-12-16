@@ -5486,8 +5486,7 @@
           "name": "sender_email_domain",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "''"
+          "notNull": true
         },
         "verification_status": {
           "name": "verification_status",
