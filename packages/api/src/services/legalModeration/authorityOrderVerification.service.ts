@@ -211,6 +211,25 @@ async function waitingOrders(where: ReturnType<typeof and> | undefined): Promise
 }
 
 /**
+ * A lowercase hyphen slug of at most 40 characters. Linear on purpose: the name is user-supplied, and the
+ * obvious `.replace(/^-+|-+$/g, '')` backtracks on a long run of hyphens.
+ */
+function slugOf(name: string): string {
+  const parts: string[] = [];
+  let current = '';
+  for (const char of name.toLowerCase()) {
+    if ((char >= 'a' && char <= 'z') || (char >= '0' && char <= '9')) {
+      current += char;
+    } else if (current) {
+      parts.push(current);
+      current = '';
+    }
+  }
+  if (current) parts.push(current);
+  return parts.join('-').slice(0, 40).replace(/-$/, '');
+}
+
+/**
  * Register an authority Oxy did not know, once it has been verified: the row, and then every waiting order
  * from a mailbox on its allowed domains is re-evaluated. Registering applies nothing by itself — the
  * callback is still required.
@@ -220,13 +239,7 @@ export async function registerAuthority(
   options: { now?: Date } = {},
 ): Promise<{ authorityId: string; reevaluated: number }> {
   const now = options.now ?? new Date();
-  const id =
-    input.id ??
-    `auth-${input.country.toLowerCase()}-${input.englishName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40)}`;
+  const id = input.id ?? `auth-${input.country.toLowerCase()}-${slugOf(input.englishName)}`;
   const inserted = await getDb()
     .insert(authorities)
     .values({
@@ -424,7 +437,7 @@ export async function supplementOrder(
       .from(authorityOrders)
       .where(eq(authorityOrders.id, orderId))
       .for('update');
-    if (!locked || locked.state !== 'needs_information') {
+    if (locked?.state !== 'needs_information') {
       throw new ApiError(
         409,
         'This order is not waiting for information.',
