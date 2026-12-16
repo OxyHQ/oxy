@@ -3,7 +3,7 @@
  * anonymously. Docker Hub rate-limits anonymous pulls (429) and its runner login fails on its own days, and either
  * stopped CI and deploys across Oxy on 2026-12-16. Images come from a registry without anonymous pull limits:
  * ECR Public (`public.ecr.aws/docker/library/<name>` for official images), Google's Docker Hub mirror
- * (`mirror.gcr.io/<path>`), GHCR, or our own ECR. An image builder is `OxyHQ/oxy/.github/actions/buildx`.
+ * (`mirror.gcr.io/<path>`, subject to a shared quota), GHCR (`ghcr.io/cloudnative-pg/postgis` for PostGIS), or our own ECR. An image builder is `OxyHQ/oxy/.github/actions/buildx`.
  *
  * Checked: `jobs.*.services.*.image` (unless the service names `credentials`), `jobs.*.container` (string or
  * `image`, unless it names `credentials`), `uses: docker://…`, `docker/setup-buildx-action` without a

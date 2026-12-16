@@ -280,7 +280,7 @@ jobs:
       # migrate-time `CREATE EXTENSION` is what actually makes each database
       # usable.
       postgres:
-        image: mirror.gcr.io/postgis/postgis:17-3.5
+        image: ghcr.io/cloudnative-pg/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy
@@ -664,7 +664,7 @@ jobs:
     # `CREATE EXTENSION postgis`.
     services:
       postgres:
-        image: mirror.gcr.io/postgis/postgis:17-3.5
+        image: ghcr.io/cloudnative-pg/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy
@@ -1363,7 +1363,7 @@ jobs:
       # same way everywhere else in this repo so no job disagrees about what a
       # "Postgres service" means here.
       postgres:
-        image: mirror.gcr.io/postgis/postgis:17-3.5
+        image: ghcr.io/cloudnative-pg/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy

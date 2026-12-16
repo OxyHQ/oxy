@@ -1,8 +1,9 @@
 name: Buildx builder
 description: >-
   docker buildx's docker-container builder with nothing on Docker Hub's path:
-  the builder image comes from Google's Docker Hub mirror, pinned by digest, and
-  the builder pulls docker.io base images through that mirror first.
+  the builder image comes from ECR Public, pinned by digest, and the builder
+  pulls docker.io base images through Google's mirror first, then Docker Hub
+  without the runner's login.
 
 # The ONE definition of an Oxy image builder, for every repository's deploy
 # (`uses: OxyHQ/oxy/.github/actions/buildx@main` in place of
@@ -15,22 +16,25 @@ description: >-
 # could not deploy five times in a row while nothing was wrong with Allo.
 #
 # What changes:
-# - The builder image is `mirror.gcr.io/moby/buildkit` at a pinned digest. A
-#   digest names the bytes, so the mirror can only serve the image we pinned
-#   (other Oxy repositories already pin the same digest from Docker Hub).
+# - The builder image is `moby/buildkit` from ECR Public at a pinned digest
+#   (`public.ecr.aws/vend/moby/buildkit`, a public copy of Docker Hub's). A digest
+#   names the bytes, so any registry can only serve the image we pinned (other Oxy
+#   repositories pin the same digest from Docker Hub). Not mirror.gcr.io: its
+#   shared quota ran out on 2026-12-16 ("Quota exceeded ... Requests per project").
 # - `[registry."docker.io"] mirrors` makes the builder fetch every docker.io
-#   image (the Dockerfiles' `FROM`, all digest-pinned) from mirror.gcr.io first
-#   and fall back to Docker Hub only when the mirror lacks it, never the reverse.
-#   The mirror is asked anonymously, so the runner's Docker Hub login is not on
-#   that path.
+#   image (the Dockerfiles' `FROM`, all digest-pinned) from mirror.gcr.io first.
+# - The runner's Docker Hub login is dropped (`docker logout`, docker.io only), so
+#   when the mirror is short the fallback is an anonymous Docker Hub pull, not the
+#   broken login. Other registries' logins (ECR) are untouched.
 #
 # Refresh the pin with the buildkit release you mean to run: the digest is the
-# multi-platform index of `moby/buildkit:<version>`, checked on mirror.gcr.io
-# (`curl -sI https://mirror.gcr.io/v2/moby/buildkit/manifests/sha256:<digest>`).
+# multi-platform index of `moby/buildkit:<version>`, checked on ECR Public
+# (`public.ecr.aws/v2/vend/moby/buildkit/manifests/sha256:<digest>`, with a token from
+# `https://public.ecr.aws/token/`).
 inputs:
   buildkit-image:
     description: The buildkit image the builder runs. Callers never pass it.
-    default: mirror.gcr.io/moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+    default: public.ecr.aws/vend/moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea # v0.33.1
 
 outputs:
   name:
@@ -40,6 +44,9 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Drop the runner's Docker Hub login
+      shell: bash
+      run: docker logout >/dev/null 2>&1 || true
     - id: buildx
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       with:
