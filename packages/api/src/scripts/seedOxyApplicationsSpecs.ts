@@ -842,13 +842,16 @@ export const SEED_APPS: SeedAppSpec[] = [
     trustedPublishers: [otaPublisher('OxyHQ/Homiio', '950615787')],
     description: 'Official Oxy real estate platform.',
     websiteUrl: 'https://homiio.com',
-    webOrigins: ['https://homiio.com'],
+    // TEMPORARY: beta.homiio.com is the beta host of the new Bloom web app (Homiio's `bloom`
+    // branch); remove it from both lists when the app moves to homiio.com and the beta host is
+    // retired.
+    webOrigins: ['https://homiio.com', 'https://beta.homiio.com'],
     type: 'first_party',
     // Web and native explicit re-consent callbacks. The custom scheme is
     // intentionally exact: PKCE + state bind the native return, and neither the
     // seed nor the SDK accepts a wildcard, whitespace-normalized or substitute
     // scheme.
-    redirectUris: ['https://homiio.com', 'homiio://oauth/consent'],
+    redirectUris: ['https://homiio.com', 'https://beta.homiio.com', 'homiio://oauth/consent'],
     // Homiio awards Oxy Trust on lease lifecycle events via its service credential.
     // `ethos:write` is staff-gated — the seed script grants it to official apps.
     // - The `homiio` capability catalog (Alia ADR 0020, Homiio docs/sindi.md):
