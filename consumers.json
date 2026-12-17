@@ -44,6 +44,13 @@
       "line": "main",
       "app": "packages/accounts/bloom",
       "platforms": ["web"]
+    },
+    {
+      "repo": "Homiio",
+      "line": "bloom",
+      "app": "packages/native",
+      "pin": "packages/native/pins/oxy.pin",
+      "platforms": ["web", "android"]
     }
   ]
 }
