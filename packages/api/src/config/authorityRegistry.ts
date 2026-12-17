@@ -27,12 +27,14 @@ export interface AuthorityEntry {
   callbackConfirmedAt?: Date | null;
   /** Mailbox domains an operator of this authority signs in with (a subdomain counts). */
   emailDomains: readonly string[];
-  /**
-   * The host of the authority's published site, lowercased and without a leading `www.` (see {@link siteDomainOf}).
-   * For a coordinator on the Commission's list it is the listed site: the one domain whose own mailboxes count as
-   * official (`services/legalModeration/authorityVerification.ts`).
-   */
+  /** The host of the authority's published site, lowercased and without a leading `www.` (see {@link siteDomainOf}). */
   websiteDomain?: string;
+  /**
+   * For a coordinator on the Commission's list: every host the Commission lists as its site (the primary,
+   * `websiteDomain`, first). These are the only domains whose own mailboxes count as official
+   * (`services/legalModeration/authorityVerification.ts`). Undefined for any other authority.
+   */
+  listedHosts?: readonly string[];
   /** The row is a Digital Services Coordinator seeded from the Commission's list (not one registered afterwards). */
   commissionListed?: boolean;
   /** Which orders it may send. */

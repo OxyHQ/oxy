@@ -8,7 +8,7 @@
  *
  * THE DOMAIN RULE (decided by Legal, Legan): a coordinator's mailbox domain is accepted ONLY when it is
  * the exact host of the site the Commission lists for it (without a leading `www.`) or a subdomain of
- * that host. So `allowedEmailDomains` is exactly `[siteHost]` for every row, and
+ * that host. So `allowedEmailDomains` is exactly the listed host(s) (one, but for Belgium) for every row, and
  * `services/legalModeration/authorityVerification.ts` counts a coordinator's own domain as official on
  * that same host alone. There is no override, no parent domain (`bund.de` for `dsc.bund.de`, `public.lu`
  * for `concurrence.public.lu`), no registrable-domain widening and no fuzzy match. A mailbox on some
@@ -16,8 +16,9 @@
  * accepted here: it stays `pending_verification` until the Commission's list names that site.
  *
  * Belgium: the page links four pages for the coordinator, `ibpt.be` (French) and three `bipt.be`
- * language variants. One site is stored (`ibpt.be`, the first link); `bipt.be` mailboxes therefore stay
- * pending until Legal decides to list both.
+ * language variants (Dutch, German, English), and lists both as the Institute's site. Legal decided that
+ * BOTH count under the rule above, so Belgium has two listed hosts, `ibpt.be` and `bipt.be`; `ibpt.be`
+ * stays the primary `websiteDomain` (the contact URL's host). No other country has more than one.
  *
  * Poland is listed on the page with no coordinator named, so NOTHING is seeded for PL. It is added
  * the day the Commission names one.
@@ -41,8 +42,10 @@ export interface AuthoritySeedEntry {
   name: string;
   englishName: string;
   contactUrl: string;
-  /** The host of the Commission's page for the coordinator (its site), as listed. */
+  /** The host of the Commission's page for the coordinator (its site), as listed: the primary one. */
   websiteDomain: string;
+  /** Every host the Commission lists as the coordinator's site (the primary first). Almost always one. */
+  listedHosts: readonly string[];
   allowedEmailDomains: readonly string[];
   kind: AuthorityKind;
   orderKinds: readonly AuthorityOrderKind[];
@@ -55,6 +58,8 @@ interface Listed {
   englishName: string;
   contactUrl: string;
   siteHost: string;
+  /** Further hosts the page lists as the same coordinator's site. */
+  alsoListed?: readonly string[];
 }
 
 const LISTED: readonly Listed[] = [
@@ -78,6 +83,8 @@ const LISTED: readonly Listed[] = [
     englishName: 'Belgian Institute for Postal Services and Telecommunications',
     contactUrl: 'https://www.ibpt.be/operateurs/le-digital-services-act',
     siteHost: 'ibpt.be',
+    // The Dutch, German and English links on the Commission's page are on bipt.be.
+    alsoListed: ['bipt.be'],
   },
   {
     country: 'LV',
@@ -257,7 +264,8 @@ export const AUTHORITY_SEED: readonly AuthoritySeedEntry[] = LISTED.map((listed)
   englishName: listed.englishName,
   contactUrl: listed.contactUrl,
   websiteDomain: listed.siteHost,
-  allowedEmailDomains: [listed.siteHost],
+  listedHosts: [listed.siteHost, ...(listed.alsoListed ?? [])],
+  allowedEmailDomains: [listed.siteHost, ...(listed.alsoListed ?? [])],
   kind: 'dsc' as const,
   // Art. 10 (information about a recipient) stays off until the owner decides to answer it automatically.
   orderKinds: ['illegal_content'] as const,

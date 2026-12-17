@@ -7,7 +7,7 @@
  *
  *  1. **The mailbox.** The sender's verified mailbox is on an OFFICIAL government domain AND on one
  *     of the authority's own allowed domains (`authorities.allowed_email_domains`). Official means a
- *     suffix of {@link OFFICIAL_GOVERNMENT_DOMAIN_SUFFIXES}, or the listed official site of a Digital
+ *     suffix of {@link OFFICIAL_GOVERNMENT_DOMAIN_SUFFIXES}, or a listed official site of a Digital
  *     Services Coordinator on the Commission's list, that exact domain or a subdomain of it, nothing
  *     wider (see {@link senderDomainIsOfficial}; the registry row's `source_url` is the evidence).
  *  2. **Or an eIDAS qualified signature** on the order. Nothing validates one today (no library in
@@ -77,9 +77,10 @@ export function domainMatchesAuthority(domain: string, authority: AuthorityEntry
  * Whether a sender's domain counts as official for this authority: a government suffix, or the own domain of
  * a Digital Services Coordinator on the Commission's list.
  *
- * The own-domain rule is Legal's (Legan) and deliberately narrow: the sender's domain must EQUAL the
- * coordinator's listed official site (`websiteDomain`: the host of its contact URL on
- * https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs, without a leading `www.`) or be a SUBDOMAIN of it.
+ * The own-domain rule is Legal's (Legan) and deliberately narrow: the sender's domain must EQUAL one of the
+ * coordinator's listed official sites (`listedHosts`: the hosts the Commission's page,
+ * https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs, lists for it, without a leading `www.`; Belgium
+ * lists two, `ibpt.be` and `bipt.be`) or be a SUBDOMAIN of one.
  * No parent domain (`bund.de` for `dsc.bund.de`), no registrable-domain widening, no edit distance or
  * other fuzzy match, and no other domain the coordinator might use. Whatever else a sender is stays
  * `pending_verification`.
@@ -89,7 +90,7 @@ export function senderDomainIsOfficial(domain: string, authority: AuthorityEntry
   if (authority === null || authority.kind !== 'dsc' || authority.commissionListed !== true) {
     return false;
   }
-  return authority.websiteDomain !== undefined && underDomain(domain, authority.websiteDomain);
+  return (authority.listedHosts ?? []).some((host) => underDomain(domain, host));
 }
 
 /**
