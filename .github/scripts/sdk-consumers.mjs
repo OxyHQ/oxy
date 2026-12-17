@@ -19,6 +19,11 @@
 // consumers.json, nor the guard) passes at once. `pin` is the consumer's pin of this SDK, which the pull request's head replaces (it
 // may not exist yet; an app of the SDK's own repository has none). `kotlin` adds `bloom build android --check-only`: `bloom check`
 // runs no kotlinc and has passed Kotlin that does not compile.
+// `bloomPin` (optional) is the file in this repository naming the Bloom commit the SDK is written against (Allo's
+// `packages/frontend/pins/Bloom.pin`). With it every consumer is checked with the compiler, BloomUI and BloomSocial of that Bloom
+// commit (built from source, `BLOOM_SDK_ROOT`), not the consumer's published toolchain: an SDK that adopts a new Bloom piece passes
+// before a Bloom release carries it. Whether the consumer's own toolchain carries that Bloom yet is a warning, not a failure: the
+// consumer adopts this SDK through its pin bump (dep-pin.yml), which moves its toolchain in the same change.
 
 import { execFile } from 'node:child_process';
 import {
@@ -26,6 +31,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -165,6 +171,8 @@ export function honesty(config, found) {
 
 export function validateConfig(config, repoName) {
   const errors = [];
+  if (config?.bloomPin !== undefined && (typeof config.bloomPin !== 'string' || !config.bloomPin))
+    errors.push('`bloomPin` names the file holding the Bloom commit this SDK is written against');
   if (typeof config?.sdk !== 'string' || !config.sdk) errors.push('`sdk` names this repository');
   else if (repoName && config.sdk !== repoName)
     errors.push(`\`sdk\` is ${config.sdk}, but this is ${repoName}`);
@@ -266,6 +274,14 @@ export async function layout({ config, index, root, log = () => {} }) {
     sha: (await git(['-C', sdkDir, 'rev-parse', 'HEAD'])).trim(),
     from: 'this change',
   });
+  // The Bloom this SDK is written against, laid first so every repository that reads Bloom by path reads that commit too.
+  const sdkBloom = config.bloomPin ? readPin(path.join(sdkDir, config.bloomPin)) : null;
+  if (config.bloomPin && !sdkBloom) throw new Error(`${sdk} has no ${config.bloomPin}`);
+  if (sdkBloom && sdk !== 'Bloom') {
+    log(`Bloom: ${sdk}'s ${config.bloomPin} (${sdkBloom.slice(0, 12)})`);
+    const sha = await checkout('Bloom', sdkBloom, path.join(root, treeDir('Bloom')));
+    laid.set('Bloom', { sha, from: `${sdk}'s ${config.bloomPin} (this change)` });
+  }
   const links = (repo) => {
     for (const [link, target] of LINKS[repo] ?? []) {
       const at = path.join(root, link);
@@ -326,8 +342,12 @@ export async function layout({ config, index, root, log = () => {} }) {
   if (!reached.some((r) => r.repo === sdk) && c.repo !== sdk)
     throw new Error(`${c.repo} ${c.app} reads nothing of ${sdk} by path`);
 
-  const toolchain = existsSync(path.join(app, 'toolchain', 'package.json'));
+  const hasToolchain = existsSync(path.join(app, 'toolchain', 'package.json'));
+  // With the SDK's Bloom, the compiler is that commit's, whatever the consumer installs; otherwise its toolchain, else its Bloom pin.
+  const toolchain = hasToolchain && !sdkBloom;
   if (!toolchain) await ensure('Bloom');
+  const bloomDir = path.join(root, treeDir('Bloom'));
+  const lag = sdkBloom && hasToolchain ? toolchainLag(app, bloomDir) : null;
   const engine = reached.some(
     (r) =>
       r.repo === 'Allo' && (r.sub === 'packages/engine' || r.sub.startsWith('packages/engine/')),
@@ -344,6 +364,7 @@ export async function layout({ config, index, root, log = () => {} }) {
       ? `Line \`${c.line}\`, at this change.`
       : `Line \`${c.line}\`; ${sdk} at this change in place of \`${c.pin}\`${sdkPin ? ` (${sdkPin.sha.slice(0, 12)})` : ' (no pin yet)'}.`,
     `Compiler: ${toolchain ? `the published toolchain (${c.app}/toolchain)` : `built from Bloom \`${laid.get('Bloom').sha}\``}.`,
+    ...(lag ? ['', `> ${lag}`] : []),
     '',
     '| repository | commit | from |',
     '| --- | --- | --- |',
@@ -356,13 +377,53 @@ export async function layout({ config, index, root, log = () => {} }) {
       bun_file: relRoot(path.join(root, treeDir(c.repo), 'package.json')),
       compiler: toolchain ? 'toolchain' : 'source',
       bloom_sha: toolchain ? '' : laid.get('Bloom').sha,
-      bloom_dir: toolchain ? '' : relRoot(path.join(root, treeDir('Bloom'))),
+      bloom_dir: toolchain ? '' : relRoot(bloomDir),
+      // BloomUI and BloomSocial from that Bloom too (a consumer with a toolchain reads them from its installed package).
+      bloom_sdk_root: sdkBloom ? path.resolve(bloomDir) : '',
+      toolchain_lag: lag ?? '',
       allo_engine: engine ? relRoot(path.join(root, treeDir('Allo'), 'packages/engine')) : '',
       platforms: c.platforms.join(','),
       kotlin: c.kotlin ? 'true' : 'false',
     },
     summary,
   };
+}
+
+/**
+ * Whether the consumer's published toolchain lacks the Bloom laid at `bloomDir`: that commit's compiler version is newer than the
+ * toolchain's, or the same with changelog fragments still unreleased. A sentence for the summary, or null when it has it.
+ */
+export function toolchainLag(
+  app,
+  bloomDir,
+  read = (f) => readFileSync(f, 'utf8'),
+  pending = pendingFragments,
+) {
+  const pkg = JSON.parse(read(path.join(app, 'toolchain', 'package.json')));
+  const installed = pkg.dependencies?.['@oxy.so/bloom-language-compiler'];
+  const bloom = JSON.parse(read(path.join(bloomDir, 'compiler', 'package.json'))).version;
+  if (!installed || !/^\d+\.\d+\.\d+$/.test(installed)) return null;
+  const order = compareVersions(bloom, installed);
+  const unreleased = pending(bloomDir);
+  if (order < 0 || (order === 0 && unreleased === 0)) return null;
+  const needs =
+    order > 0
+      ? `${bloom}`
+      : `the release after ${bloom} (${unreleased} change(s) not released yet)`;
+  return `Its toolchain (${installed}) does not carry this Bloom yet: it needs ${needs}, which its pin bump of this SDK moves it to.`;
+}
+
+export function compareVersions(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  return 0;
+}
+
+function pendingFragments(bloomDir) {
+  const dir = path.join(bloomDir, 'changes');
+  if (!existsSync(dir)) return 0;
+  return readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md').length;
 }
 
 // --- the honesty check's scan ---

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import path from 'node:path';
 import {
+  compareVersions,
   honesty,
   inScope,
   matrix,
@@ -9,6 +11,7 @@ import {
   reach,
   readersOf,
   repoAt,
+  toolchainLag,
   validateConfig,
 } from './sdk-consumers.mjs';
 
@@ -199,4 +202,31 @@ test('one matrix entry per consumer, named by repository, app and line', () => {
       { index: 1, name: 'Gemies packages/native (bloom)' },
     ],
   });
+});
+
+test('bloomPin is optional, and names a file when given', () => {
+  assert.deepEqual(validateConfig(mention, 'Allo'), []);
+  assert.deepEqual(
+    validateConfig({ ...mention, bloomPin: 'packages/frontend/pins/Bloom.pin' }, 'Allo'),
+    [],
+  );
+  assert.equal(validateConfig({ ...mention, bloomPin: '' }, 'Allo').length, 1);
+  assert.equal(validateConfig({ ...mention, bloomPin: 7 }, 'Allo').length, 1);
+});
+
+test("a consumer's toolchain lags the SDK's Bloom when that Bloom is newer, or the same version with changes unreleased", () => {
+  const files = (installed, bloom) => (f) =>
+    f.endsWith(path.join('toolchain', 'package.json'))
+      ? JSON.stringify({ dependencies: { '@oxy.so/bloom-language-compiler': installed } })
+      : JSON.stringify({ version: bloom });
+  const lag = (installed, bloom, pending) =>
+    toolchainLag('app', 'bloom', files(installed, bloom), () => pending);
+  assert.equal(lag('2.6.0', '2.6.0', 0), null, 'the release it installs');
+  assert.equal(lag('2.7.0', '2.6.0', 3), null, 'a newer toolchain carries it');
+  assert.match(lag('2.6.0', '2.6.0', 4), /release after 2\.6\.0 \(4 change/);
+  assert.match(lag('2.6.0', '2.7.0', 0), /needs 2\.7\.0/);
+  assert.equal(lag('^2.6.0', '2.7.0', 0), null, 'a range is not judged');
+  assert.equal(compareVersions('2.10.0', '2.9.1'), 1);
+  assert.equal(compareVersions('2.6.0', '2.6.0'), 0);
+  assert.equal(compareVersions('1.9.9', '2.0.0'), -1);
 });
