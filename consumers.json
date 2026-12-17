@@ -36,7 +36,8 @@
       "line": "bloom",
       "app": "packages/orbit",
       "pin": "packages/orbit/pins/oxy.pin",
-      "platforms": ["web", "android"]
+      "platforms": ["web"],
+      "pendingPlatforms": { "android": "https://github.com/OxyHQ/Peable/issues/370" }
     },
     {
       "repo": "oxy",

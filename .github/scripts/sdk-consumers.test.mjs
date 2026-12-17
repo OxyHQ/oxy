@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   compareVersions,
   compilesKotlin,
+  pendingOf,
   honesty,
   inScope,
   matrix,
@@ -182,6 +183,34 @@ test('every Android consumer compiles its Kotlin, and no consumer can opt out', 
     assert.equal(errors.length, 1);
     assert.match(errors[0], /consumers\[0\]\.kotlin is not a field/);
   }
+});
+
+test('a pending platform is the one tracked exception: an issue, never also a platform', () => {
+  const orbit = {
+    ...mention.consumers[0],
+    platforms: ['web'],
+    pendingPlatforms: { android: 'https://github.com/OxyHQ/Peable/issues/370' },
+  };
+  assert.deepEqual(validateConfig({ ...mention, consumers: [orbit] }, 'Allo'), []);
+  assert.deepEqual(pendingOf(orbit), [['android', 'https://github.com/OxyHQ/Peable/issues/370']]);
+  assert.deepEqual(pendingOf(mention.consumers[0]), []);
+  assert.equal(compilesKotlin(orbit), false);
+  const errors = (pendingPlatforms, platforms = ['web']) =>
+    validateConfig(
+      { ...mention, consumers: [{ ...orbit, platforms, pendingPlatforms }] },
+      'Allo',
+    ).join('\n');
+  assert.match(errors({ android: 'later' }), /pendingPlatforms\.android is the URL/);
+  assert.match(errors({ android: '' }), /pendingPlatforms\.android is the URL/);
+  assert.match(
+    errors({ android: 'https://github.com/OxyHQ/Peable/issues/370' }, ['web', 'android']),
+    /pendingPlatforms\.android is also in platforms/,
+  );
+  assert.match(
+    errors({ tv: 'https://github.com/OxyHQ/Peable/pull/1' }),
+    /pendingPlatforms\.tv is not web, android or ios/,
+  );
+  assert.match(errors(['android']), /maps a platform to the issue/);
 });
 
 test('a change outside the SDK paths, consumers.json and the guard does not run it', () => {

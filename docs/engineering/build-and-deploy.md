@@ -296,7 +296,10 @@ job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
   wasm for a consumer that reaches it, and for every consumer whose `platforms` include `android` runs `bloom build android
   --check-only` with the JDK, Android SDK packages, Gradle 9.4.1 and Gradle cache of Mention's `android-kotlin-bloom.yml`
   (`bloom check` runs no kotlinc and has passed Kotlin that did not compile). There is no opting out: a `kotlin` field in
-  `consumers.json` fails the guard. A pull request that touches none of `paths`, `consumers.json` or the guard skips the
+  `consumers.json` fails the guard. The one exception is tracked: `"pendingPlatforms": { "android": "<issue URL>" }` names a
+  platform the consumer targets but does not build yet and the issue that fixes it. The guard prints it on every run, tries that
+  platform without failing while it still fails, and fails once it builds, so the exception cannot outlive its cause (Peable's
+  Orbit, OxyHQ/Peable#370: its Android Kotlin has never compiled). A pull request that touches none of `paths`, `consumers.json` or the guard skips the
   consumers and passes, so the check can be required. The check to require is `consumers / SDK consumers`, required in oxy
   (its `main` ruleset, merge queue included), Allo (`main`'s branch protection), Gemies (its `bloom` ruleset) and Clarity (its
   `main` ruleset).
