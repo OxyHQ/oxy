@@ -71,14 +71,17 @@ test("a sign-in the email screens committed shows as signed in, and a session wi
   #expect(await account.isUserPending == false)
 }
 
-test("beforeSignOut runs for the leaving account while it is still the session's, before the sign-out; never with nobody signed in") {
+test("every beforeSignOut handler runs, in the order it joined, for the account still in the session; none with nobody signed in") {
   let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
   await account.start()
   var seen: [String] = []
-  account.beforeSignOut = { gone in
+  let _ = await account.beforeSignOut { gone in
     let holder = await account.session.userId
-    seen.append("\(gone) \(holder ?? "nobody")")
+    seen.append("first \(gone) \(holder ?? "nobody")")
   }
+  let leave = await account.beforeSignOut { gone in seen.append("left \(gone)") }
+  let _ = await account.beforeSignOut { gone in seen.append("second \(gone)") }
+  leave()
   // Signed out: there is no account to undo anything for.
   await account.signOut()
   #expect(seen.isEmpty)
@@ -86,7 +89,27 @@ test("beforeSignOut runs for the leaving account while it is still the session's
   try! await account.session.commit(grant, firstFactor: .emailCode)
   await account.didSignIn()
   await account.signOut()
-  #expect(seen == ["u7 u7"])
+  #expect(seen == ["first u7 u7", "second u7"])
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+}
+
+test("a beforeSignOut handler that never ends holds the sign-out only for its bound, and the next one still runs") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  account.beforeSignOutBoundMs = 50.0
+  await account.start()
+  var seen: [String] = []
+  let _ = await account.beforeSignOut { _ in
+    try? await sleep(for: .milliseconds(60000))
+    seen.append("never")
+  }
+  let _ = await account.beforeSignOut { gone in seen.append("next \(gone)") }
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s8\",\"accessToken\":\"tok8\",\"user\":{\"id\":\"u8\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.didSignIn()
+  let started = Date.now.millisecondsSince1970
+  await account.signOut()
+  #expect(Date.now.millisecondsSince1970 - started < 5000.0)
+  #expect(seen == ["next u8"])
   #expect(await account.phase == OxyAccountPhase.signedOut)
 }
 
