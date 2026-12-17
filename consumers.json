@@ -8,8 +8,7 @@
       "line": "main",
       "app": "packages/frontend",
       "pin": "packages/frontend/pins/oxy.pin",
-      "platforms": ["web", "android"],
-      "kotlin": true
+      "platforms": ["web", "android"]
     },
     {
       "repo": "Allo",

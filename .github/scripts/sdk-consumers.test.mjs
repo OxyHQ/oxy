@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import path from 'node:path';
 import {
   compareVersions,
+  compilesKotlin,
   honesty,
   inScope,
   matrix,
@@ -25,7 +26,6 @@ const mention = {
       app: 'packages/frontend',
       pin: 'packages/frontend/pins/Allo.pin',
       platforms: ['web', 'android'],
-      kotlin: true,
     },
   ],
 };
@@ -168,6 +168,20 @@ test('consumers.json is validated', () => {
     consumers: [{ repo: 'oxy', line: 'main', app: 'packages/accounts/bloom', platforms: ['web'] }],
   };
   assert.deepEqual(validateConfig(own, 'oxy'), []);
+});
+
+test('every Android consumer compiles its Kotlin, and no consumer can opt out', () => {
+  assert.equal(compilesKotlin(mention.consumers[0]), true);
+  assert.equal(compilesKotlin({ ...mention.consumers[0], platforms: ['web'] }), false);
+  assert.equal(compilesKotlin({ ...mention.consumers[0], platforms: ['ios', 'android'] }), true);
+  for (const kotlin of [true, false, null]) {
+    const errors = validateConfig(
+      { ...mention, consumers: [{ ...mention.consumers[0], kotlin }] },
+      'Allo',
+    );
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /consumers\[0\]\.kotlin is not a field/);
+  }
 });
 
 test('a change outside the SDK paths, consumers.json and the guard does not run it', () => {

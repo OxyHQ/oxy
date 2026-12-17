@@ -2,7 +2,7 @@
 // The SDK consumer guard's tool (.github/workflows/sdk-consumers.yml, docs/engineering/build-and-deploy.md#the-sdk-consumer-guard).
 // An SDK repository (oxy, Allo, Gemies, Clarity) commits a `consumers.json` naming every app that reads it by path (bloom.json's
 // `"path"`). On its pull request the guard lays out each consumer as the owner's tree, the SDK at the pull request's head in place of
-// the consumer's pin, and runs the consumer's own `bloom check` and `bloom test` (and Kotlin where asked): a change that breaks an app
+// the consumer's pin, and runs the consumer's own `bloom check` and `bloom test` (and its Android Kotlin): a change that breaks an app
 // fails on the SDK's pull request, not later on the app's pin bump.
 //
 //   node sdk-consumers.mjs scope    --config <sdk>/consumers.json [--file consumers.json] < changed files   run=true|false: an SDK path or the guard changed
@@ -14,11 +14,12 @@
 // consumers.json:
 //   { "sdk": "Allo", "paths": ["packages/sdk/bloom", "packages/engine"],
 //     "consumers": [ { "repo": "Mention", "line": "main", "app": "packages/frontend",
-//                      "pin": "packages/frontend/pins/Allo.pin", "platforms": ["web", "android"], "kotlin": true } ] }
+//                      "pin": "packages/frontend/pins/Allo.pin", "platforms": ["web", "android"] } ] }
 // (`$comment` is free text.) `paths` are what the consumers compile of this repository: a pull request touching none of them (nor
 // consumers.json, nor the guard) passes at once. `pin` is the consumer's pin of this SDK, which the pull request's head replaces (it
-// may not exist yet; an app of the SDK's own repository has none). `kotlin` adds `bloom build android --check-only`: `bloom check`
-// runs no kotlinc and has passed Kotlin that does not compile.
+// may not exist yet; an app of the SDK's own repository has none). Every consumer whose `platforms` include `android` also runs
+// `bloom build android --check-only` (`compilesKotlin`): `bloom check` runs no kotlinc and has passed Kotlin that does not compile.
+// There is no flag to opt out of it; a `kotlin` field is an error.
 // `bloomPin` (optional) is the file in this repository naming the Bloom commit the SDK is written against (Allo's
 // `packages/frontend/pins/Bloom.pin`). With it every consumer is checked with the compiler, BloomUI and BloomSocial of that Bloom
 // commit (built from source, `BLOOM_SDK_ROOT`), not the consumer's published toolchain: an SDK that adopts a new Bloom piece passes
@@ -169,6 +170,9 @@ export function honesty(config, found) {
   return { missing, stale };
 }
 
+// Every Android consumer compiles its Kotlin: `bloom check --platform android` runs no kotlinc (Mention's android-kotlin-bloom.yml).
+export const compilesKotlin = (consumer) => consumer.platforms.includes('android');
+
 export function validateConfig(config, repoName) {
   const errors = [];
   if (config?.bloomPin !== undefined && (typeof config.bloomPin !== 'string' || !config.bloomPin))
@@ -191,6 +195,10 @@ export function validateConfig(config, repoName) {
       c.platforms.some((p) => !['web', 'android', 'ios'].includes(p))
     )
       errors.push(`consumers[${i}].platforms lists web, android or ios`);
+    if (c && Object.hasOwn(c, 'kotlin'))
+      errors.push(
+        `consumers[${i}].kotlin is not a field: every consumer whose platforms include android compiles its Kotlin`,
+      );
   }
   const keys = (config?.consumers ?? []).map(key);
   for (const k of keys.filter((k, i) => keys.indexOf(k) !== i)) errors.push(`${k} is listed twice`);
@@ -383,7 +391,7 @@ export async function layout({ config, index, root, log = () => {} }) {
       toolchain_lag: lag ?? '',
       allo_engine: engine ? relRoot(path.join(root, treeDir('Allo'), 'packages/engine')) : '',
       platforms: c.platforms.join(','),
-      kotlin: c.kotlin ? 'true' : 'false',
+      kotlin: compilesKotlin(c) ? 'true' : 'false',
     },
     summary,
   };
