@@ -170,7 +170,7 @@ describe('the canonical official-application registry', () => {
       publicClient: false,
     });
     expect(OXY_CENTRAL_BILLING_SPEC.name).toBe('Oxy');
-    expect(OXY_CENTRAL_BILLING_APPLICATION_ID).not.toBe(specNamed('Oxy Inbox').id);
+    expect(OXY_CENTRAL_BILLING_APPLICATION_ID).not.toBe(specNamed('Inbosh').id);
     expect(seedApplicationLookupIdentity(OXY_CENTRAL_BILLING_SPEC, PLATFORM_OWNER_ID)).toEqual({
       kind: 'id',
       id: OXY_CENTRAL_BILLING_APPLICATION_ID,
@@ -738,9 +738,9 @@ describe('the canonical official-application registry', () => {
     });
   });
 
-  describe('Oxy Inbox owns its catalog and authenticated app events', () => {
+  describe('Inbosh owns its catalog and authenticated app events', () => {
     it('has only the scopes its deployed backend uses', () => {
-      expect(specNamed('Oxy Inbox').scopes).toEqual([
+      expect(specNamed('Inbosh').scopes).toEqual([
         'user:read',
         'inference:invoke',
         'catalogs:write',
@@ -749,18 +749,18 @@ describe('the canonical official-application registry', () => {
     });
 
     it('pins the measured production application id', () => {
-      expect(specNamed('Oxy Inbox').id).toBe(INBOX_APPLICATION_ID);
+      expect(specNamed('Inbosh').id).toBe(INBOX_APPLICATION_ID);
       expect(INBOX_APPLICATION_ID).toBe('6a37b3e61ddfd195b656819b');
     });
 
     it('admits inbo.sh, the old host it redirects from, and the Bloom web app’s beta host', () => {
       // beta.inbo.sh is TEMPORARY: it leaves both lists at the cutover to inbo.sh.
-      expect(specNamed('Oxy Inbox').webOrigins).toEqual([
+      expect(specNamed('Inbosh').webOrigins).toEqual([
         'https://inbox.oxy.so',
         'https://inbo.sh',
         'https://beta.inbo.sh',
       ]);
-      expect(specNamed('Oxy Inbox').redirectUris).toEqual([
+      expect(specNamed('Inbosh').redirectUris).toEqual([
         'https://inbox.oxy.so',
         'https://inbo.sh',
         'https://beta.inbo.sh',
@@ -768,7 +768,7 @@ describe('the canonical official-application registry', () => {
     });
 
     it('cannot register a catalog outside the Inbox namespace', () => {
-      expect(specNamed('Oxy Inbox').capabilities).toEqual([catalogApplicationCapability('inbox')]);
+      expect(specNamed('Inbosh').capabilities).toEqual([catalogApplicationCapability('inbox')]);
     });
   });
 
@@ -1119,7 +1119,7 @@ it('declares the OxyOS desktop entries of the applications OxyOS ships, each onc
       ]),
     ),
   ).toEqual({
-    'Oxy Inbox': ['so.oxy.inbox'],
+    Inbosh: ['so.oxy.inbox'],
     Allo: ['so.oxy.allo'],
     Atlas: ['so.oxy.atlas'],
     Dropsea: ['so.oxy.dropsea'],
@@ -1244,7 +1244,7 @@ describe('trusted publishers (ADR 0057)', () => {
     );
     expect(byApp).toEqual({
       'Oxy Accounts': ['OxyHQ/oxy#973881060'],
-      'Oxy Inbox': ['OxyHQ/Inbox#1329784826'],
+      Inbosh: ['OxyHQ/Inbox#1329784826'],
       Mention: ['OxyHQ/Mention#899773466'],
       Homiio: ['OxyHQ/Homiio#950615787'],
       Clarity: ['OxyHQ/Clarity#1201755585'],
@@ -1295,7 +1295,7 @@ describe('what Oxy services do for people (ADR 0066)', () => {
         ]),
       ),
     ).toEqual({
-      'Oxy Inbox': ['oxy:product-access read', '6a6947b30fe72510b411252f write'],
+      Inbosh: ['oxy:product-access read', '6a6947b30fe72510b411252f write'],
       Mention: [
         'oxy:files write',
         'oxy:follows read',
