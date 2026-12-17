@@ -50,7 +50,8 @@
       "line": "bloom",
       "app": "packages/native",
       "pin": "packages/native/pins/oxy.pin",
-      "platforms": ["web", "android"]
+      "platforms": ["web"],
+      "pendingPlatforms": { "android": "https://github.com/OxyHQ/Homiio/issues/912" }
     }
   ]
 }
