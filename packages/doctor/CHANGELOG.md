@@ -1,5 +1,18 @@
 # Changelog: `@oxy.so/doctor`
 
+## 1.12.0
+
+### Added
+
+- `oxy-pinned-bun` (and `@oxy.so/doctor/pinned-bun`): the Bun a repository pins
+  in `packageManager` (or `.bun-version`), for its git hooks. It prints a
+  directory whose `bun` and `bunx` are exactly that version: the `bun` on PATH
+  when it already is, else a cached copy, else one fetched from the npm registry
+  (`@oven/bun-<platform>`, checked against its sha512 integrity). Offline with an
+  empty cache it fails with the command that fills the cache, and it never falls
+  back to another version. A hook that ran under the global Bun regenerated
+  oxy's bun.lock with 1.4.5 instead of the pinned 1.4.3 and failed every push.
+
 ## 1.11.1
 
 ### Changed

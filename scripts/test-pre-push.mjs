@@ -53,6 +53,13 @@ const biome = CHECKS.find((c) => c.name.startsWith('Biome'));
 const [, args] = biome.command(['a.ts', 'b.md', 'c.json', 'd.png']);
 assert.deepEqual(args.slice(-2), ['a.ts', 'c.json']);
 
+// The hook runs every check under the pinned Bun (docs/engineering/pre-push-verify.md#which-bun),
+// never the `bun` first on PATH: under a newer global Bun the lockfile check rewrote bun.lock.
+const hook = readFileSync(new URL('../.githooks/pre-push', import.meta.url), 'utf8');
+assert.match(hook, /packages\/doctor\/src\/pinned-bun\.mjs/);
+assert.match(hook, /^exec "\$bin\/bun" /m);
+assert.doesNotMatch(hook, /^\s*(exec )?bun /m);
+
 console.log('pre-push: all fixture tests passed');
 
 // How a command ends decides the check: only exit code 0 passes. A tool killed by a signal, a hung one and a non-zero exit fail,

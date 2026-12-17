@@ -133,7 +133,7 @@
   },
   "scripts": {
     "prepare": "node scripts/install-git-hooks.mjs || true",
-    "verify": "bun scripts/pre-push.mjs --all",
+    "verify": "sh .githooks/pre-push --all",
     "lint": "biome check . && bun run --filter accounts --filter commons lint:expo && bun run --filter @oxy.so/db --filter @oxy.so/stickers --filter @oxy.so/federation lint",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",

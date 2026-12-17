@@ -1,6 +1,16 @@
 #!/bin/sh
 # Runs the fast CI guards before a push leaves this machine.
 # What it checks, and how to skip one push: docs/engineering/pre-push-verify.md
-# It never blocks a push because a tool is missing: only a failing check does.
-command -v bun >/dev/null 2>&1 || { echo "pre-push: bun not found; skipping the checks." >&2; exit 0; }
-exec bun "$(git rev-parse --show-toplevel)/scripts/pre-push.mjs" "$@"
+# The checks run under the Bun this repository pins (packageManager), never whatever `bun` is
+# first on PATH: oxy-pinned-bun (packages/doctor) finds or fetches that exact version, and fails
+# with the command that fixes it rather than fall back to another.
+[ "${OXY_SKIP_PRE_PUSH:-}" = 1 ] && exit 0
+root=$(git rev-parse --show-toplevel)
+runtime=$(command -v node || command -v bun || command -v "$HOME/.bun/bin/bun") || {
+  echo "pre-push: neither node nor bun is installed; install Bun (https://bun.sh)." >&2
+  exit 1
+}
+bin=$("$runtime" "$root/packages/doctor/src/pinned-bun.mjs" "$root") || exit 1
+PATH="$bin:$PATH"
+export PATH
+exec "$bin/bun" "$root/scripts/pre-push.mjs" "$@"
