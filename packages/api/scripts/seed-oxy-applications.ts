@@ -649,6 +649,13 @@ async function seed(seedApps: readonly SeedAppSpec[]): Promise<void> {
           : await declareApplicationWebOrigins(application.id, webOrigins)
         : webOrigins;
     webOriginsDeclared += webOriginsAdded.length;
+    // By name, so a dry run says WHICH origins production lacks, not only how many.
+    if (webOriginsAdded.length > 0) {
+      logger.info(dryRun ? 'Web origins to declare' : 'Declared web origins', {
+        app: spec.name,
+        webOrigins: webOriginsAdded,
+      });
+    }
 
     // ADR 0058: the platform host and the OxyOS desktop entry ids, additive
     // like the web origins; a dry run reports what a real run would change.
