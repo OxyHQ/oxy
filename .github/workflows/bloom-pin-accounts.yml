@@ -1,8 +1,10 @@
 name: Bloom pin (accounts)
 
-# Moves the accounts app's Bloom pin (`packages/accounts/bloom/bloom.pin`, read by deploy-cloudflare.yml) to Bloom's `main`
-# through one pull request, `bloom-pin/main` (bloom-pin.yml; docs/engineering/build-and-deploy.md#the-bloom-pin). Every half
-# hour and after each CI run of main, since GitHub runs schedules late; the pull request is updated in place.
+# Moves the accounts app's pins (`packages/accounts/bloom/pins/<Repo>.pin`, read by deploy-cloudflare.yml through
+# .github/scripts/sdk-pins.sh) through one pull request per repository: Bloom's to Bloom's `main` (`bloom-pin/main`,
+# bloom-pin.yml; docs/engineering/build-and-deploy.md#the-bloom-pin), Gemies' to Gemies' `bloom` (`pin-Gemies/main`,
+# dep-pin.yml; #the-sdk-pins). Every half hour and after each CI run of main, since GitHub runs schedules late; each pull
+# request is updated in place.
 
 on:
   schedule:
@@ -28,7 +30,26 @@ jobs:
       statuses: read
     uses: ./.github/workflows/bloom-pin.yml
     with:
-      pin-file: packages/accounts/bloom/bloom.pin
+      pin-file: packages/accounts/bloom/pins/Bloom.pin
+      merge-queue: true
+    secrets:
+      BUN_BOT_CLIENT_ID: ${{ secrets.BUN_BOT_CLIENT_ID }}
+      BUN_BOT_PRIVATE_KEY: ${{ secrets.BUN_BOT_PRIVATE_KEY }}
+
+  # Gemies' SDK (GemiesSDK), at its `bloom` line.
+  gemies:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      checks: read
+      statuses: read
+    uses: ./.github/workflows/dep-pin.yml
+    with:
+      repo: Gemies
+      line: bloom
+      pin-file: packages/accounts/bloom/pins/Gemies.pin
       merge-queue: true
     secrets:
       BUN_BOT_CLIENT_ID: ${{ secrets.BUN_BOT_CLIENT_ID }}

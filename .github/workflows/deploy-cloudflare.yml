@@ -193,10 +193,11 @@ jobs:
       cancel-in-progress: false
     # accounts.oxy.so is the Bloom app `packages/accounts/bloom` (the React app beside it is deleted once this is verified in
     # production). Its `bloom.json` reads oxy's core and services by path, and BloomUI and the Gemies SDK from the checkouts
-    # beside oxy's, so the job lays the repositories out side by side (`oxy`, `Bloom`, `Gemies`): Bloom at the commit the
-    # app's `bloom.pin` names (Bloom's `main` reaches it only through bloom-pin.yml's pull request,
-    # docs/engineering/build-and-deploy.md#the-bloom-pin), Gemies at its `bloom` line. The compiler is built from that Bloom
-    # commit, as Mention's web release does (deploy-web.yml), and cached by it.
+    # beside oxy's, so the job lays the repositories out side by side (`oxy`, `Bloom`, `Gemies`): Bloom and Gemies at the
+    # commits the app's `pins/<Repo>.pin` name (.github/scripts/sdk-pins.sh). A branch head reaches it only through the pull
+    # request that moves its pin (bloom-pin-accounts.yml; docs/engineering/build-and-deploy.md#the-bloom-pin), and a pin is
+    # under packages/accounts, so its move deploys. The compiler is built from that Bloom commit, as Mention's web release
+    # does (deploy-web.yml), and cached by it.
     env:
       RUST_TOOLCHAIN: 1.99.0
       WRANGLER_VERSION: '4.130.0'
@@ -205,23 +206,19 @@ jobs:
         with:
           ref: main
           path: oxy
-      - name: The app's Bloom pin
+      - name: The commits the app pins for the repositories it reads by path
         id: pin
-        run: |
-          set -euo pipefail
-          sha="$(tr -d '[:space:]' <oxy/packages/accounts/bloom/bloom.pin)"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::packages/accounts/bloom/bloom.pin holds no Bloom commit"; exit 1; }
-          echo "bloom=$sha" >>"$GITHUB_OUTPUT"
+        run: bash oxy/.github/scripts/sdk-pins.sh oxy >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: OxyHQ/Bloom
-          ref: ${{ steps.pin.outputs.bloom }}
+          ref: ${{ steps.pin.outputs.Bloom }}
           path: Bloom
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: OxyHQ/Gemies
-          ref: bloom
+          ref: ${{ steps.pin.outputs.Gemies }}
           path: Gemies
           persist-credentials: false
       - name: The sources of this release
