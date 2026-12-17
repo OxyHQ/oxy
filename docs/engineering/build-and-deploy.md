@@ -250,11 +250,31 @@ all read it. Bloom's `main` never reaches an app by itself.
   Bloom's `main`, into `bloom.pin`. `BLOOM_WAIT_FOR=<Bloom PR> git push` waits for the Bloom pull request, then fails unless the
   pin contains its merge.
 - **Libraries are checked against Bloom's `main`.** oxy's `core` and `services` (`ci.yml` `bloom-packages`) and Allo's
-  engine and SDK are read at their heads by every app, whatever each pins. Bloom checks the apps against its own changes
-  (`compile-apps.sh`, CI's apps job), so the forward check lives there.
+  engine and SDK are checked against Bloom's head; each app reads them at the commit it pins ([the SDK pins](#the-sdk-pins)).
+  Bloom checks the apps against its own changes (`compile-apps.sh`, CI's apps job), so the forward check lives there.
 
 Why: Bloom #2066 changed the existing bottom bar in place. Mention's web deploy built against Bloom's `main` as it moved, so
 mention.org's mobile bottom bar broke with no change of Mention's (fixed by Bloom #2089).
+
+### The SDK pins
+
+Every repository an app reads by path (`bloom.json`'s `"path"`: oxy's `core` and `services`, Gemies' SDK, Allo's SDK and
+engine, Clarity's SDK) is pinned the same way as Bloom: `pins/<Repo>.pin` beside the app's `bloom.json`, one commit each.
+CI, every deploy (the web; the Android release's `bloom-refs` and `UPSTREAM`), and the pre-push check build with those
+commits and never with a branch head. Mention reads them through `.github/scripts/sdk-pins.sh`.
+
+- **One pull request per repository moves its pin.** `.github/workflows/dep-pin.yml` (this repo) is the Bloom pin's workflow
+  with an input `repo` (and `line`: `bloom` for Gemies). It opens `pin-<Repo>/<base>`, keeps a person's migration commits and
+  merges once the app's checks are green. `bloom-pin.yml` is `dep-pin.yml` with `repo: Bloom`, so its callers are unchanged.
+  The app runs one job per pinned repository, on the same schedule and triggers as its Bloom pin.
+- **A breaking SDK change lands new beside old.** An SDK never removes or reshapes what an app uses in one step. The new API
+  goes in beside the old one; each app moves to it in its own pull request or in the pin bump that brings it; the old one is
+  removed only once no app uses it. The SDK repository's consumer guard (`sdk-consumers.yml`) holds that line. Example:
+  AlloSDK's required `apiURL` (OxyHQ/Allo#458) went in after Allo and Mention passed it, but Mention #3052 added a new caller
+  without it in between.
+
+Why: Mention built Allo, oxy, Gemies and Clarity at their branch heads, so AlloSDK making a parameter required broke
+Mention's `main` with no Mention change and no Mention CI run (OxyHQ/Mention#3052, OxyHQ/Allo#458).
 
 ### The SDK consumer guard
 
