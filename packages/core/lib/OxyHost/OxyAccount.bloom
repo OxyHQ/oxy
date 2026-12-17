@@ -726,8 +726,15 @@ public final class OxyAccount {
     return true
   }
 
+  /// What the app undoes for an account while its bearer still works, just before that account signs out of this device, whichever
+  /// screen signs it out (the account center's, the app's own). The app's push registration is the case: Oxy keeps sending an
+  /// account's pushes to a device until the device's token is dropped, and once signed out nothing can drop it. Given the leaving
+  /// account's id; the sign-out waits for it, then goes ahead whatever it did, so it keeps to one short request.
+  @ObservationIgnored public var beforeSignOut: ((String) async -> Void)? = none
+
   /// Signs the account out of the device (and, on Android, out of every official app on it). The
   /// phase changes once it has ended; the server may elect another account of the device in its place.
+  /// `beforeSignOut` runs first, with the account's bearer.
   public func signOut() async {
     if self.pending {
       return
@@ -736,6 +743,9 @@ public final class OxyAccount {
     self.error = none
     self.cancelSignIn()
     let leaving = self.session.userId
+    if let gone = leaving, let before = self.beforeSignOut {
+      await before(gone)
+    }
     let ended = await self.backend.signOut()
     if !ended {
       self.error = signInFailure(SIGN_OUT_FAILED, 0)
