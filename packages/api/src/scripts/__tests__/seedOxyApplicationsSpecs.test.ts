@@ -418,10 +418,25 @@ describe('the canonical official-application registry', () => {
 
     it('pins only the exact web and PKCE-bound native consent redirects', () => {
       const redirectUris = specNamed('Homiio').redirectUris;
-      expect(redirectUris).toEqual(['https://homiio.com', 'homiio://oauth/consent']);
+      expect(redirectUris).toEqual([
+        'https://homiio.com',
+        'https://beta.homiio.com',
+        'homiio://oauth/consent',
+      ]);
       expect(redirectUris.every((uri) => uri === uri.trim())).toBe(true);
       expect(redirectUris.some((uri) => /\s|\*/.test(uri))).toBe(false);
-      expect(redirectUris.map((uri) => new URL(uri).protocol)).toEqual(['https:', 'homiio:']);
+      expect(redirectUris.map((uri) => new URL(uri).protocol)).toEqual([
+        'https:',
+        'https:',
+        'homiio:',
+      ]);
+    });
+
+    it('admits the Bloom web beta only beside homiio.com, until the cutover retires it', () => {
+      expect(specNamed('Homiio').webOrigins).toEqual([
+        'https://homiio.com',
+        'https://beta.homiio.com',
+      ]);
     });
   });
 
