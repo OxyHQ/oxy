@@ -16,6 +16,8 @@ import { type AuthorityRow, authorities } from '../../db/schema';
 import { logger } from '../../utils/logger';
 
 export function authorityEntryOf(row: AuthorityRow): AuthorityEntry {
+  // The Commission's list is the evidence for a coordinator's own domain: only the seeded rows carry its URL.
+  const commissionListed = row.kind === 'dsc' && row.sourceUrl === AUTHORITY_SEED_SOURCE_URL;
   return {
     id: row.id,
     name: row.name,
@@ -25,8 +27,9 @@ export function authorityEntryOf(row: AuthorityRow): AuthorityEntry {
     callbackConfirmedAt: row.callbackConfirmedAt,
     emailDomains: row.allowedEmailDomains,
     websiteDomain: row.websiteDomain,
-    // The Commission's list is the evidence for a coordinator's own domain: only the seeded rows carry its URL.
-    commissionListed: row.kind === 'dsc' && row.sourceUrl === AUTHORITY_SEED_SOURCE_URL,
+    commissionListed,
+    // For a seeded coordinator the allowed domains ARE the listed hosts (the boot upsert rewrites them every start).
+    listedHosts: commissionListed ? row.allowedEmailDomains : undefined,
     orderKinds: row.orderKinds as AuthorityOrderKind[],
   };
 }

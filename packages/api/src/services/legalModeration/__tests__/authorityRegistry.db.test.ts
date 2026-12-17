@@ -85,6 +85,11 @@ describe('the authority registry seed', () => {
       .update(authorities)
       .set({ allowedEmailDomains: ['rpms.sk'] })
       .where(eq(authorities.id, 'dsc-sk'));
+    // Belgium as the previous seed wrote it: one of the two listed hosts.
+    await getDb()
+      .update(authorities)
+      .set({ allowedEmailDomains: ['ibpt.be'] })
+      .where(eq(authorities.id, 'dsc-be'));
 
     await seedAuthorityRegistry();
 
@@ -93,6 +98,7 @@ describe('the authority registry seed', () => {
     expect(domains('dsc-de')).toEqual(['dsc.bund.de']);
     expect(domains('dsc-lu')).toEqual(['concurrence.public.lu']);
     expect(domains('dsc-sk')).toEqual(['dsa-slovensko.sk']);
+    expect(domains('dsc-be')).toEqual(['ibpt.be', 'bipt.be']);
     expect(rows.find((row) => row.id === 'dsc-de')?.callbackConfirmedAt?.toISOString()).toBe(
       confirmedAt.toISOString(),
     );
@@ -110,9 +116,18 @@ describe('the authority registry seed', () => {
       emailDomains: ['dsc.bund.de'],
     });
     if (!germany) throw new Error('dsc-de is not in the registry');
+    expect(germany.listedHosts).toEqual(['dsc.bund.de']);
     expect(senderDomainIsOfficial('dsc.bund.de', germany)).toBe(true);
     expect(senderDomainIsOfficial('bnetza.de', germany)).toBe(false);
     expect(domainMatchesAuthority('bund.de', germany)).toBe(false);
+    const belgium = registry.find((entry) => entry.id === 'dsc-be');
+    if (!belgium) throw new Error('dsc-be is not in the registry');
+    expect(belgium).toMatchObject({
+      websiteDomain: 'ibpt.be',
+      listedHosts: ['ibpt.be', 'bipt.be'],
+    });
+    expect(senderDomainIsOfficial('sub.bipt.be', belgium)).toBe(true);
+    expect(senderDomainIsOfficial('bipt.be', germany)).toBe(false);
   });
 
   it('grants nothing by itself: only an authority with a callback may send an order', async () => {

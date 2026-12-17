@@ -33,46 +33,58 @@ describe('the seeded Digital Services Coordinators', () => {
   });
 
   /** The site host the Commission's page lists for each coordinator (read 2026-12-16 and 2026-12-17). */
-  const LISTED_HOSTS: Readonly<Record<string, string>> = {
-    AT: 'rtr.at',
-    BE: 'ibpt.be',
-    BG: 'crc.bg',
-    HR: 'hakom.hr',
-    CY: 'crta.org.cy',
-    CZ: 'ctu.gov.cz',
-    DK: 'digst.dk',
-    EE: 'ttja.ee',
-    FI: 'traficom.fi',
-    FR: 'arcom.fr',
-    DE: 'dsc.bund.de',
-    GR: 'eett.gr',
-    HU: 'nmhh.hu',
-    IE: 'cnam.ie',
-    IT: 'agcom.it',
-    LV: 'ptac.gov.lv',
-    LT: 'rrt.lt',
-    LU: 'concurrence.public.lu',
-    MT: 'mca.org.mt',
-    NL: 'acm.nl',
-    PT: 'anacom.pt',
-    RO: 'ancom.ro',
-    SK: 'dsa-slovensko.sk',
-    SI: 'akos-rs.si',
-    ES: 'cnmc.es',
-    SE: 'pts.se',
+  const LISTED_HOSTS: Readonly<Record<string, readonly string[]>> = {
+    AT: ['rtr.at'],
+    BE: ['ibpt.be', 'bipt.be'],
+    BG: ['crc.bg'],
+    HR: ['hakom.hr'],
+    CY: ['crta.org.cy'],
+    CZ: ['ctu.gov.cz'],
+    DK: ['digst.dk'],
+    EE: ['ttja.ee'],
+    FI: ['traficom.fi'],
+    FR: ['arcom.fr'],
+    DE: ['dsc.bund.de'],
+    GR: ['eett.gr'],
+    HU: ['nmhh.hu'],
+    IE: ['cnam.ie'],
+    IT: ['agcom.it'],
+    LV: ['ptac.gov.lv'],
+    LT: ['rrt.lt'],
+    LU: ['concurrence.public.lu'],
+    MT: ['mca.org.mt'],
+    NL: ['acm.nl'],
+    PT: ['anacom.pt'],
+    RO: ['ancom.ro'],
+    SK: ['dsa-slovensko.sk'],
+    SI: ['akos-rs.si'],
+    ES: ['cnmc.es'],
+    SE: ['pts.se'],
   };
 
-  it('allow exactly the host the Commission lists for each coordinator, with no override and nothing invented', () => {
+  it('allow exactly the host(s) the Commission lists for each coordinator, with no override and nothing invented', () => {
     expect(Object.keys(LISTED_HOSTS)).toHaveLength(26);
     expect(AUTHORITY_SEED).toHaveLength(26);
     for (const entry of AUTHORITY_SEED) {
       const listed = LISTED_HOSTS[entry.country];
       expect(listed).toBeDefined();
-      expect(entry.websiteDomain).toBe(listed);
-      expect(entry.allowedEmailDomains).toEqual([listed]);
-      expect(entry.allowedEmailDomains).toEqual([siteDomainOf(entry.contactUrl)]);
+      expect(entry.listedHosts).toEqual(listed);
+      expect(entry.allowedEmailDomains).toEqual(listed);
+      // The primary host is the contact URL's, and comes first.
+      expect(entry.websiteDomain).toBe(listed?.[0]);
+      expect(entry.websiteDomain).toBe(siteDomainOf(entry.contactUrl));
       for (const domain of entry.allowedEmailDomains) expect(domain).toBe(domain.toLowerCase());
     }
+    // Belgium is the one coordinator the Commission lists on two hosts; the other 25 have exactly their one.
+    expect(byCountry('BE')?.allowedEmailDomains).toEqual(['ibpt.be', 'bipt.be']);
+    expect(byCountry('BE')?.websiteDomain).toBe('ibpt.be');
+    expect(
+      AUTHORITY_SEED.filter((entry) => entry.country !== 'BE').every(
+        (entry) =>
+          entry.allowedEmailDomains.length === 1 &&
+          entry.allowedEmailDomains[0] === entry.websiteDomain,
+      ),
+    ).toBe(true);
     // The three that used to be widened are the listed host and nothing else.
     expect(byCountry('DE')?.allowedEmailDomains).toEqual(['dsc.bund.de']);
     expect(byCountry('LU')?.allowedEmailDomains).toEqual(['concurrence.public.lu']);
@@ -101,6 +113,8 @@ describe('the seeded Digital Services Coordinators', () => {
       orderKinds: entry.orderKinds,
     }));
     expect(findAuthorityForEmail('officer@cnmc.es', registry)?.id).toBe('dsc-es');
+    expect(findAuthorityForEmail('officer@ibpt.be', registry)?.id).toBe('dsc-be');
+    expect(findAuthorityForEmail('officer@sub.bipt.be', registry)?.id).toBe('dsc-be');
     expect(findAuthorityForEmail('officer@mail.cnmc.es', registry)?.id).toBe('dsc-es');
     expect(findAuthorityForEmail('officer@dsc.bund.de', registry)?.id).toBe('dsc-de');
     expect(findAuthorityForEmail('officer@concurrence.public.lu', registry)?.id).toBe('dsc-lu');
@@ -112,6 +126,9 @@ describe('the seeded Digital Services Coordinators', () => {
       'officer@public.lu',
       'officer@concurrence.lu',
       'officer@rpms.sk',
+      'officer@notbipt.be',
+      'officer@bipt.be.evil.com',
+      'officer@bipt.com',
     ]) {
       expect(findAuthorityForEmail(email, registry)).toBeNull();
     }

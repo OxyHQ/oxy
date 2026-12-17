@@ -27,6 +27,7 @@ function seeded(country: string): AuthorityEntry {
     callbackConfirmedAt: null,
     emailDomains: entry.allowedEmailDomains,
     websiteDomain: entry.websiteDomain,
+    listedHosts: entry.listedHosts,
     commissionListed: true,
     orderKinds: [...entry.orderKinds],
   };
@@ -36,6 +37,7 @@ const arcom = seeded('FR');
 const germany = seeded('DE');
 const luxembourg = seeded('LU');
 const slovakia = seeded('SK');
+const belgium = seeded('BE');
 const ministry: AuthorityEntry = {
   id: 'auth-es-justice',
   name: 'Ministerio',
@@ -92,6 +94,10 @@ describe('official government domains', () => {
       ['mail.dsc.bund.de', germany],
       ['concurrence.public.lu', luxembourg],
       ['dsa-slovensko.sk', slovakia],
+      ['ibpt.be', belgium],
+      ['bipt.be', belgium],
+      ['sub.bipt.be', belgium],
+      ['mail.ibpt.be', belgium],
     ])('accepts %s', (domain, coordinator) => {
       expect(senderDomainIsOfficial(domain, coordinator)).toBe(true);
       expect(domainMatchesAuthority(domain, coordinator)).toBe(true);
@@ -113,6 +119,13 @@ describe('official government domains', () => {
       ['notcnmc.es', cnmc],
       ['cnmc.com', cnmc],
       ['cnmc.es.', cnmc],
+      ['bipt.be.evil.com', belgium],
+      ['notbipt.be', belgium],
+      ['ibpt-be.com', belgium],
+      ['bipt.com', belgium],
+      ['bipt.be', cnmc],
+      ['bipt.be', germany],
+      ['ibpt.be', arcom],
     ])('refuses the lookalike %s', (domain, coordinator) => {
       expect(senderDomainIsOfficial(domain, coordinator)).toBe(false);
       expect(domainMatchesAuthority(domain, coordinator)).toBe(false);
@@ -187,7 +200,7 @@ describe('official government domains', () => {
       expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, commissionListed: undefined })).toBe(
         false,
       );
-      expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, websiteDomain: undefined })).toBe(false);
+      expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, listedHosts: undefined })).toBe(false);
       expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, kind: 'administrative' })).toBe(false);
       expect(senderDomainIsOfficial('cnmc.es', null)).toBe(false);
       // The domain on `emailDomains` alone does not make a domain official.
