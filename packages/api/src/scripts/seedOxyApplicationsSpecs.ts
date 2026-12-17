@@ -672,10 +672,13 @@ export const SEED_APPS: SeedAppSpec[] = [
     description: 'Official Oxy email/inbox app.',
     websiteUrl: 'https://inbo.sh',
     // Inbosh moves to inbo.sh; inbox.oxy.so stays registered while it redirects there.
-    webOrigins: ['https://inbox.oxy.so', 'https://inbo.sh'],
+    // TEMPORARY: beta.inbo.sh is the beta host of the new Bloom web app (OxyHQ/Inbox `bloom`,
+    // deploy-web-beta.yml); remove it from both lists when the app moves to inbo.sh and the
+    // beta host is retired (the cutover).
+    webOrigins: ['https://inbox.oxy.so', 'https://inbo.sh', 'https://beta.inbo.sh'],
     oxyosDesktopEntryIds: ['so.oxy.inbox'],
     type: 'first_party',
-    redirectUris: ['https://inbox.oxy.so', 'https://inbo.sh'],
+    redirectUris: ['https://inbox.oxy.so', 'https://inbo.sh', 'https://beta.inbo.sh'],
     scopes: ['user:read', 'inference:invoke', 'catalogs:write', 'capability-events:publish'],
     capabilities: [catalogApplicationCapability('inbox')],
   },
