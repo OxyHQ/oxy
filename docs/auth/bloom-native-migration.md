@@ -223,7 +223,7 @@ passes on this tree; with a newer local `bloomc` it reports 8 stale files (std c
 | `oxyServices.appData` | none | missing |
 | `oxyServices.billing.*` | none | missing |
 | `useDisplayCurrency`, `useDisplayPrice`, `DisplayCurrencySelector` | none (needs `@peable.to/sdk/display` port) | missing |
-| `useAccountColor`, `useAccountColorSave` | none | missing |
+| `useAccountColor`, `useAccountColorSave` | `accountColor`, `entitledAccountColors`, `accountColorUpdate` (OxyClient `AccountColors.bloom`), `OxyAccount.saveAccountColor` (OxyHost) | exists |
 | `useUserByUsername`, `GET /profiles/username/:u` | none | missing |
 | `useAppAssertion` | none | missing (Play Integrity as `extern native`) |
 | `retryAfterSecondsOf` | `authFailure(... retryAfterSeconds)` in `Auth.bloom` | exists for auth calls |

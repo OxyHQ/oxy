@@ -1,0 +1,52 @@
+// The account's colour (React's `useAccountColor` and `useAccountColorSave`, services 15.x, ported): the one colour every Oxy app
+// wears for the person, which presets the account may wear, and the profile write that chooses one. Apps read these instead of
+// keeping their own rule, so a Plus account sees the same presets in every app.
+//
+//     let offered = entitledAccountColors(account.user)          // the picker's rows, in the registry's order
+//     let worn = accountColor(account.user) ?? "blue"            // the app's own default when the account has none
+//     _ = try await account.updateProfile(accountColorUpdate("teal", user: account.user, mode: "system"))
+//
+// Who may wear which (`entitledAccountColors`): a free preset, the handle preset named after the account's handle (`oxy` is @oxy's),
+// and `mono` while the account holds its grant (`personalization.mentionMono`: allowed, and not past `expiresAt`; a null `expiresAt`
+// never ends). Any other premium preset, someone else's handle preset or a name no preset has is never offered.
+
+/// The account's colour (`resolveAccountColor`): `color`, else the portable `themePreference.colorPreset`, when it names a preset;
+/// none signed out or for a name no preset has.
+public func accountColor(_ user: OxyUser?) -> String? {
+  guard let account = user else { return none }
+  let named = account.color ?? account.raw.object?["themePreference"]?.object?["colorPreset"]?.string
+  guard let name = named, colorPresets().contains(name) else { return none }
+  return name
+}
+
+/// Whether the account holds the `mono` grant at `now` (`personalization.mentionMono`).
+public func hasMonoGrant(_ user: OxyUser?, now: Date = Date()) -> Bool {
+  guard let grant = user?.raw.object?["personalization"]?.object?["mentionMono"]?.object else { return false }
+  if grant["allowed"]?.bool != true { return false }
+  guard let expires = grant["expiresAt"] else { return true }
+  if expires.string == none && expires.number == none { return true }
+  guard let text = expires.string, let end = Date.parse(iso8601: text) else { return false }
+  return now < end
+}
+
+/// The presets the account may wear, in the registry's order (`entitledAccountColors`): what a colour picker lists.
+public func entitledAccountColors(_ user: OxyUser?, now: Date = Date()) -> [String] {
+  let handle = (user?.username ?? "").trimmed().lowercased()
+  let mono = hasMonoGrant(user, now: now)
+  return colorPresets().filter { name in
+    if premiumColorPresets().contains(name) { return name == "mono" && mono }
+    if handleColorPresets().contains(name) { return name == handle }
+    return true
+  }
+}
+
+/// The profile write that chooses the account's colour (`saveColor`): `color` and the portable theme together, the theme's mode the
+/// account already holds (else `mode`, the one the app shows: `light`, `dark`, anything else `system`).
+public func accountColorUpdate(_ name: String, user: OxyUser?, mode: String) -> JSONValue {
+  let held = user?.raw.object?["themePreference"]?.object?["mode"]?.string ?? mode
+  let portable = held == "light" || held == "dark" ? held : "system"
+  return jsonObject([
+    "color": String.encode(name),
+    "themePreference": jsonObject(["mode": String.encode(portable), "colorPreset": String.encode(name)]),
+  ])
+}

@@ -1,0 +1,15 @@
+// Choosing the account's colour (`useAccountColorSave().saveColor`): one `PUT /users/me` writing `color` and the portable theme,
+// refused before any request for a preset the account may not wear (`entitledAccountColors`). `updateProfile` shows the colour at
+// once and puts the account back if Oxy refuses, so an app wearing `accountColor(account.user)` follows without state of its own.
+
+import OxyClient
+
+extension OxyAccount {
+  /// Chooses `name` as the account's colour; `mode` is the colour mode the app shows, kept only when the account holds none. False,
+  /// with no request, for a preset the account may not wear or with nobody signed in; throws when Oxy refuses the write.
+  public func saveAccountColor(_ name: String, mode: String) async throws -> Bool {
+    guard let held = self.user, entitledAccountColors(held).contains(name) else { return false }
+    _ = try await self.updateProfile(accountColorUpdate(name, user: held, mode: mode))
+    return true
+  }
+}
