@@ -116,9 +116,14 @@ public func uploadedFileId(_ payload: JSONValue?) -> String? {
   return o?["files"]?.array?.first?.object?["id"]?.string
 }
 
-/// An upload can deduplicate to the source file. Never promote that original or write it as the public avatar.
+/// Uploads deduplicate by owner and hash. Only reuse an original that the server says is already public.
 public func croppedAvatarId(_ payload: JSONValue?, sourceId: String?) -> String? {
-  guard let id = uploadedFileId(payload?.object?["data"] ?? payload), id != sourceId else {
+  let data = payload?.object?["data"] ?? payload
+  guard let id = uploadedFileId(data) else {
+    return none
+  }
+  let visibility = data?.object?["file"]?.object?["visibility"]?.string
+  if (id == sourceId || visibility != none) && visibility != "public" {
     return none
   }
   return id
@@ -164,7 +169,8 @@ public func uploadAvatar(_ account: OxyAccount, file: URL, sourceId: String? = n
   guard let id = croppedAvatarId(payload, sourceId: sourceId) else {
     throw unexpectedAnswer()
   }
-  // The visibility follows the upload's own; a 404 (not indexed yet) is expected and changes nothing.
-  _ = await account.send(.patch, "/assets/\(percentEncoded(id))/visibility", json: jsonObject(["visibility": String.encode("public")]))
+  if id != sourceId {
+    _ = await account.send(.patch, "/assets/\(percentEncoded(id))/visibility", json: jsonObject(["visibility": String.encode("public")]))
+  }
   return id
 }
