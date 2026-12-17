@@ -15,8 +15,9 @@ name: SDK pin
 # (dep-pin.mjs) merges once green: its own consumer guard (sdk-consumers.yml) already compiled this app against the change, and
 # a breaking change lands new beside old.
 #
-# A person's commits on the branch (a migration) are kept: the next move commits the new pin on top of them; only a branch
-# holding nothing but this workflow's commits is rebuilt from the base.
+# The workflow owns its branch: a person's commits on it (a migration) are kept while its pull request is open, replayed on
+# the base with the new pin on top; any other branch of that name (no open pull request, or left from before the pin moved)
+# is rebuilt from the base and force-pushed, so a stale branch never fails a bump.
 #
 # Credentials, as oxy-autobump.yml: a push, pull request, merge or merge-queue entry made with GITHUB_TOKEN starts no workflow,
 # so a caller passes the bun-autoupdate App's (BUN_BOT_CLIENT_ID, BUN_BOT_PRIVATE_KEY) and everything is done as the App.
@@ -205,14 +206,25 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "$BOT_EMAIL"
+          # This workflow owns $BRANCH. It keeps a person's commits only while they are live: an OPEN pull request from the
+          # branch, rebased onto the base as it is now. Anything else (no open pull request: a branch left from a closed or
+          # merged bump, or from before the app's pin moved, as Gemies' `bloom-pin/bloom` was when its pin went to
+          # `pins/`) is rebuilt from the base and force-pushed; a stale branch never fails the bump.
           kept=false
+          git checkout -q -B "$BRANCH" "origin/$BASE"
           if git fetch -q origin "$BRANCH" 2>/dev/null \
-            && git log --format=%ae "origin/$BASE..origin/$BRANCH" | grep -qvxF "$BOT_EMAIL"; then
-            # A person's migration is on the branch: keep it, move the pin on top.
-            kept=true
-            git checkout -q -B "$BRANCH" "origin/$BRANCH"
-          else
-            git checkout -q -B "$BRANCH" "origin/$BASE"
+            && git log --format=%ae "origin/$BASE..origin/$BRANCH" | grep -qvxF "$BOT_EMAIL" \
+            && [ -n "$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')" ]; then
+            # A person's migration on the open pull request: replay it on the base, the pin moved on top.
+            if git rebase -q --onto "origin/$BASE" "$(git merge-base "origin/$BASE" "origin/$BRANCH")" "origin/$BRANCH" 2>/dev/null; then
+              git checkout -q -B "$BRANCH"
+              kept=true
+            else
+              git rebase --abort 2>/dev/null || true
+              echo "::warning::$BRANCH has a person's commits that do not replay on $BASE; left as it is for them (the pin is not moved this run)"
+              echo "pushed=false" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
           if [[ -n "$BLOOM_TOOLCHAIN" ]]; then
             for name in package.json bun.lock; do
@@ -220,6 +232,7 @@ jobs:
               git add -- "$BLOOM_TOOLCHAIN/$name"
             done
           else
+            mkdir -p "$(dirname "$PIN_FILE")"
             printf '%s\n' "$TO" >"$PIN_FILE"
             git add "$PIN_FILE"
           fi
@@ -228,11 +241,10 @@ jobs:
             exit 0
           fi
           git commit -q -m "$TITLE" -m "Opened by OxyHQ/oxy dep-pin.yml."
-          if [ "$kept" = true ]; then
-            args=(origin "$BRANCH")
-          else
-            args=(--force origin "$BRANCH")
-          fi
+          # Rebuilt or replayed, the branch is this run's: force it (with the lease of what was fetched, so a person's push
+          # in between is never overwritten).
+          lease="$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
+          args=(--force-with-lease="$BRANCH:$lease" origin "$BRANCH")
           # A branch whose pull request sits in the merge queue cannot be updated; it is about to merge, and the next run
           # moves the pin on top of it.
           if out=$(git push "${args[@]}" 2>&1); then
