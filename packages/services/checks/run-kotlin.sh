@@ -6,9 +6,8 @@
 #
 # ICU4J stands in for android.icu on the JVM (the Time and Localization externs format with it).
 #
-# The checks are the models', not Android's host: services' Bloom package is staged without its Android
-# files (`OxyHostAccount.android.bloom`, which core's conformance/android/run.sh runs with the Android
-# stand-ins it needs), its OxyCore dependency pointed at this checkout's packages/core.
+# The checks are the models', not Android's host: services' Bloom package is staged with its OxyCore
+# dependency pointed at this checkout's packages/core.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SERVICES=$(cd "$HERE/.." && pwd)

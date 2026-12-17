@@ -10,13 +10,11 @@
 #
 # The sources are assembled into one package in a temporary directory, a module per folder of core's Bloom
 # package (`../../lib/OxyCore`, `OxyDeviceSession`, `OxyClient`, `OxyHost` with its Android files,
-# `../../modules/OxyPlatform`) and of services' (`ui/OxyAccountUI`, whose `OxyHostAccount.android.bloom` is the
-# account adapter this runs), each module's files without its tests (`*.test.bloom`). bloom-native resolves each
+# `../../modules/OxyPlatform`), each module's files without its tests (`*.test.bloom`). bloom-native resolves each
 # module's platform files (`X.android.bloom`, `X.native.bloom` over `X.bloom`; `X.web.bloom` left out).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 CORE=$(cd "$HERE/../.." && pwd)
-SERVICES=$(cd "$CORE/../services" && pwd)
 NATIVE=$BLOOM_NATIVE_SRC/packages/bloom-language-compiler/crates/native
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
@@ -32,7 +30,6 @@ module "$CORE/lib/OxyCore" OxyCore
 module "$CORE/lib/OxyDeviceSession" OxyDeviceSession
 module "$CORE/lib/OxyClient" OxyClient
 module "$CORE/lib/OxyHost" OxyHost
-module "$SERVICES/ui/OxyAccountUI" OxyAccountUI
 cp -R "$CORE/modules/OxyPlatform" "$PKG/Native/"
 cat > "$PKG/Package.bloom" <<'BLOOM'
 let package = Package(
@@ -44,7 +41,6 @@ let package = Package(
     .module("OxyClient", dependencies: ["OxyCore", "OxyDeviceSession"]),
     .native("OxyPlatform", kotlin: "Native/OxyPlatform/android"),
     .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyPlatform"]),
-    .module("OxyAccountUI", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyHost"]),
   ]
 )
 BLOOM

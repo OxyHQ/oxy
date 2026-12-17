@@ -28,8 +28,9 @@ AccountBackend.native.bloom      Android's backend (`OxyNativeHost`)
 A build takes its own platform's files: a web build leaves the `.android` files (and so `OxyPlatform`) out, an
 Android build the `.web` ones. This was the package `OxyHost` (`packages/core/bloom-host`, before that
 `bloom-android`) until 2026-12-08; Android's host was its module `OxyAndroidHost`. Nothing here changes
-`@oxy.so/core`'s TypeScript: `scripts/bloom.mjs` takes `lib/OxyCore` only. The account adapter of the sign-in
-screens, `OxyHostAccount`, is services' `ui/OxyAccountUI/OxyHostAccount.android.bloom`.
+`@oxy.so/core`'s TypeScript: `scripts/bloom.mjs` takes `lib/OxyCore` only. The signed-in account, the device's other
+accounts (`refreshDirectory`, `switcherRows`) and switching (`activateContext`) are `OxyAccount`'s, the same code on Android
+and the web; services' `OxyAccountMenu` draws them.
 
 ## Using it from an app
 
