@@ -52,24 +52,16 @@ export function review(from, to, history) {
   return reasons;
 }
 
-export function main(env) {
-  const dir = resolve('app', env.BLOOM_TOOLCHAIN);
-  const path = relative(resolve('app'), dir);
-  if (!path || path.startsWith('..') || isAbsolute(path))
-    throw new Error('Toolchain outside the application');
+/**
+ * The toolchain at `dir` (its package.json and bun.lock) moved to the published compiler `to`, staged in a new directory under
+ * `runnerTemp`, installed and checked (the release, its native CLI, BloomUI and BloomSocial). Returns the directory and what the
+ * releases between ask a person to review (`review`). Shared with dep-pin.mjs, whose pin bump moves the toolchain to the release
+ * that carries the SDK's Bloom.
+ */
+export function stageToolchain({ dir, to, runnerTemp }) {
   const manifest = json(join(dir, 'package.json'));
   const from = manifest.dependencies?.[compiler];
-  const to = JSON.parse(
-    execFileSync('npm', ['view', compiler, 'dist-tags.latest', '--json'], { encoding: 'utf8' }),
-  );
-  const out = (key, value) => appendFileSync(env.GITHUB_OUTPUT, `${key}=${value}\n`);
-  if (!newer(from, to)) {
-    if (from !== to)
-      throw new Error('Registry latest is older than the installed release. Refusing a downgrade.');
-    out('changed', 'false');
-    return;
-  }
-  const work = mkdtempSync(join(env.RUNNER_TEMP, 'bloom-release-'));
+  const work = mkdtempSync(join(runnerTemp, 'bloom-release-'));
   for (const name of ['package.json', 'bun.lock']) copyFileSync(join(dir, name), join(work, name));
   manifest.dependencies[compiler] = to;
   writeFileSync(join(work, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -88,6 +80,29 @@ export function main(env) {
   if (reported !== `bloom ${to}`) throw new Error('Incorrect native Bloom executable');
   for (const module of ['ui', 'ui/social']) readFileSync(join(installed, module, 'Package.bloom'));
   const reasons = review(from, to, json(join(installed, 'compatibility.json')));
+  return { work, reasons, from };
+}
+
+export const COMPILER = compiler;
+
+export function main(env) {
+  const dir = resolve('app', env.BLOOM_TOOLCHAIN);
+  const path = relative(resolve('app'), dir);
+  if (!path || path.startsWith('..') || isAbsolute(path))
+    throw new Error('Toolchain outside the application');
+  const manifest = json(join(dir, 'package.json'));
+  const from = manifest.dependencies?.[compiler];
+  const to = JSON.parse(
+    execFileSync('npm', ['view', compiler, 'dist-tags.latest', '--json'], { encoding: 'utf8' }),
+  );
+  const out = (key, value) => appendFileSync(env.GITHUB_OUTPUT, `${key}=${value}\n`);
+  if (!newer(from, to)) {
+    if (from !== to)
+      throw new Error('Registry latest is older than the installed release. Refusing a downgrade.');
+    out('changed', 'false');
+    return;
+  }
+  const { work, reasons } = stageToolchain({ dir, to, runnerTemp: env.RUNNER_TEMP });
   const title = `Update Bloom from ${from} to ${to}`;
   const body = [
     `${title} using the [published compiler and BloomUI](https://www.npmjs.com/package/${compiler}/v/${to}).`,

@@ -13,7 +13,9 @@ name: SDK pin
 # Bloom's plan (bloom-pin.mjs) reads its changelog fragments and holds a bump with a change apps see that names neither its
 # opt-in nor its approval; Bloom can also follow its published compiler (`bloom-toolchain`). Every other repository's plan
 # (dep-pin.mjs) merges once green: its own consumer guard (sdk-consumers.yml) already compiled this app against the change, and
-# a breaking change lands new beside old.
+# a breaking change lands new beside old. An SDK that names its `bloomPin` (consumers.json) is checked by its guard with that
+# Bloom, so the bump moves the app's published toolchain (`<app>/toolchain`) to the first Bloom release carrying it in the same
+# pull request, and waits (opens nothing, closes nothing) while no published release carries it yet.
 #
 # A person's commits on the branch (a migration) are kept: the next move commits the new pin on top of them; only a branch
 # holding nothing but this workflow's commits is rebuilt from the base.
@@ -144,12 +146,13 @@ jobs:
             exit 1
           fi
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        if: inputs.bloom-toolchain != ''
+        if: inputs.bloom-toolchain != '' || inputs.repo != 'Bloom'
         with:
           bun-version-file: app/package.json
-      # Bloom's main with its history (no blobs but the fragments read), for the range since the pin.
+      # Bloom's main with its history (no blobs but the fragments read): for Bloom's own pin the range since it; for another
+      # repository's, the first Bloom release carrying the Bloom that repository is written against (dep-pin.mjs).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: inputs.pin-file != '' && inputs.repo == 'Bloom'
+        if: inputs.pin-file != ''
         with:
           repository: OxyHQ/Bloom
           ref: main
@@ -187,7 +190,7 @@ jobs:
 
       # The base already pins the line's head (a pull request of the app's moved the pin itself): a bump left open is stale.
       - name: Close a bump the base no longer needs
-        if: steps.plan.outputs.changed == 'false'
+        if: steps.plan.outputs.changed == 'false' && steps.plan.outputs.wait != 'true'
         working-directory: app
         run: |
           number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
@@ -200,6 +203,8 @@ jobs:
         env:
           TO: ${{ steps.plan.outputs.to }}
           STAGED: ${{ steps.plan.outputs.staged }}
+          STAGED_TOOLCHAIN: ${{ steps.plan.outputs.staged_toolchain }}
+          TOOLCHAIN_DIR: ${{ steps.plan.outputs.toolchain_dir }}
           TITLE: ${{ steps.plan.outputs.title }}
         run: |
           set -euo pipefail
@@ -222,6 +227,13 @@ jobs:
           else
             printf '%s\n' "$TO" >"$PIN_FILE"
             git add "$PIN_FILE"
+            # The app's toolchain, moved to the Bloom release that carries the SDK's Bloom (dep-pin.mjs).
+            if [[ -n "$STAGED_TOOLCHAIN" ]]; then
+              for name in package.json bun.lock; do
+                cp "$STAGED_TOOLCHAIN/$name" "$TOOLCHAIN_DIR/$name"
+                git add -- "$TOOLCHAIN_DIR/$name"
+              done
+            fi
           fi
           if git diff --cached --quiet; then
             echo "pushed=false" >>"$GITHUB_OUTPUT"
