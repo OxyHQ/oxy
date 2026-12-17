@@ -182,7 +182,7 @@ groups, push, signed OTA. 111 Jest files plus the Kotlin crypto test.
 | Ask Alia (accounts) | Gemies SDK's Bloom views (`GemiesSDK`, as Mention takes them) |
 | strings | each app's `locales/` read by Bloom's `Localization` (the app's own keys; core's dictionaries through `Resources/Localizable`) |
 
-### Gaps to add to Bloom (each in Bloom's `main` with its tests, shipped with `scripts/ship.sh --wait`, before the app needs it)
+### Gaps to add to Bloom (each in Bloom's `main` with its tests, shipped with `bun run ship --wait` (oxy-queue), before the app needs it)
 
 | # | Gap | Needed by | Why |
 | --- | --- | --- | --- |

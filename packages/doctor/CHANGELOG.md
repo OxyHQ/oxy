@@ -1,5 +1,18 @@
 # Changelog: `@oxy.so/doctor`
 
+## 1.13.0
+
+### Added
+
+- `oxy-queue`: ships the commits of a worktree to `main` through the merge queue, the one source every Oxy repository
+  runs as its `ship` package script (`"ship": "oxy-queue"`, oxy itself `bash packages/doctor/src/ship.sh`; `bun run ship [--wait|--no-wait]`). It was Bloom's
+  `scripts/ship.sh`, copied byte for byte into Mention and oxy and held in sync by a guard; the copies and the guard go.
+  It pushes a `ship/…` branch (the pre-push hook runs), opens the pull request with auto-merge on, and once the base's
+  required checks pass enqueues it itself (GraphQL `enqueuePullRequest`): auto-merge alone left a pull request with
+  its required check green but other checks pending outside the queue for hours. Exit 0 means queued (merged with
+  `--wait`); a failed required check or leaving the queue is 1, the timeout 2, GitHub unreadable 3. Transient GitHub
+  failures (502/503/504, a CONNECT tunnel or connection error) are retried five times, then fail.
+
 ## 1.12.0
 
 ### Added
