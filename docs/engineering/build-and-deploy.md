@@ -311,10 +311,17 @@ job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
   whose toolchain does not carry that Bloom yet gets a warning: it adopts the SDK through its pin bump, which moves its toolchain
   to the first release carrying that Bloom in the same pull request ([the SDK pins](#the-sdk-pins)). Why: Gemies' chat adopted
   BloomUI's `AgentProgress` and its guard stayed red on Mention until a release and Mention's toolchain bump (Gemies #360).
-- **The honesty check** (`.github/scripts/sdk-consumers.mjs honesty`, tested in CI's deploy-script tests) runs on every call:
-  it reads every `bloom.json` on the default branch and `bloom` of each public OxyHQ repository and fails when one reads the
-  SDK by path and `consumers.json` does not list it, or lists an app that reads nothing of it. A new app that reads an SDK is
-  added to that SDK's `consumers.json` in the same step.
+- **Who is listed is checked on the consumer's side.** A repository whose `bloom.json` reads an SDK by path fails its own CI
+  unless that SDK's `consumers.json` lists it on the SDK's line (Gemies' SDK on `bloom`, the others on their default branch):
+  `.github/workflows/sdk-listed.yml` (this repo) runs `.github/scripts/sdk-consumers.mjs listed` and prints the exact entry to add
+  to the SDK's `consumers.json`. Each consumer repository calls it from its own `.github/workflows/sdk-listed.yml` (oxy's caller
+  is `sdk-listed-check.yml`), and the check to require is `listed / Listed by the SDKs it reads`. An app that starts reading an
+  SDK is added to that SDK's `consumers.json` in the same step, and its own pull request stays red until it is.
+- **The SDK's honesty check only warns** (`sdk-consumers.mjs honesty`, tested in CI's deploy-script tests): on every call it
+  reads every `bloom.json` on the default branch and `bloom` of each public OxyHQ repository and warns (a `::warning` and the job
+  summary, with the entry to add) when one reads the SDK by path and `consumers.json` does not list it, or lists an app that
+  reads nothing of it. It never fails, so a reader the SDK does not list yet never blocks the SDK's unrelated pull requests
+  (Homiio's `bloom` started reading oxy and blocked oxy's merge queue, 2026-12-17).
 - **A red guard means the change breaks an app: land it new beside old** ([the SDK pins](#the-sdk-pins)). Keep what the app
   uses working beside the new API, move the app in its own pull request or its pin bump, and remove the old API once no app uses
   it. The guard checks the consumer's line as it is, so an app already red on its own line (something else it reads at a line

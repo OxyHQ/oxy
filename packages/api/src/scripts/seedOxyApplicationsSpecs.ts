@@ -653,7 +653,9 @@ export const SEED_APPS: SeedAppSpec[] = [
   },
   {
     id: INBOX_APPLICATION_ID,
-    name: 'Oxy Inbox',
+    // The product's name in production (the row at this id is named "Inbosh"); the seed refuses a spec whose
+    // name differs from the row at its exact id, so the spec follows production.
+    name: 'Inbosh',
     actsForPeople: [
       {
         on: platformReceiver('product-access'),

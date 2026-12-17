@@ -1,0 +1,22 @@
+name: SDK listed
+
+# oxy as a consumer: its accounts app reads Gemies' SDK by path, so Gemies' consumers.json lists it (sdk-listed.yml, this
+# repository's reusable workflow, called by path). docs/engineering/build-and-deploy.md#the-sdk-consumer-guard.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-listed-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  listed:
+    uses: ./.github/workflows/sdk-listed.yml
