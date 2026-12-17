@@ -297,6 +297,14 @@ job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
   wasm for a consumer that reaches it, and with `kotlin` runs `bloom build android --check-only` (`bloom check` runs no kotlinc
   and has passed Kotlin that did not compile). A pull request that touches none of `paths`, `consumers.json` or the guard skips
   the consumers. The check to require is `consumers / SDK consumers`.
+- **An SDK names the Bloom it is written against: `bloomPin`** in `consumers.json`, the file in the SDK repository holding that
+  Bloom commit (Allo's `packages/frontend/pins/Bloom.pin`, Gemies' `packages/native/pins/Bloom.pin` on `bloom`). With it every consumer
+  is checked with the compiler, BloomUI and BloomSocial of that commit (built from source and cached by commit; `BLOOM_SDK_ROOT`
+  points BloomUI and BloomSocial at it), not with the consumer's published toolchain. An SDK that adopts a new Bloom piece then
+  passes as soon as Bloom's `main` has it, without waiting for a Bloom release and every consumer's toolchain bump. A consumer
+  whose toolchain does not carry that Bloom yet gets a warning: it adopts the SDK through its pin bump, which moves its toolchain
+  to the first release carrying that Bloom in the same pull request ([the SDK pins](#the-sdk-pins)). Why: Gemies' chat adopted
+  BloomUI's `AgentProgress` and its guard stayed red on Mention until a release and Mention's toolchain bump (Gemies #360).
 - **The honesty check** (`.github/scripts/sdk-consumers.mjs honesty`, tested in CI's deploy-script tests) runs on every call:
   it reads every `bloom.json` on the default branch and `bloom` of each public OxyHQ repository and fails when one reads the
   SDK by path and `consumers.json` does not list it, or lists an app that reads nothing of it. A new app that reads an SDK is

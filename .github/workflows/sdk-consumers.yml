@@ -11,7 +11,10 @@ name: SDK consumers
 # the consumer at the head of its line, each repository it reads by path at the consumer's pin of it (its line's head where it has
 # none yet), and this SDK at this change in place of its pin. It then runs the consumer's `bloom check --platform <platforms>` and
 # `bloom test` with the compiler the consumer uses: its published toolchain (Mention's `packages/frontend/toolchain`), else one built
-# from the Bloom commit its `bloom.pin` or `pins/Bloom.pin` names (Bloom's `main` where it has none), cached by commit. A consumer
+# from the Bloom commit its `bloom.pin` or `pins/Bloom.pin` names (Bloom's `main` where it has none), cached by commit. An SDK whose
+# consumers.json names its `bloomPin` is checked instead with the compiler, BloomUI and BloomSocial of the Bloom commit that pin
+# names, built from source, for every consumer: an SDK that uses a new Bloom piece passes before a Bloom release carries it, and a
+# consumer whose toolchain lacks that Bloom gets a warning (its pin bump of the SDK, dep-pin.yml, moves its toolchain with it). A consumer
 # with `kotlin` also compiles its Android Kotlin (`bloom build android --check-only`): `bloom check` runs no kotlinc and has passed
 # Kotlin that did not compile. A consumer that reaches Allo's engine builds its wasm first, as Mention's CI does.
 #
@@ -180,7 +183,20 @@ jobs:
           key: bloomc-bin-${{ runner.os }}-${{ inputs.bloom-rust-toolchain }}-${{ steps.tree.outputs.bloom_sha }}
       - name: Put the compiler on PATH
         if: steps.tree.outputs.compiler == 'source'
-        run: echo "BLOOM=$RUNNER_TEMP/bloom-bin/bloom" >>"$GITHUB_ENV"
+        env:
+          SDK_ROOT: ${{ steps.tree.outputs.bloom_sdk_root }}
+        run: |
+          set -euo pipefail
+          echo "BLOOM=$RUNNER_TEMP/bloom-bin/bloom" >>"$GITHUB_ENV"
+          # The SDK's Bloom: BloomUI and BloomSocial from that commit, where the consumer would read its installed package's.
+          if [ -n "$SDK_ROOT" ]; then echo "BLOOM_SDK_ROOT=$SDK_ROOT" >>"$GITHUB_ENV"; fi
+      - name: Does the consumer's toolchain carry this Bloom yet?
+        if: steps.tree.outputs.toolchain_lag != ''
+        env:
+          CONSUMER: ${{ matrix.name }}
+          LAG: ${{ steps.tree.outputs.toolchain_lag }}
+        run: |
+          echo "::warning::$CONSUMER: $LAG"
       # Allo's chat engine as wasm, which the web build of a consumer that reaches it bundles (Mention's ci.yml, Allo's app job).
       - name: Restore the chat engine's cargo cache
         if: steps.tree.outputs.allo_engine != ''
