@@ -270,3 +270,16 @@ the npm registry, checked against the registry's sha512 integrity and
 exits 1 with the exact command that fills the cache; it never falls back to
 another version. This is the one thing Doctor writes, and it writes only to
 that cache, never to the repository.
+
+## oxy-queue: ship a change through the merge queue
+
+Every Oxy repository ships to `main` through its merge queue with one command, never a copy of a script:
+
+```bash
+bun run ship                 # push ship/<sha>-<title>, open the pull request, enqueue it once the required checks pass
+bun run ship --wait          # … and wait until it is merged (exit 0) or dropped (exit 1)
+bun run ship --no-wait       # only open it with auto-merge on
+```
+
+A repository declares `"ship": "oxy-queue"` in its root `package.json` and depends on `@oxy.so/doctor`. The full
+behaviour, exit codes and retries are in the script's header (`src/ship.sh`, `bun run ship --help`).

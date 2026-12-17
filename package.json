@@ -132,6 +132,7 @@
     }
   },
   "scripts": {
+    "ship": "bash packages/doctor/src/ship.sh",
     "prepare": "node scripts/install-git-hooks.mjs || true",
     "verify": "sh .githooks/pre-push --all",
     "lint": "biome check . && bun run --filter accounts --filter commons lint:expo && bun run --filter @oxy.so/db --filter @oxy.so/stickers --filter @oxy.so/federation lint",
