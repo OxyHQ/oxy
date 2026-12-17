@@ -7,7 +7,9 @@
 //
 //   node sdk-consumers.mjs scope    --config <sdk>/consumers.json [--file consumers.json] < changed files   run=true|false: an SDK path or the guard changed
 //   node sdk-consumers.mjs matrix   --config <sdk>/consumers.json                    matrix=<json>, sdk_dir=<the SDK's place in the tree>
-//   node sdk-consumers.mjs honesty  --config <sdk>/consumers.json --sdk-dir <sdk>    fails when an app reads the SDK by path unlisted
+//   node sdk-consumers.mjs honesty  --config <sdk>/consumers.json --sdk-dir <sdk>    warns when an app reads the SDK by path unlisted
+//   node sdk-consumers.mjs listed   --repo <Repo> --line <branch> --default <branch> [--dir .]   the consumer's side: fails when an SDK this
+//                                   repository reads by path does not list it, printing the entry to add (sdk-listed.yml)
 //   node sdk-consumers.mjs layout   --config <tree>/<sdk>/consumers.json --consumer <n> --root <tree>
 //                                   clones consumer n and the repositories it reads (its pins, else their line's head); prints outputs
 //
@@ -152,6 +154,47 @@ export function readersOf(sdk, files) {
 }
 
 const key = (c) => `${c.repo}@${c.line} ${posix.normalize(c.app)}`;
+
+// The consumer's side of the honesty check (sdk-listed.yml): every SDK this repository's bloom.json files read by path, with the
+// apps that read it. `files` are this repository's { file, json }; an SDK is another repository of the tree.
+export function sdksRead(repo, line, files) {
+  const bySdk = new Map();
+  for (const { file, json } of files) {
+    for (const dep of pathDeps(json)) {
+      const at = reach(repo, file, dep.path);
+      if (!at || at.repo === repo) continue;
+      const app = posix.dirname(file);
+      const apps = bySdk.get(at.repo) ?? new Map();
+      if (!apps.has(app)) apps.set(app, { repo, line, app, reads: at.sub, json });
+      bySdk.set(at.repo, apps);
+    }
+  }
+  return new Map([...bySdk].map(([sdk, apps]) => [sdk, [...apps.values()]]));
+}
+
+// The consumers.json entry an unlisted app adds to the SDK it reads: its pin of the SDK, and the platforms its bloom.json builds
+// (`app.platforms`, the web and Android the guard checks).
+export function entryFor(sdk, reader) {
+  const declared = reader.json?.app?.platforms ?? reader.json?.platforms;
+  const platforms = ['web', 'android'].filter((p) =>
+    declared && typeof declared === 'object' && !Array.isArray(declared)
+      ? declared[p]
+      : p === 'web',
+  );
+  return {
+    repo: reader.repo,
+    line: reader.line,
+    app: reader.app,
+    pin: posix.join(reader.app, 'pins', `${sdk}.pin`),
+    platforms: platforms.length > 0 ? platforms : ['web'],
+  };
+}
+
+// The readers `config` (the SDK's consumers.json) does not list.
+export function unlisted(config, readers) {
+  const listed = new Set(config.consumers.map(key));
+  return readers.filter((r) => !listed.has(key(r)));
+}
 
 // What consumers.json misses (another repository's bloom.json reads the SDK and is not listed) and what it lists that reads nothing
 // of it (stale). The SDK's own packages reading each other are not consumers; one of its apps may be listed (oxy's accounts).
@@ -606,11 +649,87 @@ function summary(text) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 }
 
+// The SDK's consumers.json on its line (Gemies' SDK is on `bloom`, the rest on their default branch); null where it has none,
+// which is an SDK no guard checks yet.
+async function consumersOf(sdk, token) {
+  const ref = LINES[sdk] ? `?ref=${LINES[sdk]}` : '';
+  return retry(`reading ${sdk}'s consumers.json`, async () => {
+    const r = await fetch(
+      `https://api.github.com/repos/${ORG}/${sdk}/contents/consumers.json${ref}`,
+      {
+        headers: {
+          Accept: 'application/vnd.github.raw+json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+    );
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return parseJsonc(await r.text());
+  });
+}
+
+async function listed(opts, log) {
+  const repo = opts.repo;
+  const line = opts.line;
+  const dir = opts.dir ?? '.';
+  if (!repo || !line) {
+    console.error(
+      'usage: sdk-consumers.mjs listed --repo <Repo> --line <branch> --default <branch> [--dir .]',
+    );
+    process.exit(2);
+  }
+  // The lines an SDK's consumers.json lists: the default branch and `bloom` (SCAN_LINES), as the SDK's own scan reads.
+  const lines = [opts.default, ...SCAN_LINES].filter(Boolean);
+  if (!lines.includes(line)) {
+    log(`${repo}@${line} is no line an SDK lists (${lines.join(', ')}): nothing to check`);
+    return;
+  }
+  const files = [];
+  for (const file of (await git(['-C', dir, 'ls-files'])).split('\n')) {
+    if (!/(^|\/)bloom\.json$/.test(file) || file.includes('node_modules/')) continue;
+    try {
+      files.push({ file, json: parseJsonc(readFileSync(path.join(dir, file), 'utf8')) });
+    } catch (error) {
+      console.error(`::warning file=${file}::not readable JSONC (${error.message}); skipped`);
+    }
+  }
+  const read = sdksRead(repo, line, files);
+  const failures = [];
+  const rows = [];
+  for (const [sdk, readers] of [...read].sort(([a], [b]) => a.localeCompare(b))) {
+    const config = await consumersOf(sdk, process.env.GITHUB_TOKEN);
+    if (!config) {
+      rows.push(`- ${sdk}: no consumers.json (no SDK consumer guard), nothing to be listed in`);
+      continue;
+    }
+    const missing = unlisted(config, readers);
+    for (const r of readers)
+      rows.push(
+        `- ${sdk}: \`${r.app}\` reads \`${r.reads}\`, ${missing.includes(r) ? '**not listed**' : 'listed'}`,
+      );
+    for (const m of missing) {
+      const entry = JSON.stringify(entryFor(sdk, m), null, 2);
+      failures.push(
+        `${m.app}/bloom.json reads ${sdk}/${m.reads} by path, and ${ORG}/${sdk}'s consumers.json${LINES[sdk] ? ` (on ${LINES[sdk]})` : ''} does not list ${repo}@${line} ${m.app}, so ${sdk}'s pull requests are not checked against it. Add this entry to its "consumers" in a pull request to ${ORG}/${sdk}:\n${entry}`,
+      );
+    }
+  }
+  summary([`### What ${repo}@${line} reads by path`, '', ...rows, ''].join('\n'));
+  for (const f of failures) console.error(`::error::${f.replace(/\n/g, '%0A')}`);
+  if (failures.length > 0) {
+    summary(failures.map((f) => `> ${f.replace(/\n/g, '\n> ')}\n`).join('\n'));
+    process.exit(1);
+  }
+  log(`every SDK ${repo}@${line} reads by path lists it`);
+}
+
 async function main() {
   const [command] = process.argv.slice(2);
   const opts = args(process.argv.slice(3));
-  const config = loadConfig(opts.config ?? 'consumers.json');
   const log = (m) => console.error(`sdk-consumers: ${m}`);
+  if (command === 'listed') return listed(opts, log);
+  const config = loadConfig(opts.config ?? 'consumers.json');
   if (command === 'scope') {
     const files = readFileSync(0, 'utf8').split('\n').filter(Boolean);
     console.log(`run=${inScope(files, config, opts.file ?? 'consumers.json')}`);
@@ -633,24 +752,29 @@ async function main() {
     const found = readersOf(config.sdk, files);
     const { missing, stale } = honesty(config, found);
     for (const f of found) log(`${f.repo}@${f.line} ${f.app} reads ${config.sdk}/${f.reads}`);
-    for (const m of missing)
-      console.error(
-        `::error::${m.repo}@${m.line} ${m.app}/bloom.json reads ${config.sdk}/${m.reads} by path, and consumers.json does not list it: add it, so this guard checks it.`,
-      );
-    for (const s of stale)
-      console.error(
-        `::error::consumers.json lists ${s.repo}@${s.line} ${s.app}, which reads nothing of ${config.sdk} by path: remove it.`,
-      );
+    // A warning, never a failure: an app that starts reading this SDK must not block this SDK's unrelated pull requests. The
+    // consumer's own CI fails instead (sdk-listed.yml, `listed`), where the change that started reading it is.
+    const notes = [
+      ...missing.map(
+        (m) =>
+          `${m.repo}@${m.line} ${m.app}/bloom.json reads ${config.sdk}/${m.reads} by path, and consumers.json does not list it: add ${JSON.stringify(entryFor(config.sdk, m))} (its own CI's sdk-listed check fails until it is listed).`,
+      ),
+      ...stale.map(
+        (s) =>
+          `consumers.json lists ${s.repo}@${s.line} ${s.app}, which reads nothing of ${config.sdk} by path: remove it.`,
+      ),
+    ];
+    for (const n of notes) console.error(`::warning::${n}`);
     summary(
       [
         `### Who reads ${config.sdk} by path`,
         '',
         ...found.map((f) => `- ${f.repo}@${f.line} \`${f.app}\` → \`${f.reads}\``),
         '',
+        ...notes.map((n) => `> ${n}\n`),
       ].join('\n'),
     );
-    if (missing.length > 0 || stale.length > 0) process.exit(1);
-    log(`consumers.json lists every app that reads ${config.sdk} by path`);
+    if (notes.length === 0) log(`consumers.json lists every app that reads ${config.sdk} by path`);
   } else if (command === 'layout') {
     const { outputs, summary: text } = await layout({
       config,
@@ -662,7 +786,7 @@ async function main() {
     summary(text);
   } else {
     console.error(
-      'usage: sdk-consumers.mjs scope|matrix|honesty|layout --config <consumers.json> [...]',
+      'usage: sdk-consumers.mjs scope|matrix|honesty|layout --config <consumers.json> [...], or listed --repo <Repo> --line <branch>',
     );
     process.exit(2);
   }

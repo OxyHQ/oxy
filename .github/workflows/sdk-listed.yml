@@ -1,0 +1,50 @@
+name: SDK listed
+
+# The consumer's side of the SDK consumer guard (docs/engineering/build-and-deploy.md#the-sdk-consumer-guard): a repository whose
+# bloom.json reads another repository by path (an SDK: oxy, Allo, Gemies, Clarity) fails its own CI unless that SDK's
+# consumers.json lists it, on the SDK's line (Gemies' SDK is on `bloom`, the rest on their default branch). The error prints the
+# entry to add to the SDK's consumers.json. The SDK's own check (sdk-consumers.yml) only warns about an unlisted reader, so an app
+# that starts reading an SDK fails here, in the change that started reading it, and never blocks the SDK's unrelated pull
+# requests (Homiio's `bloom` blocked oxy's merge queue, 2026-12-17). A repository reading no SDK passes.
+#
+# Caller (`.github/workflows/sdk-listed.yml` in the consumer repository; oxy's calls it by path):
+#   on: { pull_request: {}, push: { branches: [<default>, bloom] }, merge_group: { types: [checks_requested] } }
+#   permissions: { contents: read }
+#   jobs:
+#     listed:
+#       uses: OxyHQ/oxy/.github/workflows/sdk-listed.yml@main
+# The check to require is `listed / Listed by the SDKs it reads`.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  listed:
+    name: Listed by the SDKs it reads
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .sdk-consumers-tools
+          sparse-checkout: .github/scripts/sdk-consumers.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Every SDK this repository reads by path lists it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # The line the change lands on: a pull request's base, a merge group's, or the pushed branch.
+          LINE: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          node .sdk-consumers-tools/.github/scripts/sdk-consumers.mjs listed \
+            --repo "${GITHUB_REPOSITORY#*/}" --line "${LINE#refs/heads/}" --default "$DEFAULT" --dir .

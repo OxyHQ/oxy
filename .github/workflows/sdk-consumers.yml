@@ -22,7 +22,9 @@ name: SDK consumers
 # the guard once it builds. A consumer that reaches Allo's engine builds its wasm first, as Mention's CI does.
 #
 # The honesty check runs on every call: it reads every bloom.json on the default branch and `bloom` of each public OxyHQ repository
-# and fails when one reads this SDK by path and consumers.json does not list it (or lists an app that reads nothing of it).
+# and warns (never fails) when one reads this SDK by path and consumers.json does not list it, printing the entry to add (or when it
+# lists an app that reads nothing of it). An app that starts reading an SDK must not block the SDK's unrelated pull requests
+# (Homiio's `bloom` blocked oxy's merge queue, 2026-12-17): the reader's own CI fails instead (sdk-listed.yml).
 # A change that touches none of consumers.json's `paths`, consumers.json or the guard's workflow skips the consumers (passes).
 #
 # Caller (`.github/workflows/sdk-consumers.yml` in the SDK repository):
@@ -115,7 +117,10 @@ jobs:
           else
             printf '%s\n' "$files" | node .sdk-consumers-tools/.github/scripts/sdk-consumers.mjs scope --config "$CONFIG" --file "$CONFIG_FILE" >>"$GITHUB_OUTPUT"
           fi
-      - name: Every app that reads this SDK by path is listed
+      # A warning, never a failure (an unlisted reader fails its own CI, sdk-listed.yml), and a scan that cannot read GitHub does
+      # not fail the plan either.
+      - name: Who reads this SDK by path (warns when consumers.json misses one)
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CONFIG: sdk/${{ inputs.config }}
@@ -344,7 +349,7 @@ jobs:
           CONSUMERS: ${{ needs.consumer.result }}
         run: |
           echo "plan: $PLAN; consumers: $CONSUMERS"
-          [ "$PLAN" = success ] || { echo "::error::The plan (consumers.json, the scope or the honesty check) failed"; exit 1; }
+          [ "$PLAN" = success ] || { echo "::error::The plan (consumers.json or the scope) failed"; exit 1; }
           case "$CONSUMERS" in
             success|skipped) ;;
             *) echo "::error::A consumer does not pass against this change (its job above says why)"; exit 1 ;;
