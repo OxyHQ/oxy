@@ -1,4 +1,5 @@
 import type { AuthorityEntry } from '../../../config/authorityRegistry';
+import { AUTHORITY_SEED } from '../../../config/authoritySeed';
 import {
   missingElementLines,
   missingOrderElements,
@@ -13,16 +14,28 @@ import {
   validateEidasSignature,
 } from '../authorityVerification';
 
-const cnmc: AuthorityEntry = {
-  id: 'dsc-es',
-  name: 'CNMC',
-  memberState: 'ES',
-  kind: 'dsc',
-  contactUrl: 'https://www.cnmc.es',
-  callbackConfirmedAt: null,
-  emailDomains: ['cnmc.es'],
-  orderKinds: ['illegal_content'],
-};
+/** A seeded coordinator as the registry service reads its row: its listed site, flagged as on the Commission's list. */
+function seeded(country: string): AuthorityEntry {
+  const entry = AUTHORITY_SEED.find((candidate) => candidate.country === country);
+  if (!entry) throw new Error(`no seeded coordinator for ${country}`);
+  return {
+    id: entry.id,
+    name: entry.name,
+    memberState: entry.country,
+    kind: entry.kind,
+    contactUrl: entry.contactUrl,
+    callbackConfirmedAt: null,
+    emailDomains: entry.allowedEmailDomains,
+    websiteDomain: entry.websiteDomain,
+    commissionListed: true,
+    orderKinds: [...entry.orderKinds],
+  };
+}
+const cnmc = seeded('ES');
+const arcom = seeded('FR');
+const germany = seeded('DE');
+const luxembourg = seeded('LU');
+const slovakia = seeded('SK');
 const ministry: AuthorityEntry = {
   id: 'auth-es-justice',
   name: 'Ministerio',
@@ -69,15 +82,120 @@ describe('official government domains', () => {
     }
   });
 
-  it('counts a listed coordinator’s own domain as official, and nobody else’s', () => {
-    expect(isOfficialGovernmentDomain('cnmc.es')).toBe(false);
-    expect(senderDomainIsOfficial('cnmc.es', cnmc)).toBe(true);
-    expect(senderDomainIsOfficial('cnmc.es', null)).toBe(false);
-    expect(senderDomainIsOfficial('cnmc.es', { ...ministry, emailDomains: ['cnmc.es'] })).toBe(
-      false,
+  describe('the coordinator’s own domain (Legal’s rule: the listed site or a subdomain of it, nothing wider)', () => {
+    it.each([
+      ['cnmc.es', cnmc],
+      ['mail.cnmc.es', cnmc],
+      ['a.b.cnmc.es', cnmc],
+      ['arcom.fr', arcom],
+      ['dsc.bund.de', germany],
+      ['mail.dsc.bund.de', germany],
+      ['concurrence.public.lu', luxembourg],
+      ['dsa-slovensko.sk', slovakia],
+    ])('accepts %s', (domain, coordinator) => {
+      expect(senderDomainIsOfficial(domain, coordinator)).toBe(true);
+      expect(domainMatchesAuthority(domain, coordinator)).toBe(true);
+      expect(
+        evaluateVerification({
+          senderEmail: `officer@${domain}`,
+          authority: coordinator,
+          eidasSignatureValid: false,
+          callbackConfirmedAt: called,
+        }),
+      ).toMatchObject({ status: 'verified', verified: true });
+    });
+
+    it.each([
+      ['cnmc-es.com', cnmc],
+      ['cnmc.es.evil.com', cnmc],
+      ['arcom.fr.example.org', arcom],
+      ['cmnc.es', cnmc],
+      ['notcnmc.es', cnmc],
+      ['cnmc.com', cnmc],
+      ['cnmc.es.', cnmc],
+    ])('refuses the lookalike %s', (domain, coordinator) => {
+      expect(senderDomainIsOfficial(domain, coordinator)).toBe(false);
+      expect(domainMatchesAuthority(domain, coordinator)).toBe(false);
+      expect(
+        evaluateVerification({
+          senderEmail: `officer@${domain}`,
+          authority: coordinator,
+          eidasSignatureValid: false,
+          callbackConfirmedAt: called,
+        }),
+      ).toMatchObject({ verified: false, senderDomainMatchesAuthority: false });
+    });
+
+    it('refuses a parent domain of the listed site, even one on the government suffix list', () => {
+      // `bund.de` is a government suffix, so it is "official", but it is not the DSC's listed site (`dsc.bund.de`):
+      // it does not match the authority, and the order is not verified even with the callback.
+      expect(senderDomainIsOfficial('bund.de', germany)).toBe(true);
+      expect(domainMatchesAuthority('bund.de', germany)).toBe(false);
+      expect(
+        evaluateVerification({
+          senderEmail: 'officer@bund.de',
+          authority: germany,
+          eidasSignatureValid: false,
+          callbackConfirmedAt: called,
+        }),
+      ).toMatchObject({
+        status: 'callback_confirmed',
+        senderDomainOfficial: true,
+        senderDomainMatchesAuthority: false,
+        verified: false,
+      });
+      // The same for Luxembourg's `public.lu`, a parent of the listed `concurrence.public.lu`.
+      expect(domainMatchesAuthority('public.lu', luxembourg)).toBe(false);
+    });
+
+    it.each([
+      ['bnetza.de', germany],
+      ['concurrence.lu', luxembourg],
+      ['rpms.sk', slovakia],
+    ])(
+      'no longer counts the removed override %s as the coordinator’s own domain',
+      (domain, coordinator) => {
+        expect(senderDomainIsOfficial(domain, coordinator)).toBe(false);
+        expect(domainMatchesAuthority(domain, coordinator)).toBe(false);
+        expect(
+          evaluateVerification({
+            senderEmail: `officer@${domain}`,
+            authority: coordinator,
+            eidasSignatureValid: false,
+            callbackConfirmedAt: called,
+          }),
+        ).toMatchObject({ verified: false });
+      },
     );
-    expect(domainMatchesAuthority('sub.cnmc.es', cnmc)).toBe(true);
-    expect(domainMatchesAuthority('notcnmc.es', cnmc)).toBe(false);
+
+    it('leaves a non-matching sender pending: not verified, with or without the callback', () => {
+      for (const callbackConfirmedAt of [null, called]) {
+        const outcome = evaluateVerification({
+          senderEmail: 'officer@gmail.example',
+          authority: cnmc,
+          eidasSignatureValid: false,
+          callbackConfirmedAt,
+        });
+        expect(outcome.verified).toBe(false);
+        expect(outcome.senderDomainOfficial).toBe(false);
+        expect(outcome.status).toBe(callbackConfirmedAt ? 'callback_confirmed' : 'unverified');
+      }
+    });
+
+    it('counts a coordinator’s own domain only for one on the Commission’s list', () => {
+      expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, commissionListed: false })).toBe(false);
+      expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, commissionListed: undefined })).toBe(
+        false,
+      );
+      expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, websiteDomain: undefined })).toBe(false);
+      expect(senderDomainIsOfficial('cnmc.es', { ...cnmc, kind: 'administrative' })).toBe(false);
+      expect(senderDomainIsOfficial('cnmc.es', null)).toBe(false);
+      // The domain on `emailDomains` alone does not make a domain official.
+      expect(senderDomainIsOfficial('cnmc.es', { ...ministry, emailDomains: ['cnmc.es'] })).toBe(
+        false,
+      );
+      expect(isOfficialGovernmentDomain('cnmc.es')).toBe(false);
+    });
   });
 });
 

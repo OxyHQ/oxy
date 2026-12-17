@@ -7,8 +7,9 @@
  *
  *  1. **The mailbox.** The sender's verified mailbox is on an OFFICIAL government domain AND on one
  *     of the authority's own allowed domains (`authorities.allowed_email_domains`). Official means a
- *     suffix of {@link OFFICIAL_GOVERNMENT_DOMAIN_SUFFIXES}, or the own domain of a Digital Services
- *     Coordinator the Commission lists (the registry row is that evidence: `source_url`).
+ *     suffix of {@link OFFICIAL_GOVERNMENT_DOMAIN_SUFFIXES}, or the listed official site of a Digital
+ *     Services Coordinator on the Commission's list, that exact domain or a subdomain of it, nothing
+ *     wider (see {@link senderDomainIsOfficial}; the registry row's `source_url` is the evidence).
  *  2. **Or an eIDAS qualified signature** on the order. Nothing validates one today (no library in
  *     the repo checks a qualified signature against the EU trusted lists, and no paid service is
  *     used), so {@link validateEidasSignature} never answers valid and no order is ever marked so.
@@ -73,14 +74,22 @@ export function domainMatchesAuthority(domain: string, authority: AuthorityEntry
 }
 
 /**
- * Whether a sender's domain counts as official for this authority: a government suffix, or — for a
- * coordinator the Commission lists — the coordinator's own domain (the Commission's list is the evidence).
+ * Whether a sender's domain counts as official for this authority: a government suffix, or the own domain of
+ * a Digital Services Coordinator on the Commission's list.
+ *
+ * The own-domain rule is Legal's (Legan) and deliberately narrow: the sender's domain must EQUAL the
+ * coordinator's listed official site (`websiteDomain`: the host of its contact URL on
+ * https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs, without a leading `www.`) or be a SUBDOMAIN of it.
+ * No parent domain (`bund.de` for `dsc.bund.de`), no registrable-domain widening, no edit distance or
+ * other fuzzy match, and no other domain the coordinator might use. Whatever else a sender is stays
+ * `pending_verification`.
  */
 export function senderDomainIsOfficial(domain: string, authority: AuthorityEntry | null): boolean {
   if (isOfficialGovernmentDomain(domain)) return true;
-  return (
-    authority !== null && authority.kind === 'dsc' && domainMatchesAuthority(domain, authority)
-  );
+  if (authority === null || authority.kind !== 'dsc' || authority.commissionListed !== true) {
+    return false;
+  }
+  return authority.websiteDomain !== undefined && underDomain(domain, authority.websiteDomain);
 }
 
 /**

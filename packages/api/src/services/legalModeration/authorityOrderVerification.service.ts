@@ -23,7 +23,7 @@ import {
   type AuthorityOrderView,
   type AuthorityRegister,
 } from '@oxy.so/contracts';
-import { findAuthorityForEmail } from '../../config/authorityRegistry';
+import { findAuthorityForEmail, siteDomainOf } from '../../config/authorityRegistry';
 import { getDb, type Transaction } from '../../config/postgres';
 import {
   authorities,
@@ -248,7 +248,7 @@ export async function registerAuthority(
       name: input.name,
       englishName: input.englishName,
       contactUrl: input.contactUrl,
-      websiteDomain: new URL(input.contactUrl).hostname.replace(/^www\./, ''),
+      websiteDomain: siteDomainOf(input.contactUrl),
       allowedEmailDomains: input.allowedEmailDomains.map((domain) => domain.toLowerCase()),
       kind: input.kind,
       orderKinds: input.orderKinds,

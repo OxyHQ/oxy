@@ -27,8 +27,24 @@ export interface AuthorityEntry {
   callbackConfirmedAt?: Date | null;
   /** Mailbox domains an operator of this authority signs in with (a subdomain counts). */
   emailDomains: readonly string[];
+  /**
+   * The host of the authority's published site, lowercased and without a leading `www.` (see {@link siteDomainOf}).
+   * For a coordinator on the Commission's list it is the listed site: the one domain whose own mailboxes count as
+   * official (`services/legalModeration/authorityVerification.ts`).
+   */
+  websiteDomain?: string;
+  /** The row is a Digital Services Coordinator seeded from the Commission's list (not one registered afterwards). */
+  commissionListed?: boolean;
   /** Which orders it may send. */
   orderKinds: readonly AuthorityOrderKind[];
+}
+
+/**
+ * The domain of a published site: the host of its URL, lowercased, with one leading `www.` stripped. Nothing else
+ * is widened or normalised (no registrable-domain lookup): `dsc.bund.de` stays `dsc.bund.de`.
+ */
+export function siteDomainOf(url: string): string {
+  return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
 }
 
 /** The email's domain, lowercased; null for anything that is not an address. */

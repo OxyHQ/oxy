@@ -234,9 +234,16 @@ What the application must do on each action:
   (`config/authoritySeed.ts`; source <https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs>, read 2026-12-16): 26 rows
   `dsc-<cc>` with name, English name, country, `contact_url`, `website_domain`, `allowed_email_domains`, `kind='dsc'`,
   `source_url`, `source_fetched_at`, `status='registered'`. Poland is listed with no coordinator named, so nothing is seeded for PL.
-  The Commission's page gives websites, not mailbox domains, so **no email domain is invented**: `allowed_email_domains` is the
-  listed site's domain, plus a reviewed override where the listed host is a subdomain or microsite (DE `bnetza.de`, `bund.de`;
-  LU `public.lu`, `concurrence.lu`; SK `rpms.sk`; the evidence URL of each is in the seed's comments).
+  The Commission's page gives websites, not mailbox domains, so **no email domain is invented**. **The domain rule is Legal's
+  (Legan):** a coordinator's mailbox domain is accepted **only** if it is the exact host of the official site the Commission lists
+  for it (the host of its contact URL, a leading `www.` stripped, stored as `website_domain`) **or a subdomain of that host**.
+  So `allowed_email_domains` is exactly `{website_domain}` for every seeded row (DE `dsc.bund.de`, LU `concurrence.public.lu`,
+  SK `dsa-slovensko.sk`, ES `cnmc.es`, FR `arcom.fr`, …) with **no override**: no parent domain (`bund.de`, `public.lu`), no
+  registrable-domain widening, no edit distance or other fuzzy match, and no other domain the authority also uses (`bnetza.de`,
+  `concurrence.lu`, `rpms.sk` were removed). A mailbox elsewhere stays `pending_verification`. Re-read against the Commission's
+  page on 2026-12-17: all 26 hosts match. (Belgium: the page links `ibpt.be` and three `bipt.be` language variants; one site,
+  `ibpt.be`, is stored, so `bipt.be` mailboxes stay pending until Legal decides to list both.) The boot upsert brings rows
+  seeded earlier back to these values and never touches `callback_confirmed_at`.
   Rule: the account's **verified** email's domain must be in `allowed_email_domains` (a subdomain counts).
 * **Seeding grants nothing.** An authority may send orders only once a callback through its PUBLISHED contact (`contact_url`) was
   recorded (`authorities.callback_confirmed_at`, §2.4). Art. 10 is OFF for every seeded coordinator (`order_kinds = {illegal_content}`):
@@ -335,7 +342,7 @@ Verification fields on `authority_orders`:
 |---|---|
 | `verification_status` | `unverified` → `email_domain_matched` \| `eidas_signature_valid` → `callback_confirmed` → `verified`; or `rejected` |
 | `sender_email_domain` | the sender's verified mailbox domain (the order's identity while its authority is unknown) |
-| `sender_domain_official` | the domain is an official government domain: a suffix of `OFFICIAL_GOVERNMENT_DOMAIN_SUFFIXES` (`.gob.es`, `.gouv.fr`, `.gov`, `.gov.uk`, `.europa.eu`, `.bund.de`, `.gv.at`, `gouv.*`/`gov.*` families…; a reviewed code constant), or the own domain of a Digital Services Coordinator the Commission lists (the registry row is that evidence) |
+| `sender_domain_official` | the domain is an official government domain: a suffix of `OFFICIAL_GOVERNMENT_DOMAIN_SUFFIXES` (`.gob.es`, `.gouv.fr`, `.gov`, `.gov.uk`, `.europa.eu`, `.bund.de`, `.gv.at`, `gouv.*`/`gov.*` families…; a reviewed code constant), or the listed official site of a Digital Services Coordinator on the Commission's list: the sender's domain equals it or is a subdomain of it, nothing wider (Legal's rule, §2.1; `senderDomainIsOfficial`) |
 | `sender_domain_matches_authority` | …and it is one of the authority's own `allowed_email_domains` |
 | `eidas_signature_valid`, `eidas_evidence_ref` | a qualified signature on the order was validated. **Nothing validates one today** (no library in the repo checks a qualified signature against the EU trusted lists, and no paid service is used): the field exists, `validateEidasSignature` answers `valid: false`, and no order is ever marked so |
 | `callback_confirmed_at/by`, `callback_contact_url`, `callback_contact_source` | a callback through the authority's PUBLISHED contact. `callback_contact_source` can only be `registry` (CHECK) and the URL is copied from `authorities.contact_url`: **a callback target taken from the order is refused** (the request body is strict; it cannot carry one) |
