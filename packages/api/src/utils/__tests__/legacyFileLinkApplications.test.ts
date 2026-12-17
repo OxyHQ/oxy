@@ -4,7 +4,7 @@
  * Its twin inside migration 0171 is held equal to it by
  * `db/schema/__tests__/fileReferencesMigration.test.ts`; this pins it to the
  * seed, so a renamed or re-identified official application cannot leave an
- * alias resolving to nothing.
+ * alias resolving to nothing: by its pinned id, else by its seed names.
  */
 
 import { SEED_APPS } from '../../scripts/seedOxyApplicationsSpecs';
@@ -27,11 +27,20 @@ describe('LEGACY_FILE_LINK_APPLICATIONS', () => {
   it.each(LEGACY_FILE_LINK_APPLICATIONS.map((entry) => [entry.app, entry] as const))(
     '%s names one official seeded application, by its fixed id and its seed names',
     (_app, entry) => {
+      // An alias whose seed pins an id resolves by that id, whatever the application is called now (Inbosh was seeded
+      // as "Oxy Inbox", the name migration 0171 recorded): its spec is found by id. One without an id resolves by its
+      // seed names, so those must be the spec's current name, then its legacy names.
+      if (entry.applicationId !== null) {
+        const spec = SEED_APPS.find((candidate) => candidate.id === entry.applicationId);
+        expect(spec).toBeDefined();
+        expect(spec?.type).not.toBe('third_party');
+        return;
+      }
       const [current, ...legacy] = entry.names;
       const spec = SEED_APPS.find((candidate) => candidate.name === current);
       expect(spec).toBeDefined();
       expect(spec?.type).not.toBe('third_party');
-      expect(entry.applicationId).toBe(spec?.id ?? null);
+      expect(spec?.id).toBeUndefined();
       expect(legacy).toEqual(spec?.legacyNames ?? []);
     },
   );
