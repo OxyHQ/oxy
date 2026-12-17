@@ -16,15 +16,18 @@
  */
 
 import { sql } from '@oxy.so/db/drizzle';
-import { check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
+import { boolean, check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import {
+  AUTHORITY_CALLBACK_CONTACT_SOURCES,
   AUTHORITY_ORDER_ACTIONS,
   AUTHORITY_ORDER_KINDS,
   AUTHORITY_ORDER_NOTICE_MODES,
   AUTHORITY_ORDER_STATES,
+  AUTHORITY_VERIFICATION_STATUSES,
 } from '@oxy.so/contracts';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
+import { authorities } from './authorities';
 import { files } from './files';
 import { statementsOfReasons } from './statementsOfReasons';
 import { users } from './users';
@@ -44,6 +47,13 @@ export const AUTHORITY_ORDER_EVENT_TYPES = [
   'information_provided',
   'rejected',
   'failed',
+  'pending_verification',
+  'verification_updated',
+  'callback_confirmed',
+  'authority_registered',
+  'needs_information',
+  'information_supplemented',
+  'legal_notified',
 ] as const;
 
 export const authorityOrders = pgTable(
@@ -53,8 +63,12 @@ export const authorityOrders = pgTable(
     /** `ORD-XXXX-XXXX`, what the authority and Oxy quote. */
     reference: text().notNull(),
     kind: text({ enum: AUTHORITY_ORDER_KINDS }).notNull(),
-    /** The registry entry (`config/authorityRegistry.ts`): its id, name and member state, as they were. */
-    authorityId: text().notNull(),
+    /**
+     * The registered authority (`authorities`) the sender's mailbox belongs to; NULL while the sender
+     * is not one Oxy knows (the order waits, `pending_verification`). `RESTRICT`: an order keeps its authority.
+     */
+    authorityId: text().references(() => authorities.id, { onDelete: 'restrict' }),
+    /** The authority's name and country: the registry's, or — for an unknown sender — what the sender says it is. */
     authorityName: text().notNull(),
     memberState: text().notNull(),
     /** The operator who submitted it. `SET NULL`: the order outlives the account. */
@@ -63,13 +77,17 @@ export const authorityOrders = pgTable(
     contactEmailCiphertext: text().notNull(),
     /** The authority's own reference; `(authority_id, order_reference)` is the order's identity. */
     orderReference: text().notNull(),
-    legalBasis: text().notNull(),
-    reasons: text().notNull(),
-    issuedAt: timestamptz().notNull(),
+    /** Art. 9(2) / 10(2) elements; NULL while the sender has not stated them (`needs_information`). */
+    legalBasis: text(),
+    reasons: text(),
+    redressInformation: text(),
+    /** The `AUTHORITY_ORDER_ELEMENTS` codes still missing; empty once the order is complete. */
+    missingElements: text().array().notNull().default(sql`'{}'::text[]`),
+    issuedAt: timestamptz(),
     receivedAt: timestamptz().notNull(),
     deadlineAt: timestamptz(),
     /** The countries the order covers (ISO codes, `*` for everywhere). */
-    territorialScope: text().array().notNull(),
+    territorialScope: text().array(),
     action: text({ enum: AUTHORITY_ORDER_ACTIONS }).notNull(),
     worldwideJustification: text(),
     userNotice: text({ enum: AUTHORITY_ORDER_NOTICE_MODES }).notNull().default('allowed'),
@@ -77,6 +95,29 @@ export const authorityOrders = pgTable(
     /** Art. 10: the recipient, and what the order asks for. */
     informationSubjectUserId: text().references(() => users.id, { onDelete: 'set null' }),
     informationRequested: text(),
+    // ---- who sent it (docs/moderation/legal-flows-design.md §2.4) ---------------------------------
+    /** The sender's mailbox domain: what the order is checked against, and how a pending order finds its authority. */
+    senderEmailDomain: text().notNull(),
+    verificationStatus: text({ enum: AUTHORITY_VERIFICATION_STATUSES })
+      .notNull()
+      .default('unverified'),
+    /** The sender's domain is an official government domain (suffix list in code, or a registered coordinator's own). */
+    senderDomainOfficial: boolean().notNull().default(false),
+    /** …and is one of the authority's own allowed domains. */
+    senderDomainMatchesAuthority: boolean().notNull().default(false),
+    /** An eIDAS qualified signature on the order was validated. Nothing sets it today: no validator is wired. */
+    eidasSignatureValid: boolean().notNull().default(false),
+    eidasEvidenceRef: text(),
+    /**
+     * The callback: made through the authority's PUBLISHED contact (`callback_contact_url`, copied from
+     * the registry), confirmed by the service identified in `callback_confirmed_by`. The contact is
+     * never taken from the order: `callback_contact_source` can only be `registry`.
+     */
+    callbackConfirmedAt: timestamptz(),
+    callbackConfirmedBy: text(),
+    callbackContactUrl: text(),
+    callbackContactSource: text({ enum: AUTHORITY_CALLBACK_CONTACT_SOURCES }),
+    callbackNote: text(),
     state: text({ enum: AUTHORITY_ORDER_STATES }).notNull().default('received'),
     rejectedReason: text(),
     appliedAt: timestamptz(),
@@ -86,7 +127,11 @@ export const authorityOrders = pgTable(
   },
   (t) => [
     uniqueIndex('authority_orders_reference_key').on(t.reference),
-    uniqueIndex('authority_orders_authority_order_key').on(t.authorityId, t.orderReference),
+    // The order's identity: the authority's own reference, per authority — or, while the sender is unknown, per mailbox domain.
+    uniqueIndex('authority_orders_authority_order_key').on(
+      sql`coalesce(${t.authorityId}, 'sender:' || ${t.senderEmailDomain})`,
+      t.orderReference,
+    ),
     check(
       'authority_orders_kind_check',
       sql`${t.kind} in (${sql.raw(inList(AUTHORITY_ORDER_KINDS))})`,
@@ -105,13 +150,41 @@ export const authorityOrders = pgTable(
     ),
     check(
       'authority_orders_information_check',
-      sql`(${t.kind} = 'information') = (${t.informationRequested} is not null)`,
+      sql`${t.informationRequested} is null or ${t.kind} = 'information'`,
     ),
-    check('authority_orders_scope_check', sql`cardinality(${t.territorialScope}) between 1 and 60`),
+    check(
+      'authority_orders_scope_check',
+      sql`${t.territorialScope} is null or cardinality(${t.territorialScope}) between 1 and 60`,
+    ),
+    check(
+      'authority_orders_verification_check',
+      sql`${t.verificationStatus} in (${sql.raw(inList(AUTHORITY_VERIFICATION_STATUSES))})`,
+    ),
+    // The callback goes through the registry's published contact, never one from the order.
+    check(
+      'authority_orders_callback_check',
+      sql`(${t.callbackConfirmedAt} is null) = (${t.callbackContactSource} is null) and (${t.callbackConfirmedAt} is null) = (${t.callbackContactUrl} is null) and (${t.callbackConfirmedAt} is null) = (${t.callbackConfirmedBy} is null) and (${t.callbackConfirmedAt} is null or ${t.authorityId} is not null)`,
+    ),
+    // An order that is acted on is verified and complete.
+    check(
+      'authority_orders_applied_check',
+      sql`${t.state} not in ('applying', 'applied', 'confirmed') or (${t.verificationStatus} = 'verified' and cardinality(${t.missingElements}) = 0)`,
+    ),
+    // A pending order finds its authority by the sender's domain.
+    index('authority_orders_sender_domain_idx')
+      .on(t.senderEmailDomain)
+      .where(sql`${t.authorityId} is null`),
+    index('authority_orders_authority_id_idx')
+      .on(t.authorityId)
+      .where(sql`${t.authorityId} is not null`),
     // The sweep: orders still being carried out.
     index('authority_orders_open_idx')
       .on(t.updatedAt)
       .where(sql`${t.state} in ('received', 'applying', 'applied')`),
+    // The orders waiting on a verification or on the sender.
+    index('authority_orders_waiting_idx')
+      .on(t.updatedAt)
+      .where(sql`${t.state} in ('pending_verification', 'needs_information')`),
     index('authority_orders_authority_received_idx').on(t.authorityId, t.receivedAt.desc()),
     index('authority_orders_submitted_by_user_id_idx')
       .on(t.submittedByUserId)

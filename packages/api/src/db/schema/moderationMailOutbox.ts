@@ -41,6 +41,8 @@ export const MODERATION_MAIL_PURPOSES = [
   'dmca_claimant_update',
   'repeat_infringer_warning',
   'authority_order_user_notice',
+  'authority_order_needs_information',
+  'authority_order_legal_notice',
 ] as const;
 
 export type ModerationMailPurpose = (typeof MODERATION_MAIL_PURPOSES)[number];

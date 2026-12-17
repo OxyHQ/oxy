@@ -1120,13 +1120,6 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
       'another service’s row, in another database.',
   },
   {
-    table: authorityOrders,
-    column: authorityOrders.authorityId,
-    reason:
-      'The id of a registry entry in code (`config/authorityRegistry.ts`), not a row: an order keeps the ' +
-      'authority as it was when it was sent.',
-  },
-  {
     table: authorityOrderTargets,
     column: authorityOrderTargets.entityId,
     reason:
