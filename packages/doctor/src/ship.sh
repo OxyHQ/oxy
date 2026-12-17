@@ -18,7 +18,8 @@
 # 4. Polls the base's required checks (its rules) on the pull request and, once they all pass, enqueues it itself
 #    (GraphQL enqueuePullRequest): auto-merge alone left a pull request whose required checks were green but whose other
 #    checks (the macOS jobs) were still pending UNSTABLE for hours, outside the queue (Bloom #2220). A required check that
-#    fails exits 1. Without --wait it returns once the pull request is in the queue (exit 0).
+#    fails exits 1, and so does a removal from the queue (a failed group under ALLGREEN): it is never enqueued again
+#    automatically. Without --wait it returns once the pull request is in the queue (exit 0).
 # 5. With --wait, it then polls until it is merged (exit 0, the merge commit printed), closed or dequeued (exit 1). Past
 #    SHIP_TIMEOUT minutes (default 90) it exits 2 (still open, or still queued). The branch is deleted after the merge (the
 #    repository deletes merged head branches too). Exit 0 means queued (without --wait) or merged (with it), nothing else.
@@ -192,6 +193,8 @@ fi
 was_queued=false
 enqueued=false
 missing=0
+# When this run began: a removal from the queue after it (a failed group, a person's removal) ends it, never a re-enqueue.
+started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 deadline=$((SECONDS + ${SHIP_TIMEOUT:-90} * 60))
 while :; do
@@ -236,6 +239,13 @@ while :; do
   elif [[ "$queued" == false ]]; then
     # Every required check passed: enqueue it (auto-merge does not while other checks are pending). One that failed or was
     # cancelled ends here.
+    # The queue removed it since this run began (auto-merge had enqueued it, its group failed): never put it back.
+    removed="$(retry gh api graphql -f query="{repository(owner:\"${repo%%/*}\",name:\"${repo##*/}\"){pullRequest(number:$number){timelineItems(last:1,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{createdAt reason}}}}}}" \
+      --jq '.data.repository.pullRequest.timelineItems.nodes[0] // empty | "\(.createdAt) \(.reason)"' 2>/dev/null || true)"
+    if [[ -n "$removed" && ! "${removed%% *}" < "$started_at" ]]; then
+      say "#$number was removed from the queue (${removed#* }); fix it and run it again."
+      exit 1
+    fi
     verdict="$(required_verdict "$required" "$checks")"
     case "$verdict" in
       fail)

@@ -153,3 +153,11 @@ test('ship.sh exits 0 only once its pull request is queued (merged with --wait);
   const exits = [...loop.matchAll(/exit (\d)/g)].map((m) => m[1]);
   assert.equal(exits.filter((e) => e === '0').length, 2, 'queued (without --wait) and merged');
 });
+
+test('a pull request the queue removed since the run began is never enqueued again', () => {
+  const loop = readFileSync(ship, 'utf8');
+  const removal = loop.indexOf('REMOVED_FROM_MERGE_QUEUE_EVENT');
+  const enqueue = loop.indexOf('enqueuePullRequest(input');
+  assert.ok(removal > 0 && enqueue > removal, 'the removal check comes before the enqueue');
+  assert.match(loop, /was removed from the queue[^\n]*\n\s*exit 1/);
+});
