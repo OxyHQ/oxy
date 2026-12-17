@@ -147,7 +147,8 @@ export function readersOf(sdk, files) {
   for (const { repo, line, file, json } of files) {
     for (const dep of pathDeps(json)) {
       const at = reach(repo, file, dep.path);
-      if (at?.repo === sdk) found.push({ repo, line, app: posix.dirname(file), reads: at.sub });
+      if (at?.repo === sdk)
+        found.push({ repo, line, app: posix.dirname(file), reads: at.sub, json });
     }
   }
   return found;
