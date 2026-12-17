@@ -23,8 +23,8 @@
  * unique per (message, kind), which is what makes the ordering total.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { generatedId } from '@oxy.so/db';
 import { messages } from './messages';
 

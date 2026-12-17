@@ -30,7 +30,7 @@
  * which only ever makes a relation look a little stronger, never invents one.
  */
 
-import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { topicMerges, topicRelations } from '../../db/schema/topicRelations';
 import { topics } from '../../db/schema/topics';

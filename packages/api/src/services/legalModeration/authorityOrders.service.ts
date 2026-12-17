@@ -22,7 +22,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from '@oxy.so/db/drizzle';
 import {
   AUTHORITY_ORDER_ERROR_CODES,
   GEO_RESTRICTION_WORLDWIDE,
@@ -32,7 +32,11 @@ import {
   type StatementOfReasonsCreate,
 } from '@oxy.so/contracts';
 import { uuidv7 } from '@oxy.so/db';
-import { type AuthorityEntry, findAuthorityForEmail } from '../../config/authorityRegistry';
+import {
+  type AuthorityEntry,
+  emailDomainOf,
+  findAuthorityForEmail,
+} from '../../config/authorityRegistry';
 import { getDb, type Transaction } from '../../config/postgres';
 import {
   type AuthorityOrderRow,
@@ -47,7 +51,13 @@ import { ApiError, ForbiddenError, NotFoundError } from '../../utils/error';
 import { logger } from '../../utils/logger';
 import { openSecret, sealSecret } from '../../utils/secretBox';
 import { resolveContentUrl } from '../contentClaims/contentClaimUrls';
-import { loadIntakeRegistry } from './authorityRegistry.service';
+import {
+  missingElementLines,
+  missingOrderElements,
+  type OrderContent,
+} from './authorityOrderElements';
+import { loadAuthorityRegistry } from './authorityRegistry.service';
+import { evaluateVerification } from './authorityVerification';
 import { registerDirectiveAckHandler } from './directiveAcknowledgements';
 import { applyGeoRestrictions, recordFileGeoRestrictions } from './fileGeoRestrictions';
 import { issueDirective } from './moderationDirectives.service';
@@ -69,7 +79,7 @@ export function newOrderReference(): string {
   return `ORD-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
 }
 
-function contactContext(orderId: string): string {
+export function contactContext(orderId: string): string {
   return `authority-order|${orderId}|contact`;
 }
 
@@ -86,7 +96,7 @@ export interface OrderOptions {
   now?: Date;
 }
 
-async function appendOrderEvent(
+export async function appendOrderEvent(
   tx: Transaction,
   orderId: string,
   type: (typeof authorityOrderEvents.$inferInsert)['type'],
@@ -101,23 +111,10 @@ async function appendOrderEvent(
   });
 }
 
-function authorityOf(
-  operator: AuthorityOperator,
-  registry: readonly AuthorityEntry[],
-): AuthorityEntry {
-  const entry = findAuthorityForEmail(operator.email, registry);
-  if (!entry) {
-    throw new ApiError(
-      403,
-      'This account is not registered as a public authority. Authorities are registered by Oxy’s legal team: write to legal@oxy.so.',
-      AUTHORITY_ORDER_ERROR_CODES.notRegistered,
-    );
-  }
-  return entry;
-}
-
 function geoCountries(order: Pick<AuthorityOrderRow, 'action' | 'territorialScope'>): string[] {
-  return order.action === 'remove' ? [GEO_RESTRICTION_WORLDWIDE] : [...order.territorialScope];
+  return order.action === 'remove'
+    ? [GEO_RESTRICTION_WORLDWIDE]
+    : [...(order.territorialScope ?? [])];
 }
 
 function noticeOf(order: AuthorityOrderRow) {
@@ -132,9 +129,116 @@ function noticeOf(order: AuthorityOrderRow) {
 // Intake
 // ---------------------------------------------------------------------------
 
+/** Where legal@oxy.so is told an order is waiting for a verification (the existing mail pipeline). */
+export const LEGAL_MAILBOX = 'legal@oxy.so';
+
+/** The country Oxy writes for a sender that did not say which member state its authority is in. */
+const UNKNOWN_MEMBER_STATE = 'XX';
+
+function kindNotAllowed(): ApiError {
+  return new ApiError(
+    403,
+    'This authority may not send this kind of order.',
+    AUTHORITY_ORDER_ERROR_CODES.kindNotAllowed,
+  );
+}
+
+/** What the sender's mailbox is, for a sender that has none: it cannot be acknowledged, so nothing is accepted. */
+function needsMailbox(): ApiError {
+  return new ApiError(
+    403,
+    'Sign in with the official mailbox of your authority: Oxy acknowledges an order at that address.',
+    AUTHORITY_ORDER_ERROR_CODES.notRegistered,
+  );
+}
+
+/** The links an order names, resolved to what Oxy can locate (reads only). */
+export async function resolveOrderTargets(urls: readonly string[], apiHosts: readonly string[]) {
+  return Promise.all(
+    urls.map(async (url) => ({ url, ...(await resolveContentUrl(url, { apiHosts })) })),
+  );
+}
+
+/** The account an art. 10 order names, if there is one. */
+export async function resolveOrderSubject(
+  subject: { handle?: string; accountId?: string } | undefined,
+): Promise<string | null> {
+  if (!subject || (!subject.handle && !subject.accountId)) return null;
+  const [account] = await getDb()
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      subject.accountId
+        ? eq(users.id, subject.accountId)
+        : eq(users.username, (subject.handle ?? '').replace(/^@/, '').toLowerCase()),
+    )
+    .limit(1);
+  return account?.id ?? null;
+}
+
+/** What the elements check reads of the order a sender just sent. */
+function contentOf(
+  input: {
+    kind: AuthorityOrderCreate['kind'];
+    legalBasis?: string | null;
+    reasons?: string | null;
+    redress?: string | null;
+    informationRequested?: string | null;
+  },
+  scope: readonly string[] | null,
+  resolved: readonly { resolution: string }[],
+  recipient: { named: boolean; found: boolean },
+): OrderContent {
+  return {
+    kind: input.kind,
+    legalBasis: input.legalBasis ?? null,
+    reasons: input.reasons ?? null,
+    territorialScope: scope,
+    redress: input.redress ?? null,
+    targetsNamed: resolved.length,
+    targetsLocatable: resolved.filter((target) => target.resolution !== 'unresolved').length,
+    recipientNamed: recipient.named,
+    recipientFound: recipient.found,
+    informationRequested: input.informationRequested ?? null,
+  };
+}
+
+function ackParagraphs(
+  order: { reference: string; orderReference: string; kind: AuthorityOrderCreate['kind'] },
+  state: 'applying' | 'pending_verification' | 'needs_information',
+  now: Date,
+): string[] {
+  const article = order.kind === 'illegal_content' ? 'article 9' : 'article 10';
+  const base = [
+    'Hello,',
+    `Oxy acknowledges receipt of your order ${order.orderReference} under ${article} of the Digital Services Act at ${now.toISOString()}. Our reference is ${order.reference}.`,
+  ];
+  if (state === 'applying') {
+    return [
+      ...base,
+      'The order is applied automatically, without review. You will be sent a confirmation of its effect.',
+    ];
+  }
+  if (state === 'needs_information') {
+    return [
+      ...base,
+      'The order is NOT applied yet: it does not state everything the Digital Services Act requires. A separate message lists what is missing.',
+    ];
+  }
+  return [
+    ...base,
+    'The order is NOT applied yet: Oxy is verifying who sent it. Orders are applied only from authorities whose identity Oxy has established, including a call back through the contact the authority publishes. No action is taken on the content and nobody is told until then; you will be told when it is applied.',
+  ];
+}
+
 /**
- * Accept an order and apply it. Idempotent on the authority's own `orderReference`: sending the same
- * order again answers with the one that exists (and finishes enforcing it if it was interrupted).
+ * Accept an order. Idempotent on the sender's authority and the authority's own `orderReference`:
+ * sending the same order again answers with the one that exists.
+ *
+ * Whoever sends it, the order is acknowledged and recorded. It is APPLIED only when it is complete
+ * (art. 9(2) / 10(2): `needs_information` otherwise) and its sender is verified
+ * (`pending_verification` otherwise): a registered authority's mailbox on its own official domain,
+ * and a callback through the authority's published contact.
  */
 export async function submitAuthorityOrder(
   input: AuthorityOrderCreate,
@@ -142,21 +246,19 @@ export async function submitAuthorityOrder(
   options: OrderOptions,
 ): Promise<AuthorityOrderView> {
   const now = options.now ?? new Date();
-  const authority = authorityOf(operator, options.registry ?? (await loadIntakeRegistry()));
-  if (!authority.orderKinds.includes(input.kind)) {
-    throw new ApiError(
-      403,
-      'This authority may not send this kind of order.',
-      AUTHORITY_ORDER_ERROR_CODES.kindNotAllowed,
-    );
-  }
+  if (!operator.email) throw needsMailbox();
+  const registry = options.registry ?? (await loadAuthorityRegistry());
+  const authority = findAuthorityForEmail(operator.email, registry);
+  if (authority && !authority.orderKinds.includes(input.kind)) throw kindNotAllowed();
+  const senderDomain = emailDomainOf(operator.email) ?? '';
   const db = getDb();
+
   const [existing] = await db
-    .select()
+    .select({ id: authorityOrders.id })
     .from(authorityOrders)
     .where(
       and(
-        eq(authorityOrders.authorityId, authority.id),
+        sql`coalesce(${authorityOrders.authorityId}, 'sender:' || ${authorityOrders.senderEmailDomain}) = ${authority?.id ?? `sender:${senderDomain}`}`,
         eq(authorityOrders.orderReference, input.orderReference),
       ),
     )
@@ -167,38 +269,37 @@ export async function submitAuthorityOrder(
   }
 
   // Resolve what the order names, outside the transaction (it only reads).
-  const resolved = await Promise.all(
-    input.targets.map(async (url) => ({
-      url,
-      ...(await resolveContentUrl(url, { apiHosts: options.apiHosts })),
-    })),
-  );
-  let subjectUserId: string | null = null;
-  if (input.kind === 'information') {
-    const [subject] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        input.subject?.accountId
-          ? eq(users.id, input.subject.accountId)
-          : eq(users.username, (input.subject?.handle ?? '').replace(/^@/, '').toLowerCase()),
-      )
-      .limit(1);
-    subjectUserId = subject?.id ?? null;
-  }
-  const actionable =
-    input.kind === 'information'
-      ? subjectUserId !== null
-      : resolved.some((target) => target.resolution !== 'unresolved');
-  const rejectedReason = actionable
-    ? null
-    : input.kind === 'information'
-      ? 'No account matches the recipient the order names.'
-      : 'None of the links the order names matches content on an Oxy service.';
+  const resolved = await resolveOrderTargets(input.targets, options.apiHosts);
+  const subjectUserId =
+    input.kind === 'information' ? await resolveOrderSubject(input.subject) : null;
   const scope =
-    input.action === 'remove'
-      ? [GEO_RESTRICTION_WORLDWIDE]
-      : (input.territorialScope ?? [authority.memberState]);
+    input.kind === 'illegal_content'
+      ? input.action === 'remove'
+        ? [GEO_RESTRICTION_WORLDWIDE]
+        : (input.territorialScope ?? null)
+      : (input.territorialScope ?? null);
+  const missing = missingOrderElements(
+    contentOf(input, scope, resolved, {
+      named: Boolean(input.subject?.handle || input.subject?.accountId),
+      found: subjectUserId !== null,
+    }),
+  );
+  const verification = evaluateVerification({
+    senderEmail: operator.email,
+    authority,
+    eidasSignatureValid: false,
+    callbackConfirmedAt: authority?.callbackConfirmedAt ?? null,
+  });
+  const state: 'applying' | 'pending_verification' | 'needs_information' =
+    missing.length > 0
+      ? 'needs_information'
+      : verification.verified
+        ? 'applying'
+        : 'pending_verification';
+  const authorityName =
+    authority?.name ?? input.issuingAuthority?.name ?? `Unverified sender (${senderDomain})`;
+  const memberState =
+    authority?.memberState ?? input.issuingAuthority?.country ?? UNKNOWN_MEMBER_STATE;
 
   for (let attempt = 1; ; attempt += 1) {
     const id = uuidv7();
@@ -209,15 +310,17 @@ export async function submitAuthorityOrder(
           id,
           reference,
           kind: input.kind,
-          authorityId: authority.id,
-          authorityName: authority.name,
-          memberState: authority.memberState,
+          authorityId: authority?.id ?? null,
+          authorityName,
+          memberState,
           submittedByUserId: operator.userId,
           contactEmailCiphertext: sealSecret(operator.email ?? '', contactContext(id)),
           orderReference: input.orderReference,
-          legalBasis: input.legalBasis,
-          reasons: input.reasons,
-          issuedAt: new Date(input.issuedAt),
+          legalBasis: input.legalBasis ?? null,
+          reasons: input.reasons ?? null,
+          redressInformation: input.redress ?? null,
+          missingElements: missing,
+          issuedAt: input.issuedAt ? new Date(input.issuedAt) : null,
           receivedAt: now,
           deadlineAt: input.deadlineAt ? new Date(input.deadlineAt) : null,
           territorialScope: scope,
@@ -228,8 +331,19 @@ export async function submitAuthorityOrder(
           notifyAfter: input.userNotice.notifyAfter ? new Date(input.userNotice.notifyAfter) : null,
           informationSubjectUserId: subjectUserId,
           informationRequested: input.informationRequested ?? null,
-          state: rejectedReason ? 'rejected' : 'applying',
-          rejectedReason,
+          senderEmailDomain: senderDomain,
+          verificationStatus: verification.status,
+          senderDomainOfficial: verification.senderDomainOfficial,
+          senderDomainMatchesAuthority: verification.senderDomainMatchesAuthority,
+          ...(verification.verified && authority?.callbackConfirmedAt && authority.contactUrl
+            ? {
+                callbackConfirmedAt: authority.callbackConfirmedAt,
+                callbackConfirmedBy: 'registry:authority-callback',
+                callbackContactUrl: authority.contactUrl,
+                callbackContactSource: 'registry' as const,
+              }
+            : {}),
+          state,
           createdAt: now,
           updatedAt: now,
         });
@@ -256,43 +370,54 @@ export async function submitAuthorityOrder(
           kind: input.kind,
           targets: resolved.length,
           resolved: resolved.filter((target) => target.resolution !== 'unresolved').length,
+          senderDomain,
+          knownAuthority: authority !== null,
         });
-        const contact = operator.email ?? '';
+        const order = { reference, orderReference: input.orderReference, kind: input.kind };
         await queueModerationMail(tx, {
-          purpose: rejectedReason ? 'authority_order_rejected' : 'authority_order_acknowledgement',
-          subject: rejectedReason
-            ? `Order ${input.orderReference} could not be applied (${reference})`
-            : `Receipt of order ${input.orderReference} (${reference})`,
-          paragraphs: rejectedReason
-            ? [
-                'Hello,',
-                `Oxy received your order ${input.orderReference} (our reference ${reference}) at ${now.toISOString()} and could not apply it: ${rejectedReason}`,
-                'Send the order again with links that identify the content (a link to an Oxy file, or to a page of an Oxy application such as a Mention post).',
-              ]
-            : [
-                'Hello,',
-                `Oxy acknowledges receipt of your order ${input.orderReference} under ${input.kind === 'illegal_content' ? 'article 9' : 'article 10'} of the Digital Services Act at ${now.toISOString()}. Our reference is ${reference}.`,
-                'The order is applied automatically, without review. You will be sent a confirmation of its effect.',
-              ],
+          purpose: 'authority_order_acknowledgement',
+          subject: `Receipt of order ${input.orderReference} (${reference})`,
+          paragraphs: ackParagraphs(order, state, now),
           subjectType: 'authority_order',
           subjectRefId: id,
-          toAddress: contact,
+          toAddress: operator.email ?? '',
         });
-        await appendOrderEvent(
-          tx,
-          id,
-          rejectedReason ? 'rejected' : 'acknowledged',
-          null,
-          rejectedReason ? { reason: rejectedReason } : undefined,
-        );
+        await appendOrderEvent(tx, id, 'acknowledged', null);
+        if (missing.length > 0) {
+          await queueNeedsInformationMail(tx, id, order, missing);
+          await appendOrderEvent(tx, id, 'needs_information', null, { missing });
+        }
+        if (!verification.verified) {
+          await queueLegalNotice(tx, {
+            orderId: id,
+            reference,
+            orderReference: input.orderReference,
+            kind: input.kind,
+            claimedAuthority: authorityName,
+            claimedCountry: memberState,
+            senderDomain,
+            registeredAuthority: authority,
+            verificationStatus: verification.status,
+            senderDomainOfficial: verification.senderDomainOfficial,
+            missing,
+          });
+          await appendOrderEvent(tx, id, 'pending_verification', null, {
+            status: verification.status,
+            senderDomainOfficial: verification.senderDomainOfficial,
+            matchesAuthority: verification.senderDomainMatchesAuthority,
+          });
+          await appendOrderEvent(tx, id, 'legal_notified', null);
+        }
       });
       logger.info('[AuthorityOrders] Order received', {
         orderId: id,
         kind: input.kind,
-        authority: authority.id,
-        rejected: rejectedReason !== null,
+        state,
+        authority: authority?.id ?? null,
+        verification: verification.status,
+        missing: missing.length,
       });
-      if (!rejectedReason) await enforceOrder(id, now);
+      if (state === 'applying') await enforceOrder(id, now);
       return getOrderView(id, operator, { registry: options.registry });
     } catch (error) {
       if (
@@ -305,6 +430,72 @@ export async function submitAuthorityOrder(
       throw error;
     }
   }
+}
+
+/** The automatic reply that lists exactly what an order is missing. */
+export async function queueNeedsInformationMail(
+  tx: Transaction,
+  orderId: string,
+  order: { reference: string; orderReference: string; kind: AuthorityOrderCreate['kind'] },
+  missing: readonly string[],
+): Promise<void> {
+  const [row] = await tx
+    .select({ ciphertext: authorityOrders.contactEmailCiphertext })
+    .from(authorityOrders)
+    .where(eq(authorityOrders.id, orderId))
+    .limit(1);
+  if (!row) return;
+  await queueModerationMail(tx, {
+    purpose: 'authority_order_needs_information',
+    subject: `Order ${order.orderReference} is incomplete (${order.reference})`,
+    paragraphs: [
+      'Hello,',
+      `Your order ${order.orderReference} (our reference ${order.reference}) cannot be applied yet: it does not state everything the Digital Services Act requires. It is missing:`,
+      missingElementLines(missing).join('\n'),
+      `Nothing was done and nobody was told. Send the missing elements to POST /authority-orders/${orderId}/supplement of the Oxy API, signed in with the account that sent the order; the order then resumes by itself.`,
+    ],
+    subjectType: 'authority_order',
+    subjectRefId: orderId,
+    toAddress: openSecret(row.ciphertext, contactContext(orderId)),
+  });
+}
+
+/** Tell legal@oxy.so, through the existing mail pipeline, that an order waits for a verification. */
+export async function queueLegalNotice(
+  tx: Transaction,
+  input: {
+    orderId: string;
+    reference: string;
+    orderReference: string;
+    kind: AuthorityOrderCreate['kind'];
+    claimedAuthority: string;
+    claimedCountry: string;
+    senderDomain: string;
+    registeredAuthority: AuthorityEntry | null;
+    verificationStatus: string;
+    senderDomainOfficial: boolean;
+    missing: readonly string[];
+  },
+): Promise<void> {
+  const known = input.registeredAuthority;
+  await queueModerationMail(tx, {
+    purpose: 'authority_order_legal_notice',
+    subject: `Authority order ${input.reference} is waiting for verification`,
+    paragraphs: [
+      `An order (${input.kind === 'illegal_content' ? 'art. 9' : 'art. 10'}, the authority's reference ${input.orderReference}, ours ${input.reference}) arrived and is NOT applied.`,
+      `Sender: mailbox domain ${input.senderDomain}${input.senderDomainOfficial ? ' (an official government domain)' : ' (not recognised as an official government domain)'}. Claimed authority: ${input.claimedAuthority} (${input.claimedCountry}).`,
+      known
+        ? `The domain belongs to the registered authority ${known.name}. ${known.callbackConfirmedAt ? 'A callback was already recorded for it.' : `No callback is recorded yet: call it back through its published contact (${known.contactUrl ?? 'its registry entry'}) and record it with POST /authority-orders/internal/${input.orderId}/callback.`}`
+        : `Oxy does not know this authority. If it is genuine, register it with POST /authority-orders/internal/authorities (its published contact page and its own mailbox domains), call it back through that contact, then record it with POST /authority-orders/internal/${input.orderId}/callback. If it is not, POST /authority-orders/internal/${input.orderId}/reject.`,
+      input.missing.length > 0
+        ? `The order also lacks: ${input.missing.join(', ')} (the sender was told).`
+        : 'The order states everything art. 9(2) / 10(2) requires.',
+      'No staff review the order itself: this is the verification of who sent it. It is applied automatically once the sender is verified.',
+    ],
+    subjectType: 'authority_order',
+    subjectRefId: input.orderId,
+    toAddress: LEGAL_MAILBOX,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -349,7 +540,7 @@ function orderStatement(
       fileIds: input.fileIds.slice(0, 50),
       summary: truncate(input.summary, 500),
     },
-    territorialScope: worldwide ? null : [...order.territorialScope],
+    territorialScope: worldwide ? null : [...(order.territorialScope ?? [])],
     expiresAt: null,
     contest: { kind: 'authority_redress', handler: 'oxy' },
     sourceType: 'authority_order',
@@ -369,7 +560,8 @@ export async function enforceOrder(orderId: string, now: Date = new Date()): Pro
     .from(authorityOrders)
     .where(eq(authorityOrders.id, orderId))
     .limit(1);
-  if (!order || order.state === 'rejected' || order.state === 'confirmed') return;
+  // Only an order that is complete AND whose sender is verified is carried out.
+  if (!order || order.state !== 'applying') return;
   if (order.kind === 'information') {
     await applyInformationOrder(order, now);
     return;
@@ -532,7 +724,7 @@ async function finalizeIfDone(orderId: string, now: Date): Promise<void> {
     const lines = targets.map((target) =>
       target.note
         ? `- ${target.url}: not applied — ${target.note}`
-        : `- ${target.url}: ${order.action === 'remove' ? 'removed everywhere' : `restricted in ${order.territorialScope.join(', ')}`}`,
+        : `- ${target.url}: ${order.action === 'remove' ? 'removed everywhere' : `restricted in ${(order.territorialScope ?? []).join(', ')}`}`,
     );
     const late = order.deadlineAt && now > order.deadlineAt;
     await queueModerationMail(tx, {
@@ -765,19 +957,38 @@ export async function readOrderInformation(
 // Reads and the notice release
 // ---------------------------------------------------------------------------
 
-/** The order, if the operator's authority sent it; 404 otherwise, said exactly like no order. */
-async function ownOrder(
+/**
+ * Whether `operator` may read and act on `order`: they sent it, or they are of the authority that
+ * did (the same registered authority — or, while its sender is unknown, the same mailbox domain).
+ */
+function operatorOwns(
+  order: AuthorityOrderRow,
+  operator: AuthorityOperator,
+  authority: AuthorityEntry | null,
+): boolean {
+  if (order.submittedByUserId === operator.userId) return true;
+  if (authority && order.authorityId === authority.id) return true;
+  const domain = operator.email ? emailDomainOf(operator.email) : null;
+  return order.authorityId === null && domain !== null && order.senderEmailDomain === domain;
+}
+
+/** The order, if the operator may act on it; 404 otherwise, said exactly like no order. */
+export async function ownOrder(
   orderId: string,
   operator: AuthorityOperator,
   registry?: readonly AuthorityEntry[],
 ): Promise<AuthorityOrderRow> {
-  const entry = authorityOf(operator, registry ?? (await loadIntakeRegistry()));
   const [order] = await getDb()
     .select()
     .from(authorityOrders)
-    .where(and(eq(authorityOrders.id, orderId), eq(authorityOrders.authorityId, entry.id)))
+    .where(eq(authorityOrders.id, orderId))
     .limit(1);
   if (!order) throw new NotFoundError('Order not found');
+  const authority = findAuthorityForEmail(
+    operator.email,
+    registry ?? (await loadAuthorityRegistry()),
+  );
+  if (!operatorOwns(order, operator, authority)) throw new NotFoundError('Order not found');
   return order;
 }
 
@@ -805,7 +1016,7 @@ export async function getOrderView(
     orderReference: order.orderReference,
     state: order.state,
     action: order.action,
-    territorialScope: order.territorialScope,
+    territorialScope: order.territorialScope ?? [],
     userNotice: order.userNotice,
     receivedAt: order.receivedAt.toISOString(),
     deadlineAt: order.deadlineAt?.toISOString() ?? null,
@@ -813,6 +1024,16 @@ export async function getOrderView(
     confirmedAt: order.confirmedAt?.toISOString() ?? null,
     withinDeadline:
       order.deadlineAt && order.confirmedAt ? order.confirmedAt <= order.deadlineAt : null,
+    missing: order.missingElements,
+    verification: {
+      status: order.verificationStatus,
+      senderDomain: order.senderEmailDomain,
+      senderDomainOfficial: order.senderDomainOfficial,
+      senderDomainMatchesAuthority: order.senderDomainMatchesAuthority,
+      eidasSignatureValid: order.eidasSignatureValid,
+      callbackConfirmed: order.callbackConfirmedAt !== null,
+      callbackContactSource: order.callbackContactSource,
+    },
     targets: targets.map((target) => ({
       id: target.id,
       url: target.url,
@@ -824,16 +1045,28 @@ export async function getOrderView(
   };
 }
 
-/** The authority's own orders, newest first. */
+/** The orders the operator may act on, newest first. */
 export async function listOrderViews(
   operator: AuthorityOperator,
   options: { limit: number; registry?: readonly AuthorityEntry[] },
 ): Promise<AuthorityOrderView[]> {
-  const entry = authorityOf(operator, options.registry ?? (await loadIntakeRegistry()));
+  const authority = findAuthorityForEmail(
+    operator.email,
+    options.registry ?? (await loadAuthorityRegistry()),
+  );
+  const domain = operator.email ? emailDomainOf(operator.email) : null;
   const rows = await getDb()
     .select({ id: authorityOrders.id })
     .from(authorityOrders)
-    .where(eq(authorityOrders.authorityId, entry.id))
+    .where(
+      or(
+        eq(authorityOrders.submittedByUserId, operator.userId),
+        authority ? eq(authorityOrders.authorityId, authority.id) : undefined,
+        domain
+          ? and(isNull(authorityOrders.authorityId), eq(authorityOrders.senderEmailDomain, domain))
+          : undefined,
+      ),
+    )
     .orderBy(desc(authorityOrders.receivedAt), desc(authorityOrders.id))
     .limit(options.limit);
   return Promise.all(

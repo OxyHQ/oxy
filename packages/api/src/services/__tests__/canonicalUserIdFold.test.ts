@@ -11,7 +11,7 @@
  * answer identically, and the plain account must be one statement.
  */
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import { users, canonicalUserRedirects, externalIdentities } from '../../db/schema';
 import {

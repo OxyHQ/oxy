@@ -17,7 +17,7 @@
  * `metadata` this module builds is assembled here rather than passed in.
  */
 
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   applicationCredentialAuditEvents,

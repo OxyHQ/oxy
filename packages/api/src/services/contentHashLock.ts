@@ -25,7 +25,7 @@
  * pool connection while holding this one can starve the pool.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../config/postgres';
 
 /** The advisory-lock namespace for content hashes; part of the hashed key. */

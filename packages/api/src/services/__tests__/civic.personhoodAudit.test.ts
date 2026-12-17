@@ -27,7 +27,7 @@
 import { settleVouchCascades } from '../civic/vouchCascade.service';
 import { randomUUID } from 'node:crypto';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';

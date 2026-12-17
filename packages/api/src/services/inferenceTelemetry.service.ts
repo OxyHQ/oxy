@@ -30,7 +30,7 @@
  * all.
  */
 
-import { and, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, lte, sql, type SQL } from '@oxy.so/db/drizzle';
 import { sqlColumnName } from '@oxy.so/db';
 import type { InferenceRequestOutcome, UsageSource, UsageUnit } from '@oxy.so/contracts';
 import type { InferenceEnvironment } from '@oxy.so/contracts';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { inArray, sql } from 'drizzle-orm';
+import { inArray, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { createTestDatabase, dropTestDatabase } from '../../testDatabase';
 import { users } from '../users';

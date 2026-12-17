@@ -5,7 +5,7 @@ import {
 import { storageByteReservations } from '../../db/schema';
 import { Readable } from 'stream';
 import { createHash, randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import { files } from '../../db/schema';
 import { productAccessFixture } from '../__fixtures__/productAccessFixtures';

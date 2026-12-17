@@ -35,7 +35,7 @@
  * key for the same reason (it may also name a not-yet-promoted upload).
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   check,
@@ -45,7 +45,7 @@ import {
   pgTable,
   primaryKey,
   text,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

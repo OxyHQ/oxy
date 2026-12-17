@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../postgres';
 import type { PlatformScopeWriteRolloutGuard } from '../inferencePlatformScopeWriteGate';
 import { inferencePublishers } from '../../db/schema';

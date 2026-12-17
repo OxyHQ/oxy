@@ -81,3 +81,31 @@ describe('rewriteMasterPlaylist', () => {
     expect(playlist).toBe('#EXTM3U\n#EXT-X-VERSION:3\n');
   });
 });
+
+describe('rewriteMasterPlaylist with audio tracks', () => {
+  const media = (uri: string) =>
+    `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="${uri}"`;
+  const withTracks = (audioUri: string, videoUri: string) =>
+    [
+      '#EXTM3U',
+      '#EXT-X-VERSION:4',
+      media(audioUri),
+      '#EXT-X-STREAM-INF:BANDWIDTH=700000,CODECS="avc1.64001e,mp4a.40.2",AUDIO="audio"',
+      videoUri,
+      '',
+    ].join('\n');
+
+  it('leaves a master whose audio entries are already basenames exactly as it is', () => {
+    const source = withTracks('hls_audio_0.m3u8', 'hls_360p.m3u8');
+    const { playlist, uriLines } = rewriteMasterPlaylist(source);
+    expect(playlist).toBe(source);
+    expect(uriLines).toBe(2);
+  });
+
+  it('brings an audio entry named by a storage key to the rendition beside the master', () => {
+    const { playlist } = rewriteMasterPlaylist(
+      withTracks(`public/variants/2026/12/ab/${SHA}/hls_audio_0.m3u8`, 'hls_360p.m3u8'),
+    );
+    expect(playlist).toBe(withTracks('hls_audio_0.m3u8', 'hls_360p.m3u8'));
+  });
+});

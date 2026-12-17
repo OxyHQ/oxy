@@ -27,7 +27,7 @@
  * account's (`services/personalKeyEvidence.ts`).
  */
 import { Router, type Request, type Response } from 'express';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq } from '@oxy.so/db/drizzle';
 import { isValidSecp256k1PublicKey, normalizeSecp256k1PublicKey } from '@oxy.so/protocol/secp256k1';
 import {
   IDENTITY_ERROR_CODES,

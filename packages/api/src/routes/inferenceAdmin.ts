@@ -35,7 +35,7 @@
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq } from '@oxy.so/db/drizzle';
 import {
   modelGpaiDocumentationSchema,
   modelReleaseIngestionRequestSchema,

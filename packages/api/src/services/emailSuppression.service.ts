@@ -12,7 +12,7 @@
  *  - `user_id = X`     — a complaint against X only; other senders are unaffected.
  */
 
-import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, or } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   emailSuppressions,

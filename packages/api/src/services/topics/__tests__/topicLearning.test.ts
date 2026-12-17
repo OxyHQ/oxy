@@ -3,7 +3,7 @@
  * out, and a merge undone when the evidence turns (oxy ADR 0060).
  */
 
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { topicMerges, topicRelations } from '../../../db/schema/topicRelations';
 import { topics } from '../../../db/schema/topics';

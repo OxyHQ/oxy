@@ -16,7 +16,7 @@
  * (a hot table): an additive table needs no lock on it.
  */
 
-import { pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { users } from './users';
 

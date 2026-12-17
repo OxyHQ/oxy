@@ -6,7 +6,7 @@ import { readSessionAgentBinding } from '../services/agentKeyAuthority.service';
 import { validateForegroundRequesterBearer } from '../services/foregroundCapabilityRequester.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { Router, type Response } from 'express';
-import { and, asc, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, or } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import {
   actorRefSchema,

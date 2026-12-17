@@ -38,7 +38,7 @@
  */
 
 import type { Response, Request } from 'express';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 
 import { getDb } from '../config/postgres';

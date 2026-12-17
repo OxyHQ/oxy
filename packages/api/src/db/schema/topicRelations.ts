@@ -28,7 +28,7 @@
  * that no longer exists is not evidence of anything.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   check,
   doublePrecision,
@@ -39,7 +39,7 @@ import {
   primaryKey,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { TOPIC_OBSERVATION_SOURCE_MAX_LENGTH } from '@oxy.so/contracts';
 import { topics } from './topics';

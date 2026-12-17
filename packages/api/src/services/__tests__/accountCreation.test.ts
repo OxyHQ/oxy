@@ -8,7 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import {
   BOT_USERNAME_INVALID_MESSAGE,
   NUMERIC_USERNAME_MESSAGE,

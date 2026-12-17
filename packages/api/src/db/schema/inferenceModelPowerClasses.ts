@@ -23,8 +23,8 @@
  * behaviour materially is a reason to re-review the row.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { MODEL_ID_CHECK_PATTERN } from './inferenceSlug';
 

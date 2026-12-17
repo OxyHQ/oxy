@@ -40,8 +40,16 @@
  * model delete and turn a deliberate removal into a confusing constraint error.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgTable, text, uniqueIndex, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  boolean,
+  check,
+  index,
+  pgTable,
+  text,
+  uniqueIndex,
+  unique,
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { inferenceModels } from './inferenceModels';
 import { REVISION_CHECK_PATTERN } from './inferenceSlug';

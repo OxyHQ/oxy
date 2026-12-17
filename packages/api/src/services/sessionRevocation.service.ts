@@ -18,7 +18,7 @@
  * writer to `sessions` (or a deleter of `users`) that does not go through here,
  * until somebody decides how it announces.
  */
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq, type SQL } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { sessions } from '../db/schema/sessions';
 import sessionCache from '../utils/sessionCache';

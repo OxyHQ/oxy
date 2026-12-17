@@ -23,7 +23,7 @@
  * cap; one notice per person per announcement, by the notification's unique key.
  */
 
-import { and, asc, desc, eq, gt, gte, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, sql } from '@oxy.so/db/drizzle';
 
 import { getDb, type Database } from '../config/postgres';
 import { ethosBalances } from '../db/schema/ethosBalances';

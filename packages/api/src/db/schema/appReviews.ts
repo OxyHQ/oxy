@@ -33,8 +33,8 @@
  * migration or a second client all have to obey it.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { users } from './users';

@@ -1,4 +1,4 @@
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, eq, isNull, or } from '@oxy.so/db/drizzle';
 import { sessions } from '../db/schema/sessions';
 
 /** Match the subject and the principal represented by a session row. */

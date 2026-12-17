@@ -23,8 +23,8 @@
  *     person, a device, an account, and the active context itself.
  */
 
-import { and, eq } from 'drizzle-orm';
-import { sql } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
+import { sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { deviceAccountContexts } from '../deviceAccountContexts';
 import { devicePrincipals } from '../devicePrincipals';

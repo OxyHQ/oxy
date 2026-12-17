@@ -44,7 +44,7 @@
  *   every write.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   check,
   doublePrecision,
@@ -54,7 +54,7 @@ import {
   pgTable,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   MODERATION_EFFECT_STATUSES,
   MODERATION_EFFECT_TYPES,

@@ -31,7 +31,7 @@
  */
 
 import { INBOX_APPLICATION_ID } from '../config/inboxInference';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { messageAttachments } from '../db/schema/messageAttachments';
 import { messages } from '../db/schema/messages';

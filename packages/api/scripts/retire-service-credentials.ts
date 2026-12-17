@@ -31,7 +31,7 @@
  * in the same transaction. Nothing it prints is a secret.
  */
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import { applicationCredentials } from '../src/db/schema/applicationCredentials';
 import { recordCredentialLifecycleEvent } from '../src/services/applicationCredentialAudit.service';

@@ -20,8 +20,8 @@
  * limit (which counts this table's rows) keeps seeing an hour of sends.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { EMAIL_VERIFICATION_PURPOSES, REAUTH_ACTIONS } from '@oxy.so/contracts';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { users } from './users';

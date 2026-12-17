@@ -6,7 +6,7 @@
  * `unlinkFile`; this module holds the two decisions the routes share.
  */
 
-import { and, eq, inArray, ne, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, ne, or, type SQL } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema';
 import type { FileRecord } from '../types/file.types';

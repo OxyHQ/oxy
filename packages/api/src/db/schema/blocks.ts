@@ -4,7 +4,7 @@
  * Ported from `models/Block.ts`.
  */
 
-import { index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { users } from './users';
 

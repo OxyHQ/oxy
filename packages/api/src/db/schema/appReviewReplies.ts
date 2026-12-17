@@ -21,7 +21,7 @@
  * exactly what moderation needs.
  */
 
-import { pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { appReviews } from './appReviews';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { users } from './users';

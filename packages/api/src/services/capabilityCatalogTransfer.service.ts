@@ -18,7 +18,7 @@
  * owner is accepted and the old owner can neither register nor introspect or
  * audit tickets under it any more. Re-running is a no-op.
  */
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { appCapabilityCatalogRegistrations } from '../db/schema/agency';
 import { applications } from '../db/schema/applications';

@@ -35,8 +35,8 @@
  * must re-parent descendants BEFORE deleting.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { users } from './users';
 
 /**

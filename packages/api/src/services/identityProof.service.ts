@@ -10,7 +10,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, eq, gt, gte, isNull } from 'drizzle-orm';
+import { and, eq, gt, gte, isNull } from '@oxy.so/db/drizzle';
 import {
   IDENTITY_ERROR_CODES,
   IDENTITY_PROOF_AUDIENCE,

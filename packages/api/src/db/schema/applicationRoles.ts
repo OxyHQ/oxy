@@ -49,8 +49,8 @@
  *   nested foreign-key transition and nothing else.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import {
   APPLICATION_PERMISSION_DESCRIPTION_MAX_LENGTH,
   APPLICATION_PERMISSION_KEY_MAX_LENGTH,

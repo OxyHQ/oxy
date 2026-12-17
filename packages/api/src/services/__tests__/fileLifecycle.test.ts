@@ -22,7 +22,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 
 jest.mock('../variantService', () => ({
   VariantService: class {

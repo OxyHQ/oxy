@@ -16,7 +16,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 jest.mock('../../middleware/auth', () => {
   const actual = jest.requireActual('../../middleware/auth');

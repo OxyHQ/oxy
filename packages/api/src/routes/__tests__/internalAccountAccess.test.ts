@@ -31,7 +31,7 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 import { accountAccessVerdictSchema } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { signServiceTokenEd25519 } from '../../config/serviceTokenSigning';

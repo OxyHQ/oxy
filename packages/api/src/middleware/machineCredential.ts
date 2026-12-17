@@ -64,7 +64,7 @@ import type { NamedRouteParams } from '../types/routeParams';
  */
 
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { verifySecret } from '@oxy.so/core/server';
 import { getDb } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';

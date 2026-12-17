@@ -19,7 +19,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   AUTO_RECHARGE_STATUSES,
   COST_CENTER_STATUSES,

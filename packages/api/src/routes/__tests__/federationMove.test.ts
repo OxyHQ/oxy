@@ -17,7 +17,7 @@ import express from 'express';
 import type http from 'http';
 import type { AddressInfo } from 'net';
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 let currentServiceApp: Record<string, unknown> | undefined;
 

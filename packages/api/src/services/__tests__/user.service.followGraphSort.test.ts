@@ -1,6 +1,6 @@
 /** Public follow lists must not expose relationship chronology, including via legacy sorts. */
 import { randomUUID } from 'node:crypto';
-import { inArray, sql } from 'drizzle-orm';
+import { inArray, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { userFollows } from '../../db/schema/userFollows';
 import { users } from '../../db/schema/users';

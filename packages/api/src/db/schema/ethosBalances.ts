@@ -39,7 +39,7 @@
  * so the clamp stays where it is enforceable.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   check,
   doublePrecision,
@@ -48,7 +48,7 @@ import {
   pgTable,
   primaryKey,
   text,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   CONDUCT_STANDINGS as CONTRACT_CONDUCT_STANDINGS,
   CONTRIBUTION_TIERS as CONTRACT_CONTRIBUTION_TIERS,

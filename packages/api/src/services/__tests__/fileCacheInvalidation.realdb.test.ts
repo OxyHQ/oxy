@@ -13,7 +13,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const mockPublished: Array<{ channel: string; message: string }> = [];
 const mockRedis = {

@@ -20,7 +20,7 @@
 
 import type { Response } from 'express';
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { fileVariants, files, users, mailboxes, messages } from '../../db/schema';
 import type { AuthRequest } from '../../middleware/auth';

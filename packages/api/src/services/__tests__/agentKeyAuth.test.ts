@@ -1,7 +1,7 @@
 /** Real secp256k1, PostgreSQL, session mint and validation; no provider/network. */
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { deriveSecp256k1PublicKey } from '@oxy.so/protocol/secp256k1';
 import { buildAgentProofMessage, type AgentProofClaims } from '@oxy.so/contracts';
 

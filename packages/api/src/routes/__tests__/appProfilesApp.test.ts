@@ -42,7 +42,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { signServiceTokenEd25519 } from '../../config/serviceTokenSigning';
 import { applications, appProfileSurfaces, files, users } from '../../db/schema';

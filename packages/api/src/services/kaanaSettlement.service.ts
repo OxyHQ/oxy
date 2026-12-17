@@ -49,7 +49,7 @@
  */
 
 import { createHash, sign } from 'node:crypto';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import {
   SETTLEMENT_READ_PATH,
   SETTLEMENT_READ_SIGNATURE_DOMAIN,

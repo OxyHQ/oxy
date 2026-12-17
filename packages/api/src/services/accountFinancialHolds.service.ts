@@ -55,7 +55,7 @@
  * not change while the process runs; a migration means a new process.
  */
 
-import { eq, or, sql } from 'drizzle-orm';
+import { eq, or, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { getDb, type Transaction } from '../config/postgres';
 import { LIVE_PRODUCT_PLAN_STATUSES } from '@oxy.so/contracts';

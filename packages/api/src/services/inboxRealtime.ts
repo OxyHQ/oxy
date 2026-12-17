@@ -14,7 +14,7 @@
  * to succeed when the socket layer is down.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { normalizeInlineText } from '@oxy.so/core';
 import { getDb } from '../config/postgres';
 import { mailboxes } from '../db/schema/mailboxes';

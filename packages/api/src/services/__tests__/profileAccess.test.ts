@@ -1,6 +1,6 @@
 import { inviteGuardian, acceptInvitation } from '../supervision.service';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { blocks } from '../../db/schema/blocks';

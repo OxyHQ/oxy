@@ -18,7 +18,7 @@
 
 import { qualified } from '@oxy.so/db';
 import { federatedUsernameFromUpstreamUrl } from '@oxy.so/federation';
-import { and, eq, type SQL, sql } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from '@oxy.so/db/drizzle';
 import { organizationProfiles } from '../db/schema/organizationProfiles';
 import { peopleSearchDocuments, peopleSearchPlaces } from '../db/schema/peopleSearch';
 import { PEOPLE_SEARCH_FOLD_FUNCTION } from '../db/schema/peopleSearchTriggers';

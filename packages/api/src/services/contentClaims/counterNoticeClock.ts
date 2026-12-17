@@ -17,7 +17,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, sql } from '@oxy.so/db/drizzle';
 import {
   DMCA_ERROR_CODES,
   DMCA_RESTORE_MAX_BUSINESS_DAYS,

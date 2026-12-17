@@ -23,8 +23,8 @@
  * represented at all.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, inList, updatedAt } from '@oxy.so/db';
 import { SLUG_CHECK_PATTERN } from './inferenceSlug';
 

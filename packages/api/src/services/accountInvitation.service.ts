@@ -1,7 +1,7 @@
 import { publicColumns } from '@oxy.so/db/assert';
 import { PROTECTED_COLUMNS_BY_TABLE } from '../db/schema/protectedColumns';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNull, ne } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { accountInvitations } from '../db/schema/accountInvitations';
 import { accountMembers } from '../db/schema/accountMembers';

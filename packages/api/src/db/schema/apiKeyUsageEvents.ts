@@ -57,8 +57,8 @@
  * written. Nothing in the inference ledger reads or writes this table.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, doublePrecision, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, doublePrecision, index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { users } from './users';

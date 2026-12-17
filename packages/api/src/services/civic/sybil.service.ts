@@ -25,7 +25,7 @@
  * bounded by `SYBIL_VOUCHER_SCAN_CAP` so the cost stays O(vouchers).
  */
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { sessionDeviceIdsFor } from './graphExclusion';
 import { getDb } from '../../config/postgres';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';

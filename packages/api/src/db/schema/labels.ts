@@ -12,8 +12,8 @@
  * correct-looking, case-SENSITIVE, and will not use this index.
  */
 
-import { sql } from 'drizzle-orm';
-import { integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { integer, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

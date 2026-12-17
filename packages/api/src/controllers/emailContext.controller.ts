@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from '@oxy.so/db/drizzle';
 import {
   emailAgentContextSchema,
   type EmailAgentContext,

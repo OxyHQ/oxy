@@ -41,8 +41,8 @@
  * unreconcilable, so it goes with the account.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';
 

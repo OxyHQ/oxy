@@ -28,7 +28,7 @@
  * already read off the grant: ids, counts, hashes and prices.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { USAGE_UNITS } from '@oxy.so/contracts';
 import {
   bigint,
@@ -41,7 +41,7 @@ import {
   smallint,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { applicationCredentials } from './applicationCredentials';
 import { applications } from './applications';

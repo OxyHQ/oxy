@@ -1,4 +1,4 @@
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, or } from '@oxy.so/db/drizzle';
 import type { ProfileAccessDecision } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';

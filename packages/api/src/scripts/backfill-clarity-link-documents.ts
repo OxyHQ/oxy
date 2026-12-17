@@ -25,7 +25,7 @@
  * Env: DATABASE_URL (required). It runs as Oxy's workload identity, as the API does.
  */
 
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { userLinkMetadata } from '../db/schema/userLinkMetadata';
 import { users } from '../db/schema/users';

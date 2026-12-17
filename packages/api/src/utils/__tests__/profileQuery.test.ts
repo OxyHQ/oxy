@@ -29,7 +29,7 @@ import { insertAccountFixture } from '../../db/__fixtures__/accountIdentity';
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, inArray, type SQL } from 'drizzle-orm';
+import { and, inArray, type SQL } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { userLocations } from '../../db/schema/userLocations';
 import { users } from '../../db/schema/users';

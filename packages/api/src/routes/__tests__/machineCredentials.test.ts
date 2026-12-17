@@ -46,7 +46,7 @@ import express from 'express';
 import http from 'http';
 import crypto from 'crypto';
 import type { AddressInfo } from 'net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 import type { AccountRole } from '../../utils/accountRoles';
 import { permissionsForAccountRole } from '../../utils/accountRoles';

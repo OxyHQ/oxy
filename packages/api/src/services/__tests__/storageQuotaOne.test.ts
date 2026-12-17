@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import type { ProductOffer } from '@oxy.so/contracts';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import { files, users } from '../../db/schema';

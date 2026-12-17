@@ -23,7 +23,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { deriveSecp256k1PublicKey } from '@oxy.so/protocol/secp256k1';
 import { createHmac, randomUUID } from 'node:crypto';
 import type { Request } from 'express';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));
 jest.mock('../securityActivityService', () => ({

@@ -37,7 +37,19 @@
  */
 
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from '@oxy.so/db/drizzle';
 import {
   CLOSED_CONTENT_CLAIM_STATES,
   CONTENT_CLAIM_ERROR_CODES,

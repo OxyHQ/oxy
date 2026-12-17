@@ -4,7 +4,7 @@
  * final decision. Logs carry counts and statuses only.
  */
 import { canAttestWorkloadIdentity } from '@oxy.so/core/server';
-import { and, asc, eq, inArray, isNotNull, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lte } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { aidReviews } from '../db/schema/aidReviews';
 import { logBackgroundFailure } from '../utils/databaseReadOnly';

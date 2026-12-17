@@ -114,7 +114,7 @@ dialog stays on its ways in (the QR, the email). Nothing signs in by pretence.
 
 | Piece | Bloom | Ported from |
 |---|---|---|
-| HTTP wire: `HttpAuthTransport`, `HttpDeviceTokenMinter`, `authenticatedSend/Get`, `OXY_API_URL`, 5 s request timeout | `packages/core/lib/OxyClient/HttpWire.bloom` | `HttpService.ts` (`DEFAULT_REQUEST_TIMEOUT_MS`), `authenticatedFetch.ts`, `api/devices.ts` (`mintToken`) |
+| HTTP wire: `HttpAuthTransport`, `HttpDeviceTokenMinter`, `authenticatedSend/Get` (the API URL is the app's `BuildConfig.oxyApi`, handed to `OxyAccount`; no default), 5 s request timeout | `packages/core/lib/OxyClient/HttpWire.bloom` | `HttpService.ts` (`DEFAULT_REQUEST_TIMEOUT_MS`), `authenticatedFetch.ts`, `api/devices.ts` (`mintToken`) |
 | Credential store over `SecureStore` (`oxy.auth.v1`), Android | `SecureCredentialStore.bloom` | `session/authStateStore.ts` |
 | The web's credential, the React app's two keys read raw (`oxy.auth.v1`, `oxy.auth.token.v1`) | `lib/OxyHost/WebCredentialStore.web.bloom` | `session/authStateStore.ts` (`createWebAuthStateStore`) |
 | Cross-device QR: `/auth/session/create`, `status/:token`, `claim` | `CommonsSignIn.bloom` | `api/auth.ts` (`AuthCommonsApi`, `claimSession`), `accountDialogController.ts` |

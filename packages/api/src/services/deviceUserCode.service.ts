@@ -14,7 +14,7 @@
  */
 
 import crypto from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt } from '@oxy.so/db/drizzle';
 import {
   DEVICE_USER_CODE_ALPHABET,
   DEVICE_USER_CODE_LENGTH,

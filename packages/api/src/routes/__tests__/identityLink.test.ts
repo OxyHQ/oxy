@@ -13,7 +13,7 @@ import express from 'express';
 import type http from 'http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 let currentUserId = '';
 let currentApplicationId: string | undefined;

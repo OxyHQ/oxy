@@ -81,12 +81,18 @@
  * Usage:  bun scripts/check-no-payload-persistence.mjs
  */
 
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { getTableColumns, getTableName, is } from 'drizzle-orm';
-import { PgTable } from 'drizzle-orm/pg-core';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// drizzle as the schema sees it: through @oxy.so/db, resolved from the API (scripts/check-drizzle-owner.mjs).
+const fromApi = createRequire(resolve(repositoryRoot, 'packages/api/package.json'));
+const { getTableColumns, getTableName, is } = await import(
+  pathToFileURL(fromApi.resolve('@oxy.so/db/drizzle')).href
+);
+const { PgTable } = await import(pathToFileURL(fromApi.resolve('@oxy.so/db/drizzle/pg-core')).href);
 
 /**
  * The schema module. Overridable so the fixture test can run the REAL census

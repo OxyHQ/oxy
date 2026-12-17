@@ -62,7 +62,7 @@ jest.mock('../../services/assetServiceSingleton', () => ({
   s3Service: {},
 }));
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { fileVariants, files, users } from '../../db/schema';
 import { AssetService } from '../../services/assetService';

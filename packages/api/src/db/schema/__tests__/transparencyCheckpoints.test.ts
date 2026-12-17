@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from '@oxy.so/db/drizzle';
 import {
   buildTransparencyTreeFromHeads,
   checkpointHash,

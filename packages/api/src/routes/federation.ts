@@ -1,6 +1,6 @@
 import { hasServiceAuthority } from '../utils/serviceAuthority';
 import { Router, type Response } from 'express';
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from '@oxy.so/db/drizzle';
 import { canonicalFederationHost } from '@oxy.so/federation';
 import {
   resolveExternalIdentityRequestSchema,

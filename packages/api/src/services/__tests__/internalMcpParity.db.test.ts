@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   appCapabilityCatalogSchema,
   canonicalCapabilityJson,

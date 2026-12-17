@@ -55,7 +55,7 @@
  * `select count(*) from file_references where file_id = $1`.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   bigint,
@@ -65,7 +65,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

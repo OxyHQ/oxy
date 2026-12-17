@@ -36,7 +36,7 @@
  */
 
 import { rfcMessageIdSchema } from '@oxy.so/contracts';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { messages } from '../db/schema/messages';
 import { rethread, withThreadLock } from '../services/emailThreading';

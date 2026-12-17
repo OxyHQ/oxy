@@ -21,8 +21,8 @@
  * of what Oxy ordered.
  */
 
-import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, check, index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { type AnyPgColumn, check, index, jsonb, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { MODERATION_DIRECTIVE_ACTIONS } from '@oxy.so/contracts';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';

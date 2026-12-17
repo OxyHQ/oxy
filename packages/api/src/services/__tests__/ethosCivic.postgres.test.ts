@@ -25,7 +25,7 @@
  */
 
 import { deriveSecp256k1PublicKey, generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { computeRecordId } from '@oxy.so/protocol';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

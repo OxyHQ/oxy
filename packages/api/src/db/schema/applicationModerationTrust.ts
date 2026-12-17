@@ -24,8 +24,16 @@
  * `restricted` application keeps its history rather than being deleted.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, doublePrecision, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  boolean,
+  check,
+  doublePrecision,
+  index,
+  pgTable,
+  text,
+  unique,
+} from '@oxy.so/db/drizzle/pg-core';
 import { APPLICATION_MODERATION_STANDINGS } from '@oxy.so/contracts';
 import { applications } from './applications';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';

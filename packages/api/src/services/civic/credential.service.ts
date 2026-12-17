@@ -54,7 +54,7 @@ import {
   OXY_DID,
   type DidUserInput,
 } from '../did.service';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from '@oxy.so/db/drizzle';
 import { verifyAndStoreRecord } from '../signedRecord.service';
 import { getHead } from '../repoLog.service';
 import { oxyRecordStore } from '../oxyRecordStore';

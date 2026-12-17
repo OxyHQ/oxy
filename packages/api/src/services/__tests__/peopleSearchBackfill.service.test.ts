@@ -8,7 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { peopleSearchBackfillBlocked } from '../../config/peopleSearchFlags';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { peopleSearchBackfills, peopleSearchDocuments } from '../../db/schema/peopleSearch';

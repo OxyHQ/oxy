@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import dns from 'dns/promises';
 import net from 'net';
-import { and, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, inArray, isNotNull, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { senderAvatarIsFresh, senderAvatars } from '../db/schema/senderAvatars';
 import { users } from '../db/schema/users';

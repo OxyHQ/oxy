@@ -54,7 +54,7 @@
  * make the old rows unreadable.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { getDb } from '../config/postgres';
 import { inferenceSpendAnomalies } from '../db/schema/inferenceSpendAnomalies';

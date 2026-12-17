@@ -17,7 +17,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { PassThrough } from 'node:stream';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 type Receiver = (body: string, headers: Record<string, string>) => { status: number; body: string };
 const mockReceivers = new Map<string, Receiver>();

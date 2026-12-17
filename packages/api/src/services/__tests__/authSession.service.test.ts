@@ -27,7 +27,7 @@ import { insertAccountFixture } from '../../db/__fixtures__/accountIdentity';
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 
 const mockCreateSession = jest.fn();
 const mockVerifyChallengeResponse = jest.fn();

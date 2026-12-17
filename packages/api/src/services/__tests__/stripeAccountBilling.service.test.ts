@@ -27,7 +27,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { billingExternalPayments } from '../../db/schema/billingExternalPayments';
 import { billingLedgerEntries } from '../../db/schema/billingLedgerEntries';

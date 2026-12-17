@@ -13,7 +13,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { modelIdSchema, modelReferenceSchema, routingPolicySchema } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { applicationCredentials } from '../applicationCredentials';

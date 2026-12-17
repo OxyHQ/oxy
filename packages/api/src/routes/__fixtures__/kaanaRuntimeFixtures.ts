@@ -1,5 +1,5 @@
 // Keep reusable helpers outside __tests__ so Jest does not collect them as a suite.
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import {
   inferenceDeploymentRoutingScores,

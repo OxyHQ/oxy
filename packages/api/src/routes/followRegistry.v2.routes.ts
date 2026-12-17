@@ -12,7 +12,7 @@
  */
 
 import express, { type Response } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';

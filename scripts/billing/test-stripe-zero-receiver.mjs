@@ -29,7 +29,7 @@ assert.equal(process.env.STRIPE_SECRET_KEY, 'sk_test_offline_fixture');
 assert.equal(process.env.BILLING_PROCESSOR_ENVIRONMENT, 'test');
 const api = join(process.cwd(), 'packages/api');
 const require = createRequire(join(api, 'package.json'));
-const { sql } = require('drizzle-orm'),
+const { sql } = require('@oxy.so/db/drizzle'),
   express = require('express');
 const source = async (p) => import(pathToFileURL(join(api, 'src', p + '.ts')).href);
 const pg = await source('config/postgres');

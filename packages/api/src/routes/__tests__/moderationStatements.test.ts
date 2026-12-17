@@ -18,7 +18,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 
 let mockUser: { _id: string } = { _id: 'nobody' };
 const mockServiceApp: { current: Record<string, unknown> | null } = { current: null };
@@ -616,6 +616,25 @@ describe('directives', () => {
   });
 });
 
+/**
+ * Batches until nothing is claimable. Every other test file in this worker's database leaves due mail behind, and
+ * a batch takes the oldest rows first, so a single batch is not guaranteed to reach the row under test.
+ */
+async function drainMailOutbox(
+  ownerId: string,
+  send: (message: { to: string; subject: string }) => Promise<void>,
+) {
+  const total = { claimed: 0, sent: 0, failed: 0 };
+  for (let batch = 0; batch < 100; batch += 1) {
+    const result = await runModerationMailBatch({ ownerId, send, batchSize: 100 });
+    total.claimed += result.claimed;
+    total.sent += result.sent;
+    total.failed += result.failed;
+    if (result.claimed === 0) break;
+  }
+  return total;
+}
+
 describe('the mail outbox worker', () => {
   it('sends a due email, retries a failure with backoff and dead-letters an address that is not there', async () => {
     const withMail = await account();
@@ -626,12 +645,8 @@ describe('the mail outbox worker', () => {
     expect(b.body.delivery).toEqual({ inApp: true, email: 'no_address' });
 
     const sent: { to: string; subject: string }[] = [];
-    const ok = await runModerationMailBatch({
-      ownerId: 'worker-1',
-      send: async (message) => {
-        sent.push(message);
-      },
-      batchSize: 100,
+    const ok = await drainMailOutbox('worker-1', async (message) => {
+      sent.push(message);
     });
     expect(ok.sent).toBeGreaterThanOrEqual(1);
     const mail = sent.find((message) => message.subject.includes('removed'));
@@ -645,12 +660,8 @@ describe('the mail outbox worker', () => {
     // A failing mailer: the row stays, with a backoff.
     asApplication(await application());
     const c = await send('POST', '/moderation/statements', body(await account()));
-    const failed = await runModerationMailBatch({
-      ownerId: 'worker-2',
-      send: async () => {
-        throw new Error('smtp down');
-      },
-      batchSize: 100,
+    const failed = await drainMailOutbox('worker-2', async () => {
+      throw new Error('smtp down');
     });
     expect(failed.failed).toBeGreaterThanOrEqual(1);
     const [pending] = await getDb()

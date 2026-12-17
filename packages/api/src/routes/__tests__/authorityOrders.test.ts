@@ -17,7 +17,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { PassThrough, Readable } from 'node:stream';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from '@oxy.so/db/drizzle';
 
 let mockUser: { _id: string; isStaff: boolean } = { _id: 'nobody', isStaff: false };
 const mockObjects = new Map<string, Buffer>();
@@ -113,7 +113,7 @@ jest.mock('../../queue/assetVariants.queue', () => ({
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { applications, blockedContentHashes, files, users } from '../../db/schema';
+import { applications, authorities, files, users } from '../../db/schema';
 import { errorHandler } from '../../middleware/errorHandler';
 import { MENTION_APPLICATION_ID } from '../../config/firstPartyContentUrls';
 import type { AuthorityEntry } from '../../config/authorityRegistry';
@@ -139,7 +139,6 @@ import { openSecret } from '../../utils/secretBox';
 import authorityOrdersRouter from '../authorityOrders';
 
 import { assetService } from '../../services/assetServiceSingleton';
-import { renderContentClaimMail } from '../../services/contentClaims/contentClaim.mail';
 import { sealFileWebhookSecret } from '../../services/fileEvents.service';
 import fileCache from '../../utils/fileCache';
 
@@ -201,12 +200,6 @@ async function account(options: { staffCapabilities?: string[]; isStaff?: boolea
     })
     .returning({ id: users.id });
   return row.id;
-}
-
-async function reviewer(): Promise<string> {
-  const id = await account({ isStaff: true, staffCapabilities: ['content:claims'] });
-  mockUser = { _id: id, isStaff: true };
-  return id;
 }
 
 async function application(subscribed: boolean, fixedId?: string): Promise<string> {
@@ -277,7 +270,9 @@ const registry: AuthorityEntry[] = [
     name: 'Juzgado de Instrucción 7 de Madrid',
     memberState: 'ES',
     kind: 'court',
-    emailDomains: ['justicia.example'],
+    contactUrl: 'https://www.mjusticia.gob.es/contacto',
+    callbackConfirmedAt: new Date('2026-12-01T10:00:00Z'),
+    emailDomains: ['justicia.gob.es'],
     orderKinds: ['illegal_content', 'information'],
   },
   {
@@ -285,12 +280,14 @@ const registry: AuthorityEntry[] = [
     name: 'Autorité de régulation',
     memberState: 'FR',
     kind: 'dsc',
-    emailDomains: ['arcom.example'],
+    contactUrl: 'https://www.arcom.fr/contact',
+    callbackConfirmedAt: new Date('2026-12-01T10:00:00Z'),
+    emailDomains: ['arcom.gouv.fr'],
     orderKinds: ['illegal_content'],
   },
 ];
 
-async function officer(domain = 'justicia.example') {
+async function officer(domain = 'justicia.gob.es') {
   const email = `officer-${randomBytes(3).toString('hex')}@${domain}`;
   const [row] = await getDb()
     .insert(users)
@@ -308,6 +305,9 @@ function order(overrides: Record<string, unknown> = {}) {
     legalBasis: 'Article 510 of the Spanish Criminal Code',
     reasons: 'The material incites hatred against a group and is illegal under Spanish law.',
     issuedAt: '2026-12-14T09:00:00Z',
+    territorialScope: ['ES'],
+    redress:
+      'The provider and the person concerned may challenge the order before the issuing court (recurso de reforma) within three days.',
     targets: [] as string[],
     action: 'geo_restrict' as const,
     userNotice: { mode: 'allowed' as const },
@@ -342,6 +342,26 @@ beforeAll(async () => {
   process.env.DEVICE_ID_SALT ??= 'test-device-id-salt-that-is-long-enough-000';
   process.env.ASSET_CDN_URL = 'https://cloud.oxy.so';
   await connectPostgres();
+  // The registry is passed in, but an order's `authority_id` is a foreign key: the rows must exist. They carry no
+  // callback, so the database-backed intake registry (authorityRegistry.db.test, same worker database) stays closed.
+  for (const entry of registry) {
+    await getDb()
+      .insert(authorities)
+      .values({
+        id: entry.id,
+        country: entry.memberState,
+        name: entry.name,
+        englishName: entry.name,
+        contactUrl: entry.contactUrl ?? 'https://authority.example/contact',
+        websiteDomain: new URL(entry.contactUrl ?? 'https://authority.example/contact').hostname,
+        allowedEmailDomains: [...entry.emailDomains],
+        kind: entry.kind,
+        orderKinds: entry.orderKinds,
+      })
+      .onConflictDoNothing();
+  }
+  // Orders that name a Mention page store the application they resolved to.
+  await application(false, MENTION_APPLICATION_ID);
   const app = express();
   app.use(express.json());
   app.use('/authority-orders', authorityOrdersRouter);
@@ -361,31 +381,112 @@ beforeEach(() => {
 });
 
 describe('who may send an order', () => {
-  it('refuses an account that is not on a registered authority, over HTTP, and anyone who is not signed in', async () => {
+  it('accepts an order from an authority Oxy does not know, but only HOLDS it: nothing applied, nobody told', async () => {
     const stranger = await officer('gmail.example');
     mockUser = { _id: stranger.userId, isStaff: false };
-    const refused = await send(
+    const answer = await send(
       'POST',
       '/authority-orders',
-      order({ targets: ['https://mention.org/p/x'] }),
+      order({
+        targets: ['https://mention.org/p/x'],
+        issuingAuthority: { name: 'Some Agency', country: 'ES' },
+      }),
     );
-    expect(refused.status).toBe(403);
-    expect(refused.body.code ?? refused.body.error).toBe('AUTHORITY_NOT_REGISTERED');
-    expect(await getDb().select().from(authorityOrders)).not.toContainEqual(
-      expect.objectContaining({ submittedByUserId: stranger.userId }),
+    expect(answer.status).toBe(200);
+    expect(answer.body).toMatchObject({
+      state: 'pending_verification',
+      verification: {
+        status: 'unverified',
+        senderDomain: 'gmail.example',
+        senderDomainOfficial: false,
+        callbackConfirmed: false,
+      },
+    });
+    const [row] = await getDb()
+      .select()
+      .from(authorityOrders)
+      .where(eq(authorityOrders.id, answer.body.id));
+    expect(row).toMatchObject({
+      authorityId: null,
+      authorityName: 'Some Agency',
+      memberState: 'ES',
+      state: 'pending_verification',
+    });
+    // No directive, no restriction, no statement: the content is untouched.
+    expect(
+      await getDb()
+        .select()
+        .from(moderationDirectives)
+        .where(eq(moderationDirectives.sourceId, row.id)),
+    ).toEqual([]);
+    expect(
+      await getDb()
+        .select()
+        .from(statementsOfReasons)
+        .where(eq(statementsOfReasons.sourceId, row.id)),
+    ).toEqual([]);
+    // The sender is acknowledged; legal@oxy.so is told through the same pipeline; the log says so.
+    const sent = await mails(row.id);
+    expect(sent.map((mail) => mail.purpose).sort()).toEqual([
+      'authority_order_acknowledgement',
+      'authority_order_legal_notice',
+    ]);
+    const legal = sent.find((mail) => mail.purpose === 'authority_order_legal_notice');
+    expect(openSecret(legal?.toAddressCiphertext as string, `moderation-mail|${legal?.id}`)).toBe(
+      'legal@oxy.so',
     );
+    expect(legal?.bodyText).toContain('Oxy does not know this authority');
+    expect(legal?.bodyText).not.toContain(stranger.email);
+    expect(
+      sent.find((mail) => mail.purpose === 'authority_order_acknowledgement')?.bodyText,
+    ).toContain('NOT applied yet');
+    expect(await eventTypes(row.id)).toEqual([
+      'received',
+      'acknowledged',
+      'pending_verification',
+      'legal_notified',
+    ]);
+    // A second send is the same order.
+    const again = await send(
+      'POST',
+      '/authority-orders',
+      order({ orderReference: row.orderReference, targets: ['https://mention.org/p/x'] }),
+    );
+    expect(again.body.id).toBe(row.id);
   });
 
-  it('refuses a mailbox whose domain only looks like an authority’s, and a kind the authority may not send', async () => {
-    const lookalike = await officer('notjusticia.example');
+  it('holds a registered authority’s order too, until a callback through its published contact was recorded', async () => {
+    const fresh: AuthorityEntry[] = [{ ...registry[0], callbackConfirmedAt: null }];
+    const op = await officer();
+    const view = await submitAuthorityOrder(
+      order({ targets: ['https://mention.org/p/q'] }) as never,
+      op,
+      { ...options, registry: fresh },
+    );
+    expect(view).toMatchObject({
+      state: 'pending_verification',
+      verification: {
+        status: 'email_domain_matched',
+        senderDomainOfficial: true,
+        senderDomainMatchesAuthority: true,
+        callbackConfirmed: false,
+      },
+    });
+  });
+
+  it('refuses an account with no mailbox to acknowledge at, and a kind the authority may not send', async () => {
+    const [bare] = await getDb()
+      .insert(users)
+      .values({ color: 'teal', username: `o${randomBytes(5).toString('hex')}`, email: null })
+      .returning({ id: users.id });
     await expect(
       submitAuthorityOrder(
         order({ targets: ['https://mention.org/p/x'] }) as never,
-        lookalike,
+        { userId: bare.id, email: null },
         options,
       ),
     ).rejects.toMatchObject({ statusCode: 403, code: 'AUTHORITY_NOT_REGISTERED' });
-    const french = await officer('arcom.example');
+    const french = await officer('arcom.gouv.fr');
     await expect(
       submitAuthorityOrder(
         order({
@@ -404,7 +505,6 @@ describe('who may send an order', () => {
     const op = await officer();
     mockUser = { _id: op.userId, isStaff: false };
     expect((await send('POST', '/authority-orders', { kind: 'illegal_content' })).status).toBe(400);
-    expect((await send('POST', '/authority-orders', order({ targets: [] }))).status).toBe(400);
     expect(
       (
         await send(
@@ -525,7 +625,7 @@ describe('an art. 9 order on an Oxy file', () => {
     // Another officer of the same authority reads it; another authority's is told there is none.
     const colleague = await officer();
     expect((await getOrderView(first.id, colleague, { registry })).id).toBe(first.id);
-    const other = await officer('arcom.example');
+    const other = await officer('arcom.gouv.fr');
     await expect(getOrderView(first.id, other, { registry })).rejects.toMatchObject({
       statusCode: 404,
     });
@@ -554,17 +654,23 @@ describe('an art. 9 order on an Oxy file', () => {
     expect(statement.territorialScope).toBeNull();
   });
 
-  it('rejects an order whose links match nothing and says why to the authority', async () => {
+  it('holds an order whose links match nothing and tells the sender exactly what to fix', async () => {
     const op = await officer();
     const view = await submitAuthorityOrder(
       order({ targets: ['https://elsewhere.example/post/1'] }) as never,
       op,
       options,
     );
-    expect(view.state).toBe('rejected');
+    expect(view.state).toBe('needs_information');
+    expect(view.missing).toEqual(['content_identification']);
     const sent = await mails(view.id);
-    expect(sent.map((mail) => mail.purpose)).toEqual(['authority_order_rejected']);
-    expect(sent[0].bodyText).toContain('could not apply it');
+    expect(sent.map((mail) => mail.purpose).sort()).toEqual([
+      'authority_order_acknowledgement',
+      'authority_order_needs_information',
+    ]);
+    const reply = sent.find((mail) => mail.purpose === 'authority_order_needs_information');
+    expect(reply?.bodyText).toContain('Clear identification of the content');
+    expect(reply?.bodyText).not.toContain('legal basis');
   });
 });
 
@@ -719,7 +825,7 @@ describe('an art. 10 order', () => {
     ]);
     expect(info).toMatchObject({ accountId: person, username: row.username });
     await expect(
-      readOrderInformation(view.id, await officer('arcom.example'), { registry }),
+      readOrderInformation(view.id, await officer('arcom.gouv.fr'), { registry }),
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(await eventTypes(view.id)).toContain('information_provided');
     expect(
@@ -771,7 +877,8 @@ describe('an art. 10 order', () => {
       op,
       options,
     );
-    expect(nobody.state).toBe('rejected');
+    expect(nobody.state).toBe('needs_information');
+    expect(nobody.missing).toEqual(['recipient_identification']);
   });
 });
 
@@ -786,5 +893,320 @@ describe('the log', () => {
     );
     await expect(getDb().update(authorityOrderEvents).set({ type: 'failed' })).rejects.toThrow();
     await expect(getDb().delete(authorityOrderEvents)).rejects.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Verifying who sent an order, and art. 9(2) (docs/moderation/legal-flows-design.md §2.4–2.5)
+// ---------------------------------------------------------------------------------------------
+
+/** Speak as an Oxy service (first-party holds every scope), an external credential, or as nobody. */
+function asService(authority: 'first_party' | 'external' | null, scopes: string[] = []) {
+  mockServiceApp.current = authority
+    ? { type: 'service', appId: 'verifier-app', appName: 'legal tooling', authority, scopes }
+    : null;
+}
+
+const GOV_DOMAIN = 'mjusticia.gob.es';
+
+function newAuthority(overrides: Record<string, unknown> = {}) {
+  return {
+    name: 'Ministerio de Justicia',
+    englishName: 'Ministry of Justice',
+    country: 'ES',
+    contactUrl: 'https://www.mjusticia.gob.es/contacto',
+    kind: 'administrative',
+    allowedEmailDomains: [GOV_DOMAIN],
+    ...overrides,
+  };
+}
+
+describe('an order from an authority Oxy does not know, then verified', () => {
+  it('is applied once the authority is registered and the callback recorded — not before', async () => {
+    const mention = await application(false, MENTION_APPLICATION_ID);
+    const op = await officer(GOV_DOMAIN);
+    const view = await submitAuthorityOrder(
+      order({
+        targets: ['https://mention.org/p/held-1'],
+        issuingAuthority: { name: 'Ministerio de Justicia', country: 'ES' },
+      }) as never,
+      op,
+      { apiHosts: ['api.oxy.so'] },
+    );
+    expect(view.state).toBe('pending_verification');
+    expect(view.verification).toMatchObject({
+      status: 'unverified',
+      senderDomainOfficial: true,
+      senderDomainMatchesAuthority: false,
+    });
+    expect(
+      await getDb()
+        .select()
+        .from(moderationDirectives)
+        .where(eq(moderationDirectives.sourceId, view.id)),
+    ).toEqual([]);
+
+    // Only a service may register an authority, or record a callback.
+    asService(null);
+    expect(
+      (await send('POST', '/authority-orders/internal/authorities', newAuthority())).status,
+    ).toBe(401);
+    asService('external');
+    expect(
+      (await send('POST', '/authority-orders/internal/authorities', newAuthority())).status,
+    ).toBe(403);
+    asService('first_party');
+
+    // The callback cannot come first: the contact must be the registry's.
+    const early = await send('POST', `/authority-orders/internal/${view.id}/callback`, {});
+    expect(early.status).toBe(409);
+    expect(early.body.code ?? early.body.error).toBe('AUTHORITY_NOT_REGISTERED_FOR_CALLBACK');
+
+    const registered = await send('POST', '/authority-orders/internal/authorities', newAuthority());
+    expect(registered.status).toBe(201);
+    expect(registered.body).toMatchObject({ reevaluated: 1 });
+    // Registered, but still not applied: the callback is required.
+    let [row] = await getDb().select().from(authorityOrders).where(eq(authorityOrders.id, view.id));
+    expect(row).toMatchObject({
+      state: 'pending_verification',
+      authorityId: registered.body.authorityId,
+      verificationStatus: 'email_domain_matched',
+    });
+    expect(
+      await getDb()
+        .select()
+        .from(moderationDirectives)
+        .where(eq(moderationDirectives.sourceId, view.id)),
+    ).toEqual([]);
+
+    // A callback that names its own contact is refused; the registry's is recorded.
+    expect(
+      (
+        await send('POST', `/authority-orders/internal/${view.id}/callback`, {
+          contact: '+34 600 000 000',
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await send('POST', `/authority-orders/internal/${view.id}/callback`, {
+          phone: '+34 600 000 000',
+        })
+      ).status,
+    ).toBe(400);
+    const confirmed = await send('POST', `/authority-orders/internal/${view.id}/callback`, {
+      note: 'Called the number on the ministry’s published contact page.',
+    });
+    expect(confirmed.status).toBe(200);
+    [row] = await getDb().select().from(authorityOrders).where(eq(authorityOrders.id, view.id));
+    expect(row).toMatchObject({
+      verificationStatus: 'verified',
+      state: 'applying',
+      callbackContactSource: 'registry',
+      callbackContactUrl: 'https://www.mjusticia.gob.es/contacto',
+      callbackConfirmedBy: 'service:verifier-app',
+    });
+    // …and now it takes the existing apply path: a directive for the post.
+    const [directive] = await getDb()
+      .select()
+      .from(moderationDirectives)
+      .where(eq(moderationDirectives.sourceId, view.id));
+    expect(directive).toMatchObject({
+      applicationId: mention,
+      action: 'geo_restrict',
+      scopeCountries: ['ES'],
+    });
+    expect(await eventTypes(view.id)).toEqual(
+      expect.arrayContaining([
+        'pending_verification',
+        'authority_registered',
+        'verification_updated',
+        'callback_confirmed',
+        'directive_issued',
+      ]),
+    );
+    // The callback now stands for that authority: its next order is applied at once.
+    const next = await submitAuthorityOrder(
+      order({ targets: ['https://mention.org/p/held-2'] }) as never,
+      op,
+      { apiHosts: ['api.oxy.so'] },
+    );
+    expect(next.state).toBe('applying');
+    expect(next.verification).toMatchObject({ status: 'verified', callbackConfirmed: true });
+  });
+
+  it('is ended by a rejection: nothing was applied, the sender is told', async () => {
+    const op = await officer('gmail.example');
+    const view = await submitAuthorityOrder(
+      order({ targets: ['https://mention.org/p/held-3'] }) as never,
+      op,
+      { apiHosts: ['api.oxy.so'] },
+    );
+    asService('first_party');
+    expect((await send('POST', `/authority-orders/internal/${view.id}/reject`, {})).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await send('POST', `/authority-orders/internal/${view.id}/reject`, {
+          reason: 'Not an authority.',
+        })
+      ).status,
+    ).toBe(200);
+    const [row] = await getDb()
+      .select()
+      .from(authorityOrders)
+      .where(eq(authorityOrders.id, view.id));
+    expect(row).toMatchObject({ state: 'rejected', verificationStatus: 'rejected' });
+    expect((await mails(view.id)).map((mail) => mail.purpose)).toContain(
+      'authority_order_rejected',
+    );
+    expect(
+      (await send('POST', `/authority-orders/internal/${view.id}/reject`, { reason: 'again' }))
+        .status,
+    ).toBe(409);
+  });
+
+  it('is never applied on the strength of an email domain alone, and a non-government domain does not count', async () => {
+    const op = await officer('agency.example');
+    const view = await submitAuthorityOrder(
+      order({ targets: ['https://mention.org/p/held-4'] }) as never,
+      op,
+      { apiHosts: ['api.oxy.so'] },
+    );
+    asService('first_party');
+    // Registered with the sender's own (non-government) domain and called back: the domain is still not official.
+    await send(
+      'POST',
+      '/authority-orders/internal/authorities',
+      newAuthority({
+        allowedEmailDomains: ['agency.example'],
+        name: 'Agency',
+        englishName: 'Agency',
+        contactUrl: 'https://agency.example/contact',
+      }),
+    );
+    await send('POST', `/authority-orders/internal/${view.id}/callback`, {});
+    const [row] = await getDb()
+      .select()
+      .from(authorityOrders)
+      .where(eq(authorityOrders.id, view.id));
+    expect(row).toMatchObject({
+      state: 'pending_verification',
+      senderDomainOfficial: false,
+      senderDomainMatchesAuthority: true,
+      verificationStatus: 'callback_confirmed',
+    });
+  });
+});
+
+describe('art. 9(2): an order that does not state everything', () => {
+  it('is held, the sender is told exactly what is missing, and it resumes when the elements arrive', async () => {
+    const mention = await application(false, MENTION_APPLICATION_ID);
+    const op = await officer();
+    const incomplete = await submitAuthorityOrder(
+      {
+        kind: 'illegal_content',
+        orderReference: `ES-${randomBytes(3).toString('hex')}`,
+        targets: ['https://mention.org/p/held-5'],
+        action: 'geo_restrict',
+        userNotice: { mode: 'allowed' },
+      } as never,
+      op,
+      options,
+    );
+    expect(incomplete.state).toBe('needs_information');
+    expect(incomplete.missing).toEqual([
+      'legal_basis',
+      'statement_of_reasons',
+      'territorial_scope',
+      'redress_information',
+    ]);
+    const reply = (await mails(incomplete.id)).find(
+      (mail) => mail.purpose === 'authority_order_needs_information',
+    );
+    expect(reply?.bodyText).toContain('legal basis');
+    expect(reply?.bodyText).toContain('territorial scope');
+    expect(reply?.bodyText).toContain('redress');
+    expect(reply?.bodyText).not.toContain('exact links');
+    expect(
+      await getDb()
+        .select()
+        .from(moderationDirectives)
+        .where(eq(moderationDirectives.sourceId, incomplete.id)),
+    ).toEqual([]);
+    expect(await eventTypes(incomplete.id)).toContain('needs_information');
+
+    // Only the sender's authority may supplement; an empty supplement is not one.
+    mockUser = { _id: op.userId, isStaff: false };
+    expect((await send('POST', `/authority-orders/${incomplete.id}/supplement`, {})).status).toBe(
+      400,
+    );
+    const stranger = await officer('arcom.gouv.fr');
+    mockUser = { _id: stranger.userId, isStaff: false };
+    expect(
+      (await send('POST', `/authority-orders/${incomplete.id}/supplement`, { legalBasis: 'x' }))
+        .status,
+    ).toBe(404);
+
+    // A partial supplement leaves it held, listing what is still missing.
+    mockUser = { _id: op.userId, isStaff: false };
+    const partial = await send('POST', `/authority-orders/${incomplete.id}/supplement`, {
+      legalBasis: 'Article 510 of the Spanish Criminal Code',
+      reasons: 'The post incites hatred against a group and is illegal under Spanish law.',
+    });
+    expect(partial.status).toBe(200);
+    expect(partial.body).toMatchObject({
+      state: 'needs_information',
+      missing: ['territorial_scope', 'redress_information'],
+    });
+
+    const done = await send('POST', `/authority-orders/${incomplete.id}/supplement`, {
+      territorialScope: ['ES'],
+      redress:
+        'The provider and the person concerned may appeal to the issuing court within three days.',
+    });
+    expect(done.status).toBe(200);
+    expect(done.body.state).toBe('applying');
+    expect(done.body.missing).toEqual([]);
+    const [directive] = await getDb()
+      .select()
+      .from(moderationDirectives)
+      .where(eq(moderationDirectives.sourceId, incomplete.id));
+    expect(directive).toMatchObject({
+      applicationId: mention,
+      action: 'geo_restrict',
+      scopeCountries: ['ES'],
+    });
+    expect(await eventTypes(incomplete.id)).toEqual(
+      expect.arrayContaining(['information_supplemented']),
+    );
+    // It is no longer waiting for information.
+    expect(
+      (await send('POST', `/authority-orders/${incomplete.id}/supplement`, { legalBasis: 'again' }))
+        .status,
+    ).toBe(409);
+  });
+
+  it('wants, for an art. 10 order, the legal basis, the reasons, the information sought and the recipient', async () => {
+    const op = await officer();
+    const view = await submitAuthorityOrder(
+      {
+        kind: 'information',
+        orderReference: `ES-${randomBytes(3).toString('hex')}`,
+        targets: [],
+        action: 'geo_restrict',
+        userNotice: { mode: 'allowed' },
+      } as never,
+      op,
+      options,
+    );
+    expect(view.state).toBe('needs_information');
+    expect(view.missing).toEqual([
+      'legal_basis',
+      'statement_of_reasons',
+      'information_sought',
+      'recipient_identification',
+    ]);
   });
 });

@@ -49,7 +49,7 @@
  * the expiry sweep removed the session a day later, in one cascading delete.
  */
 
-import { and, asc, count, eq, exists, gt, lt, lte, not, notInArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, exists, gt, lt, lte, not, notInArray, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   FILE_REFERENCE_RECONCILIATION_ACTIVE_STATUSES,

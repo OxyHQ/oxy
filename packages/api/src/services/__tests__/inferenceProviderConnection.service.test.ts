@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { KaanaCredentialOutcome, KaanaCredentialOutcomeRequest } from '@oxy.so/contracts';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { inferenceProviderConnectionAuditEvents } from '../../db/schema/inferenceProviderConnectionAuditEvents';

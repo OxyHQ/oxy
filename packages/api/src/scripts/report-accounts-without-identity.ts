@@ -24,7 +24,7 @@
  *   SAMPLE         How many user ids to print per bucket (default 0)
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { logger } from '../utils/logger';
 

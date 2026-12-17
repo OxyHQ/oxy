@@ -7,7 +7,7 @@
  * table's header for why this is a record and not the money guard.
  */
 
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import type Stripe from 'stripe';
 import { getDb } from '../config/postgres';
 import {

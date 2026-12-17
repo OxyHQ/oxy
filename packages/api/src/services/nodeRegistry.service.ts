@@ -41,7 +41,7 @@ import { utf16MinLength } from '@oxy.so/contracts';
  * `nulls first` a freshly registered node would be starved by the sweep forever.
  */
 
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { signedRecordSigningInput } from '@oxy.so/protocol';
 import { safeFetch } from '@oxy.so/core/server';

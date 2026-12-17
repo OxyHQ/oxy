@@ -17,7 +17,7 @@
  * delays a strike's fate (it defaults after its grace) and nothing else.
  */
 
-import { and, asc, eq, inArray, isNotNull, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lte } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../../config/postgres';
 import {
   accountLimitations,

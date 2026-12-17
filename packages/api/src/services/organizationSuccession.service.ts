@@ -48,7 +48,7 @@
  * (`app_profiles`). This module returns only the public display name.
  */
 
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import {
   DELETION_CHECK_MAX_TRANSFER_CANDIDATES,
@@ -58,7 +58,7 @@ import {
   type OrganizationDeletionChoices,
   type SoleOwnedOrganization,
 } from '@oxy.so/contracts';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { accountMembers } from '../db/schema/accountMembers';

@@ -51,7 +51,7 @@
  * moderation decision against a uuid-id account stops applying.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import type { ModerationEffectSkipReason } from '@oxy.so/contracts';
 
 import { getDb } from '../config/postgres';

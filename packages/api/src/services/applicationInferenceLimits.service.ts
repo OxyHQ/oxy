@@ -4,7 +4,7 @@
  * them; the authority-cutover exporter snapshots them with daily consumption.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../config/postgres';
 import { applicationInferenceLimits } from '../db/schema/applicationInferenceLimits';
 

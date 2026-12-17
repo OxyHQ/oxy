@@ -1,6 +1,6 @@
 import { integerCheck, safeNumberCheck, urlCheck, utf16MinLength } from '@oxy.so/contracts';
 import { readFile } from 'node:fs/promises';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import type { Peable } from '@peable.to/sdk';
 import {

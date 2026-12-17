@@ -41,7 +41,7 @@
  */
 
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from '@oxy.so/db/drizzle';
 import { checkpointHash, verifyCheckpointSignature, verifyInclusionProof } from '@oxy.so/protocol';
 
 const oxyKey = generateSecp256k1KeyPair();

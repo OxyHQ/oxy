@@ -1,7 +1,7 @@
 // The Oxy account of a Bloom app, on Android and on the web: what an app creates once and its screens
 // read, in place of a session backend of its own (`OxyProvider` + `useOxy()` of `@oxy.so/services`).
 //
-//     let account = OxyAccount(clientId: "<the app's Oxy client id>")   // on the web the bridge redirects to this page's origin
+//     let account = OxyAccount(clientId: "<the app's Oxy client id>", apiURL: BuildConfig.oxyApi)   // on the web the bridge redirects to this page's origin
 //     .task { await account.start() }          // draw the skeleton while `phase` is `.resolving`
 //     Button("Sign in with Oxy") { account.pressSignInWithOxy() }   // from the press: the web's bridge window
 //     if let qr = account.qr { SignInQRCode(payload: qr.payload) }  // the QR, when the device cannot prove an identity
@@ -174,7 +174,7 @@ public final class OxyAccount {
   /// `transport`: the bearer-less transport the registry, the bridge's join and the QR are asked over (a
   /// test's, a proxy's); by default `HttpAuthTransport(baseURL: apiURL)`. `redirectUri`: the bridge's
   /// redirect; by default the page's origin on the web (`Browser.origin`), and none elsewhere.
-  public init(clientId: String, apiURL: String = OXY_API_URL, clock: () -> Double = { Date.now.millisecondsSince1970 }, redirectUri: String? = none, transport: AuthTransport? = none, lanes: LaneMemory = LaneMemory()) {
+  public init(clientId: String, apiURL: String, clock: () -> Double = { Date.now.millisecondsSince1970 }, redirectUri: String? = none, transport: AuthTransport? = none, lanes: LaneMemory = LaneMemory()) {
     self.clientId = clientId
     self.lanes = lanes
     self.apiURL = apiURL

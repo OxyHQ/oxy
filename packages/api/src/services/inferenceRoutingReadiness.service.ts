@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   inferenceDeploymentRoutingScores,

@@ -35,7 +35,7 @@
  */
 
 import * as crypto from 'crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { readLiveAgentKey, type AgentKeyBinding } from './agentKeyAuthority.service';
 import { authCodes } from '../db/schema/authCodes';

@@ -27,7 +27,7 @@
  */
 
 import type { DeviceAppTokenAttestation, DeviceAppTokenRequest } from '@oxy.so/contracts';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from '@oxy.so/db/drizzle';
 import { getAuthWebOrigin } from '../config/env';
 import { getDb } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';

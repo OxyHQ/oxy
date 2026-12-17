@@ -19,7 +19,7 @@
  *   made-up zero.
  */
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import {
   APPLICATION_ACCOUNT_TOTAL_MAX_AGE_SECONDS,
   type ApplicationAccountTotal,

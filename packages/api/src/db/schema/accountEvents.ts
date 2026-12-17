@@ -34,8 +34,8 @@
  * `ACCOUNT_EVENT_RETENTION_SECONDS` (`db/expiry.ts`).
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, index, integer, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 

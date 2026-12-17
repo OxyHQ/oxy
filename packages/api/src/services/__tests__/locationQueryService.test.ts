@@ -59,7 +59,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { userLocations } from '../../db/schema/userLocations';

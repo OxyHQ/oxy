@@ -11,7 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 
 jest.mock('../../services/email.service', () => ({
   emailService: { deleteAllUserData: jest.fn().mockResolvedValue(undefined) },

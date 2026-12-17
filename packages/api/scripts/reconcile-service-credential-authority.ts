@@ -10,7 +10,7 @@
  * this operation merely brings the exact deployment credential up to that ceiling.
  */
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne } from "@oxy.so/db/drizzle";
 import { closePostgres, connectPostgres, getDb } from "../src/config/postgres";
 import {
   APPLICATION_CREDENTIAL_ENVIRONMENTS,

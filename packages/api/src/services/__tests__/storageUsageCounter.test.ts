@@ -4,7 +4,7 @@
  * straight to the tables, because the counter must hold for EVERY write path.
  */
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { connectPostgres, closePostgres, getDb, type Transaction } from '../../config/postgres';
 import {
   applications,

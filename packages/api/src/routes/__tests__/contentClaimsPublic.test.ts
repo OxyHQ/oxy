@@ -22,7 +22,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq } from '@oxy.so/db/drizzle';
 
 let mockSignedInUserId: string | null = null;
 

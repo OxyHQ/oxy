@@ -23,7 +23,7 @@ import { insertAccountFixtures } from '../__fixtures__/accountIdentity';
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { sessions } from '../schema/sessions';
 import { users } from '../schema/users';

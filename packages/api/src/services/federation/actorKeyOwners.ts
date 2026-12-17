@@ -23,7 +23,7 @@
  *  - `instance` — the instance actor's key, which no account owns. Untouched.
  */
 
-import { and, asc, desc, eq, gt, gte, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, isNull, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { accountEvents } from '../../db/schema/accountEvents';
 import { federationKeyPairs } from '../../db/schema/federationKeyPairs';

@@ -12,7 +12,7 @@
  * The whole run shares one database, so every test mints its own account.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { addCredits, deductCredits, refreshCreditsIfNeeded } from '../credits';
 import { userCredits } from '../schema/userCredits';

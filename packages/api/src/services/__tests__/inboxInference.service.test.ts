@@ -41,7 +41,7 @@ jest.mock('../../db/schema/inferenceRoutingProfiles', () => ({
     id: 'inference_routing_profiles.id',
   },
 }));
-jest.mock('drizzle-orm', () => ({
+jest.mock('@oxy.so/db/drizzle', () => ({
   eq: (column: unknown, value: unknown) => ({ column, value }),
 }));
 jest.mock('../attribution.service', () => ({

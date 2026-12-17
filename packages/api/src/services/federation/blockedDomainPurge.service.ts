@@ -63,7 +63,7 @@
  */
 
 import { getExternalIdentitiesForUser } from '../externalIdentityRegistry.service';
-import { and, asc, count, eq, gt, inArray, ne } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, ne } from '@oxy.so/db/drizzle';
 import { canonicalFederationHost, isSameFederationHost } from '@oxy.so/federation';
 import { getDb } from '../../config/postgres';
 import { files } from '../../db/schema/files';

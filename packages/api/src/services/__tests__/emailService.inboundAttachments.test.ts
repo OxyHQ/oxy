@@ -58,7 +58,7 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { files } from '../../db/schema/files';
 import { messageAttachments } from '../../db/schema/messageAttachments';

@@ -17,7 +17,7 @@
  *   conditions on its own.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { REQUIRED_EXTENSIONS } from '../extensions';
 

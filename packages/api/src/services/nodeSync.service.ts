@@ -67,7 +67,7 @@
  * stored row via `.getTime()`.
  */
 
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, ne } from '@oxy.so/db/drizzle';
 import { canonicalize, computeRecordId } from '@oxy.so/protocol';
 import { NodeClient, type NodeFetch } from '@oxy.so/protocol/node';
 import { safeFetch } from '@oxy.so/core/server';

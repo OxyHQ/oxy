@@ -65,6 +65,20 @@ import {
   type VideoRung,
 } from './video-renditions';
 import {
+  AUDIO_TRACK_RUNG,
+  audioTrackLabels,
+  audioTrackVariantType,
+  avcCodecString,
+  isAudioTrackVariantType,
+  defaultAudioTrack,
+  multiAudioMasterPlaylist,
+  packagesSeparateAudio,
+  parseAudioTracks,
+  type AudioTrackProbe,
+  type MasterAudioTrack,
+  type MasterVideoRung,
+} from './videoAudioTracks';
+import {
   buildWebVtt,
   captionVariantType,
   customPosterVariant,
@@ -85,6 +99,7 @@ import {
   audioProfileOf,
   audioProfileSegment,
   audioProtocolWhitelist,
+  AUDIO_HLS_CODECS,
   AUDIO_HLS_SEGMENT_SECONDS,
   AUDIO_PREVIEW_FADE_SECONDS,
   AUDIO_SAMPLE_RATE,
@@ -109,6 +124,14 @@ import {
  * row. Only these travel between rows for the same content.
  */
 const INTRINSIC_METADATA_KEYS: ReadonlySet<string> = new Set(['media', 'image', 'video', 'audio']);
+
+/**
+ * How far apart a video rendition and the audio renditions of one master may
+ * start: under one AAC frame (21 ms), well inside what a viewer notices (about
+ * 45 ms early to 125 ms late, ITU-R BT.1359). A rung outside it fails the
+ * generation rather than ship a video whose sound is out of sync.
+ */
+const AUDIO_VIDEO_START_TOLERANCE_SECONDS = 0.02;
 
 /** Cap on a preview clip's bytes buffered from ffmpeg (30 s of AAC is ~0.5 MiB). */
 const AUDIO_PREVIEW_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -172,10 +195,14 @@ interface FFprobeStream {
   r_frame_rate?: string;
   sample_rate?: string;
   sample_aspect_ratio?: string;
-  tags?: { rotate?: string };
+  tags?: { rotate?: string; language?: string; title?: string; handler_name?: string };
   side_data_list?: Array<{ rotation?: number }>;
   channels?: number;
   bit_rate?: string;
+  index?: number;
+  profile?: string;
+  level?: number;
+  disposition?: Record<string, number | undefined>;
 }
 
 interface FFprobeFormat {
@@ -197,14 +224,19 @@ export type VideoProbeMetadata = {
   fps?: number;
   codec?: string;
   audioCodec?: string;
+  /**
+   * Every audio stream of the source, in order (`videoAudioTracks.ts`). Absent
+   * for a source with no audio and for a video probed before this was recorded.
+   */
+  audioTracks?: AudioTrackProbe[];
 };
 
 /** What ffprobe's summary says of a source with no video stream. */
 const NO_VIDEO_STREAM = 'Source contains no video stream';
 
 /** What `metadata.video` records of a probe: its defined fields only. */
-export function videoProbeSummary(probed: VideoProbeMetadata): Record<string, number | string> {
-  const summary: Record<string, number | string> = {};
+export function videoProbeSummary(probed: VideoProbeMetadata): Record<string, unknown> {
+  const summary: Record<string, unknown> = {};
   for (const key of ['duration', 'width', 'height', 'bitrate', 'fps'] as const) {
     const value = probed[key];
     if (typeof value === 'number' && Number.isFinite(value) && value > 0) summary[key] = value;
@@ -212,6 +244,7 @@ export function videoProbeSummary(probed: VideoProbeMetadata): Record<string, nu
   if (typeof probed.codec === 'string' && probed.codec) summary.codec = probed.codec;
   if (typeof probed.audioCodec === 'string' && probed.audioCodec)
     summary.audioCodec = probed.audioCodec;
+  if (probed.audioTracks && probed.audioTracks.length > 0) summary.audioTracks = probed.audioTracks;
   return summary;
 }
 
@@ -628,6 +661,20 @@ export function eagerImageVariantTypes(raw: string | undefined): ReadonlySet<Ima
 
 function spellingOf(file: Pick<FileRecord, 'visibility' | 'status'>): FileVisibility {
   return isServedPublicly(file) ? 'public' : 'private';
+}
+
+/**
+ * The filter of an audio-track rendition. `first_pts=0` starts the audio at
+ * zero whatever offset the source's stream began at; `apad` fills a stream
+ * shorter than the video with silence up to `durationSec`, because players
+ * expect the renditions of one master to cover the same time.
+ */
+export function audioTrackFilter(durationSec: number | undefined): string {
+  const pad =
+    durationSec !== undefined && Number.isFinite(durationSec) && durationSec > 0
+      ? `,apad=whole_dur=${durationSec.toFixed(3)}`
+      : '';
+  return `aresample=async=1:first_pts=0${pad}`;
 }
 
 export class VariantService {
@@ -1343,10 +1390,17 @@ export class VariantService {
       const metadata = await this.probeVideoMetadata(source);
       if (!metadata.width || !metadata.height) throw new Error(`Cannot probe video ${file.id}`);
       const rungs = videoRungs({ width: metadata.width, height: metadata.height });
+      // Two or more audio streams are packaged as audio renditions; one (or
+      // none) stays muxed into every video rendition, as it always was.
+      const audioTracks = packagesSeparateAudio(metadata.audioTracks ?? [])
+        ? (metadata.audioTracks ?? [])
+        : [];
       // A generation never overwrites playable objects, even when a retry fails
       // halfway. One that goes on from published rungs keeps their directory.
       const spelling = spellingOf(file);
-      const resumed = resume ? await this.resumableLadder(file, rungs, spelling) : undefined;
+      const resumed = resume
+        ? await this.resumableLadder(file, rungs, spelling, audioTracks)
+        : undefined;
       const profile = resumed?.profile ?? `${VIDEO_RENDITION_PROFILE}/${randomUUID()}`;
       const storageRoots = videoStorageRoots(
         file,
@@ -1395,6 +1449,8 @@ export class VariantService {
         metadata.duration,
         {
           resumed: resumed?.variants,
+          audioTracks,
+          fps: metadata.fps,
           // A first ladder is published rung by rung, so the video plays as
           // soon as its smallest one is ready. A working ladder is only ever
           // replaced whole.
@@ -1461,6 +1517,7 @@ export class VariantService {
     file: FileRecord,
     rungs: VideoRung[],
     spelling: FileVisibility,
+    audioTracks: readonly AudioTrackProbe[],
   ): Promise<ResumableLadder | undefined> {
     const master = file.variants.find(
       (variant) =>
@@ -1471,6 +1528,11 @@ export class VariantService {
     );
     const profile = master?.metadata?.profile;
     if (typeof profile !== 'string') return undefined;
+    // Rungs made with the audio muxed in and rungs made without it never share
+    // a ladder: a partial master of the other layout (a job that began before
+    // the source's audio tracks were packaged separately) is started over.
+    const layout = master?.metadata?.audioTracks;
+    if ((typeof layout === 'number' ? layout : 0) !== audioTracks.length) return undefined;
     const published = (type: string) =>
       file.variants.find(
         (variant) =>
@@ -1482,6 +1544,15 @@ export class VariantService {
     const variants: NewFileVariant[] = [];
     const root = variantStorageRoot(master?.key ?? '', file.sha256);
     if (!root) return undefined;
+    // A partial master is stored only once every audio track is, so a ladder
+    // missing one is not one of this generation's.
+    for (const track of audioTracks) {
+      const audio = published(audioTrackVariantType(track.index));
+      if (!audio || typeof audio.metadata?.bandwidth !== 'number') return undefined;
+      if (!(await this.s3Service.fileExists(audio.key))) return undefined;
+      const { type, key, width, height, readyAt, size, metadata } = audio;
+      variants.push({ type, key, width, height, readyAt, size, metadata });
+    }
     for (const rung of rungs) {
       const mp4 = published(rung.type);
       const playlist = published(`hls_${rung.type}`);
@@ -2090,6 +2161,7 @@ export class VariantService {
     const videoStream = metadata.streams?.find((stream) => stream.codec_type === 'video');
     if (!videoStream) throw new Error(NO_VIDEO_STREAM);
     const audioStream = metadata.streams?.find((stream) => stream.codec_type === 'audio');
+    const audioTracks = parseAudioTracks(metadata.streams);
     return {
       duration: metadata.format?.duration ? Number.parseFloat(metadata.format.duration) : undefined,
       ...videoDisplayDimensions(videoStream),
@@ -2097,6 +2169,7 @@ export class VariantService {
       fps: videoStream.r_frame_rate ? this.parseFps(videoStream.r_frame_rate) : undefined,
       codec: videoStream.codec_name,
       audioCodec: audioStream?.codec_name,
+      ...(audioTracks.length > 0 ? { audioTracks } : {}),
     };
   }
 
@@ -2140,6 +2213,7 @@ export class VariantService {
     profile: string,
     root?: string,
     durationSec?: number,
+    audioMap = '0:a:0?',
   ): Promise<NewFileVariant> {
     const input = videoInput(source);
     const run = await runFfmpeg(
@@ -2150,7 +2224,7 @@ export class VariantService {
         '-map',
         '0:v:0',
         '-map',
-        '0:a:0?',
+        audioMap,
         '-c:v',
         'libx264',
         '-c:a',
@@ -2220,15 +2294,35 @@ export class VariantService {
     {
       resumed = [],
       publish,
+      audioTracks = [],
+      fps,
     }: {
       resumed?: NewFileVariant[];
       publish?: (variants: NewFileVariant[]) => Promise<void>;
+      /**
+       * The source's audio streams, when the ladder packages them as separate
+       * renditions (two or more: `packagesSeparateAudio`); empty keeps the
+       * audio muxed into every video rendition.
+       */
+      audioTracks?: AudioTrackProbe[];
+      fps?: number;
     } = {},
   ): Promise<NewFileVariant[]> {
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'oxy-hls-'));
     const variants: NewFileVariant[] = [...resumed];
     const playlistOf = (rung: VideoRung) =>
       variants.find((variant) => variant.type === `hls_${rung.type}`);
+    const separateAudio = audioTracks.length > 0;
+    const labels = audioTrackLabels(audioTracks);
+    // The progressive MP4 renditions carry the track a player starts with.
+    const progressiveAudio = separateAudio
+      ? `0:a:${defaultAudioTrack(audioTracks)?.index ?? 0}`
+      : undefined;
+    // How far the audio renditions are shifted (`probeFirstFrameDelay`); known
+    // from the first video rung, or from the ladder a retry goes on from.
+    const resumedOffset = variants.find((variant) => isAudioTrackVariantType(variant.type))
+      ?.metadata?.tsOffset;
+    let audioOffset = typeof resumedOffset === 'number' ? resumedOffset : undefined;
     // A master object is never rewritten (it is cached as immutable): each
     // one, partial or whole, has a name of its own in the ladder's directory.
     const storeMaster = async (name: string, partial: boolean): Promise<NewFileVariant> => {
@@ -2245,7 +2339,22 @@ export class VariantService {
           : [];
       });
       const key = this.generateVariantKey(sha256, name, 'm3u8', visibility, profile, root);
-      await this.s3Service.uploadBuffer(key, Buffer.from(this.generateMasterPlaylist(listed)), {
+      const playlist = separateAudio
+        ? multiAudioMasterPlaylist(
+            rungs.flatMap((rung) => {
+              const row = playlistOf(rung);
+              return row ? [this.masterVideoRung(row, fps)] : [];
+            }),
+            audioTracks.map((track, position) =>
+              this.masterAudioTrack(
+                variants.find((variant) => variant.type === audioTrackVariantType(track.index)),
+                track,
+                labels[position],
+              ),
+            ),
+          )
+        : this.generateMasterPlaylist(listed);
+      await this.s3Service.uploadBuffer(key, Buffer.from(playlist), {
         contentType: 'application/vnd.apple.mpegurl',
         cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
       });
@@ -2257,6 +2366,7 @@ export class VariantService {
           format: 'hls',
           variantCount: listed.length,
           encodingProfile: VIDEO_RENDITION_PROFILE,
+          ...(separateAudio ? { audioTracks: audioTracks.length } : {}),
           ...(partial ? { partial: true, profile } : {}),
         },
       };
@@ -2275,8 +2385,46 @@ export class VariantService {
             profile,
             root,
             durationSec,
+            progressiveAudio,
           ),
         );
+        if (separateAudio) {
+          // A video file's transport stream starts at its first DECODE time, so
+          // a video that reorders frames (B-frames) starts later than an audio
+          // file by the delay between its first frame's decode and display
+          // times. The audio renditions are shifted by that delay, so a master's
+          // renditions share one timeline, and every video rung must agree.
+          const delay = await this.probeFirstFrameDelay(encodedPath);
+          if (audioOffset === undefined) {
+            // Audio before anything is published: a partial master listing the
+            // first rung must already offer every language, or it plays silent.
+            for (const [position, track] of audioTracks.entries()) {
+              if (variants.some((variant) => variant.type === audioTrackVariantType(track.index)))
+                continue;
+              variants.push(
+                await this.encodeAudioTrackRendition(
+                  source,
+                  tempDir,
+                  track,
+                  labels[position],
+                  sha256,
+                  visibility,
+                  profile,
+                  root,
+                  durationSec,
+                  delay,
+                ),
+              );
+            }
+            audioOffset = delay;
+          } else if (Math.abs(delay - audioOffset) > AUDIO_VIDEO_START_TOLERANCE_SECONDS) {
+            throw new Error(
+              `Video ${rung.type} starts ${Math.round(Math.abs(delay - audioOffset) * 1000)} ms ` +
+                'from the audio renditions; they would play out of sync',
+            );
+          }
+        }
+        const videoCodec = separateAudio ? await this.probeAvcCodec(encodedPath) : undefined;
         const outputPath = path.join(tempDir, `stream_${rung.type}.m3u8`);
         const run = await runFfmpeg(
           ffmpegPath,
@@ -2285,8 +2433,9 @@ export class VariantService {
             encodedPath,
             '-map',
             '0:v:0',
-            '-map',
-            '0:a:0?',
+            // Muxed audio rides along; with separate audio renditions the
+            // video rendition carries none.
+            ...(separateAudio ? [] : ['-map', '0:a:0?']),
             '-c',
             'copy',
             '-f',
@@ -2337,6 +2486,7 @@ export class VariantService {
           contentType: 'application/vnd.apple.mpegurl',
           cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
         });
+        const measured = measureBandwidth(segmentMetrics, this.parseBitrate(rung.bitrate));
         variants.push({
           type: `hls_${rung.type}`,
           key,
@@ -2347,9 +2497,16 @@ export class VariantService {
             format: 'hls',
             bitrate: rung.bitrate,
             // The peak rate a master advertises for this rung.
-            bandwidth: measureBandwidth(segmentMetrics, this.parseBitrate(rung.bitrate)).peak,
+            bandwidth: measured.peak,
             segments: segments.length,
             encodingProfile: VIDEO_RENDITION_PROFILE,
+            ...(separateAudio
+              ? {
+                  averageBandwidth: measured.average,
+                  videoCodec,
+                  audioGroup: 'audio',
+                }
+              : {}),
           },
         });
         if (publish && rung !== rungs.at(-1)) {
@@ -2366,6 +2523,243 @@ export class VariantService {
     } finally {
       await fs.promises.rm(tempDir, { recursive: true, force: true });
     }
+  }
+
+  /** A video rendition's row as the separate-audio master lists it. */
+  private masterVideoRung(row: NewFileVariant, fps: number | undefined): MasterVideoRung {
+    const { bandwidth, averageBandwidth, videoCodec } = row.metadata ?? {};
+    if (
+      typeof bandwidth !== 'number' ||
+      typeof averageBandwidth !== 'number' ||
+      typeof videoCodec !== 'string' ||
+      !row.width ||
+      !row.height
+    ) {
+      throw new Error(`Video rendition ${row.type} lacks what a master with audio tracks lists`);
+    }
+    return {
+      playlistKey: row.key,
+      width: row.width,
+      height: row.height,
+      ...(fps !== undefined ? { fps } : {}),
+      videoCodec,
+      bandwidth,
+      averageBandwidth,
+    };
+  }
+
+  /** An audio-track rendition's row as the separate-audio master lists it. */
+  private masterAudioTrack(
+    row: NewFileVariant | undefined,
+    track: AudioTrackProbe,
+    label: string,
+  ): MasterAudioTrack {
+    const { bandwidth, averageBandwidth, channels } = row?.metadata ?? {};
+    if (!row || typeof bandwidth !== 'number' || typeof averageBandwidth !== 'number') {
+      throw new Error(`Audio track ${track.index} has no rendition to list`);
+    }
+    return {
+      playlistKey: row.key,
+      track,
+      label,
+      bandwidth,
+      averageBandwidth,
+      channels: typeof channels === 'number' ? channels : 2,
+    };
+  }
+
+  /**
+   * Seconds between the first video frame's decode and display times in a
+   * locally encoded rendition: its B-frame reorder delay (two frames at the
+   * source's rate for the `fast` and `medium` x264 presets, 83 ms at 24 fps).
+   *
+   * ffmpeg's transport-stream muxer starts a file at its first DECODE time, so
+   * a video-only rendition's first frame is shown this much after a file
+   * without reordering (an audio rendition) starts. Measured, not assumed: it
+   * is whatever the encoder produced.
+   */
+  private async probeFirstFrameDelay(encodedPath: string): Promise<number> {
+    const chunks: Buffer[] = [];
+    const run = await runFfmpeg(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'packet=pts_time,dts_time',
+        '-read_intervals',
+        '%+#1',
+        '-print_format',
+        'json',
+        encodedPath,
+      ],
+      {
+        timeoutMs: VIDEO_PROBE_TIMEOUT_MS,
+        maxStdoutBytes: VIDEO_PROBE_MAX_BYTES,
+        onStdout: (chunk) => chunks.push(chunk),
+      },
+    );
+    if (run.code !== 0 || run.overflowed) throw videoProcessError('Frame delay probe', run, false);
+    const packet = (
+      JSON.parse(Buffer.concat(chunks).toString()) as {
+        packets?: Array<{ pts_time?: string; dts_time?: string }>;
+      }
+    ).packets?.[0];
+    const delay = Number(packet?.pts_time) - Number(packet?.dts_time);
+    if (!Number.isFinite(delay) || delay < 0) {
+      throw new Error('Cannot read the first frame of a video rendition');
+    }
+    return Math.round(delay * 1e6) / 1e6;
+  }
+
+  /** The `CODECS` entry of a locally encoded H.264 rendition, from its own stream. */
+  private async probeAvcCodec(encodedPath: string): Promise<string> {
+    const chunks: Buffer[] = [];
+    const run = await runFfmpeg(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=profile,level',
+        '-print_format',
+        'json',
+        encodedPath,
+      ],
+      {
+        timeoutMs: VIDEO_PROBE_TIMEOUT_MS,
+        maxStdoutBytes: VIDEO_PROBE_MAX_BYTES,
+        onStdout: (chunk) => chunks.push(chunk),
+      },
+    );
+    if (run.code !== 0 || run.overflowed) throw videoProcessError('Codec probe', run, false);
+    const stream = (JSON.parse(Buffer.concat(chunks).toString()) as FFprobeMetadata).streams?.[0];
+    return avcCodecString(stream?.profile, stream?.level);
+  }
+
+  /**
+   * One audio stream of the source as an HLS audio rendition: AAC-LC at the
+   * audio ladder's 128 kb/s rung and 48 kHz, stereo at most, cut into the video
+   * ladder's segment length so a player switches either at the same instants.
+   * Segments are stored next to the playlist under the names it lists, and the
+   * playlist last (a stored playlist never lists a missing segment).
+   *
+   * The stream starts where the video renditions do (`tsOffsetSeconds`: their
+   * frame-reorder delay, see `probeFirstFrameDelay`) and, when it is shorter
+   * than the video, ends with silence at the video's length (`audioTrackFilter`):
+   * every rendition of a master covers the same time.
+   */
+  private async encodeAudioTrackRendition(
+    source: string,
+    tempDir: string,
+    track: AudioTrackProbe,
+    label: string,
+    sha256: string,
+    visibility: FileVisibility,
+    profile: string,
+    root: string | undefined,
+    durationSec: number | undefined,
+    tsOffsetSeconds: number,
+  ): Promise<NewFileVariant> {
+    const type = audioTrackVariantType(track.index);
+    const channels = Math.min(track.channels ?? 2, 2);
+    const input = videoInput(source);
+    const playlistPath = path.join(tempDir, `stream_${type}.m3u8`);
+    const run = await runFfmpeg(
+      ffmpegPath,
+      [
+        '-nostdin',
+        ...input.args,
+        '-map',
+        `0:a:${track.index}`,
+        '-vn',
+        '-sn',
+        '-dn',
+        '-c:a',
+        'aac',
+        '-profile:a',
+        'aac_low',
+        '-b:a',
+        AUDIO_TRACK_RUNG.bitrate,
+        '-ac',
+        String(channels),
+        '-ar',
+        String(AUDIO_SAMPLE_RATE),
+        '-af',
+        audioTrackFilter(durationSec),
+        '-output_ts_offset',
+        tsOffsetSeconds.toFixed(6),
+        '-f',
+        'hls',
+        '-hls_time',
+        String(VIDEO_SEGMENT_SECONDS),
+        '-hls_playlist_type',
+        'vod',
+        '-hls_list_size',
+        '0',
+        '-hls_segment_type',
+        'mpegts',
+        '-hls_flags',
+        'independent_segments',
+        '-hls_segment_filename',
+        path.join(tempDir, `segment_${type}_%03d.ts`),
+        '-y',
+        playlistPath,
+      ],
+      { timeoutMs: audioFfmpegTimeoutMs(durationSec), inputFilePath: input.inputFilePath },
+    );
+    if (run.code !== 0)
+      throw videoProcessError(`Audio track ${track.index}`, run, Boolean(input.inputFilePath));
+    const key = this.generateVariantKey(sha256, type, 'm3u8', visibility, profile, root);
+    const playlist = await fs.promises.readFile(playlistPath);
+    const segments = mediaPlaylistSegments(playlist.toString());
+    if (segments.length === 0) throw new Error(`Audio track ${track.index} has no segments`);
+    const segmentMetrics = await mapWithConcurrency(
+      segments,
+      HLS_SEGMENT_UPLOAD_CONCURRENCY,
+      async (segment) => {
+        const segmentPath = path.join(tempDir, segment.uri);
+        const stat = await fs.promises.stat(segmentPath);
+        await this.s3Service.uploadFile(playlistSiblingKey(key, segment.uri), segmentPath, {
+          contentType: 'video/mp2t',
+          cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+        });
+        await fs.promises.unlink(segmentPath);
+        return { duration: segment.duration, bytes: stat.size };
+      },
+    );
+    await this.s3Service.uploadBuffer(key, playlist, {
+      contentType: 'application/vnd.apple.mpegurl',
+      cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+    });
+    const measured = measureBandwidth(segmentMetrics, AUDIO_TRACK_RUNG.bitsPerSecond);
+    return {
+      type,
+      key,
+      readyAt: new Date(),
+      metadata: {
+        format: 'hls',
+        kind: 'audio-track',
+        trackIndex: track.index,
+        ...(track.language ? { language: track.language } : {}),
+        label,
+        default: track.default,
+        channels,
+        bitrate: AUDIO_TRACK_RUNG.bitrate,
+        // Seconds the rendition is shifted to share the video renditions' timeline.
+        tsOffset: tsOffsetSeconds,
+        bandwidth: measured.peak,
+        averageBandwidth: measured.average,
+        codec: 'aac',
+        codecs: AUDIO_HLS_CODECS,
+        segments: segments.length,
+        encodingProfile: VIDEO_RENDITION_PROFILE,
+      },
+    };
   }
 
   /**

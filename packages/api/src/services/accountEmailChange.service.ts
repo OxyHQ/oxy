@@ -13,7 +13,7 @@
  * Either way every code the old address could still use goes, so a sign-in
  * already mailed there cannot finish.
  */
-import { and, count, eq, ne, sql } from 'drizzle-orm';
+import { and, count, eq, ne, sql } from '@oxy.so/db/drizzle';
 import {
   EMAIL_ACCOUNTS_MAX,
   SIGN_IN_ERROR_CODES,

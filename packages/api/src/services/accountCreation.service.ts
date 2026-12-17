@@ -33,7 +33,7 @@ import {
 import { accountAcquisition } from '../db/schema/accountAcquisition';
 import { usernameSchemaForAccountKind, type CreateOrganization } from '@oxy.so/contracts';
 import { isUniqueViolation } from '@oxy.so/db';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { publicColumns } from '@oxy.so/db/assert';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { notifications } from '../db/schema/notifications';

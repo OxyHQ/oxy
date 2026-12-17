@@ -5,7 +5,7 @@ import express from 'express';
 import type http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { OxyServices } from '@oxy.so/core';
 import {
   createNativeAuthStateStore,

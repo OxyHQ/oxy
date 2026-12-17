@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 
 const mockTransportFetch = jest.fn();
 const mockDispose = jest.fn();

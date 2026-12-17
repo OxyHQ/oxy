@@ -38,7 +38,7 @@
  * or an approval signs in at most once.
  */
 import crypto from 'node:crypto';
-import { and, asc, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, or, sql } from '@oxy.so/db/drizzle';
 import {
   EMAIL_ACCOUNTS_MAX,
   EMAIL_SIGNIN_CHOICE_TTL_MS,

@@ -6,16 +6,14 @@
 import OxyCore
 import OxyDeviceSession
 
-/// The Oxy API's base URL, the one every Oxy app signs in on.
-public let OXY_API_URL = "https://api.oxy.so"
-
 /// Each request's timeout (`HttpService`'s `DEFAULT_REQUEST_TIMEOUT_MS`, 5 s): a stalled endpoint
 /// surfaces quickly, and the cold boot's network steps stay under its 12 s limit.
 public let OXY_REQUEST_TIMEOUT_SECONDS = 5.0
 
-/// The base URL `text` configures: `text` as an absolute URL, or none when it is not one. Only an absent setting is the Oxy API
-/// (every `baseURL:` and `apiURL:` parameter defaults to `OXY_API_URL`); a configured URL that does not parse is never replaced
-/// by it. Why: it was, silently, so a misconfigured app and a test's unreachable URL (`http://127.0.0.1:65536`) asked production.
+/// The base URL `text` configures: `text` as an absolute URL, or none when it is not one. There is no default: the app hands
+/// `OxyAccount` its build's (`bloom.json`'s `config`, `BuildConfig.oxyApi`, Bloom ADR 0012), and every `baseURL:` and `apiURL:`
+/// below is that one. A configured URL that does not parse stops loudly, never replaced by production. Why: a default was
+/// production in every build, debug ones too, and a misconfigured app or a test's unreachable URL silently asked it.
 public func oxyBaseURL(_ text: String) -> URL? {
   URL.parse(text)
 }
@@ -24,7 +22,7 @@ public func oxyBaseURL(_ text: String) -> URL? {
 /// the mint or the host is built (`HttpAuthTransport`, `HttpDeviceTokenMinter`, `OxyWebHost`, `OxyNativeHost`, so `OxyAccount`):
 /// a misconfiguration is found at start, never sent elsewhere.
 func oxyHTTPClient(_ baseURL: String) -> HTTPClient {
-  HTTPClient(baseURL: oxyBaseURL(baseURL) ?? fatal("OxyClient: the API base URL \"\(baseURL)\" is not an absolute URL; configure a URL, or none for \(OXY_API_URL)")).timeout(.seconds(OXY_REQUEST_TIMEOUT_SECONDS))
+  HTTPClient(baseURL: oxyBaseURL(baseURL) ?? fatal("OxyClient: the API base URL \"\(baseURL)\" is not an absolute URL")).timeout(.seconds(OXY_REQUEST_TIMEOUT_SECONDS))
 }
 
 func httpMethod(_ name: String) -> HTTPMethod {
@@ -66,7 +64,7 @@ func jsonBody(_ text: String) -> JSONValue? {
 public struct HttpAuthTransport: AuthTransport {
   let client: HTTPClient
 
-  public init(baseURL: String = OXY_API_URL) {
+  public init(baseURL: String) {
     self.client = oxyHTTPClient(baseURL)
   }
 
@@ -89,7 +87,7 @@ public struct HttpAuthTransport: AuthTransport {
 public struct HttpDeviceTokenMinter: DeviceTokenMinter {
   let client: HTTPClient
 
-  public init(baseURL: String = OXY_API_URL) {
+  public init(baseURL: String) {
     self.client = oxyHTTPClient(baseURL)
   }
 
@@ -161,7 +159,7 @@ func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValu
 /// never throws. `session` comes before the optional `json`: a TypeScript declaration takes no
 /// required parameter after an optional one.
 @MainActor
-public func authenticatedSend(_ method: HTTPMethod, _ path: String, session: OxySession, json: JSONValue? = none, baseURL: String = OXY_API_URL) async -> AuthReply {
+public func authenticatedSend(_ method: HTTPMethod, _ path: String, session: OxySession, json: JSONValue? = none, baseURL: String) async -> AuthReply {
   let first = await authenticatedAttempt(method, path, json, session, baseURL)
   if case .answered(let status, _, _) = first {
     if status == 401 {
@@ -176,6 +174,6 @@ public func authenticatedSend(_ method: HTTPMethod, _ path: String, session: Oxy
 /// An authenticated `GET path`: its payload, out of the `{ data }` envelope; a failure throws its
 /// `SignInFailure`.
 @MainActor
-public func authenticatedGet(_ path: String, session: OxySession, baseURL: String = OXY_API_URL) async throws -> JSONValue? {
+public func authenticatedGet(_ path: String, session: OxySession, baseURL: String) async throws -> JSONValue? {
   try authPayload(await authenticatedSend(.get, path, session: session, baseURL: baseURL))
 }

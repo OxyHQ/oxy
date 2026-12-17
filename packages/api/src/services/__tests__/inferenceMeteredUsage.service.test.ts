@@ -27,7 +27,7 @@ import {
 import * as economicsConfig from '../../config/inferenceEconomicPolicy';
 import { applicationInferenceLimits } from '../../db/schema/applicationInferenceLimits';
 import { readMeteredCapacity } from '../inferenceCapacity.service';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import {
   INFERENCE_ECONOMIC_POLICY_VERSION,

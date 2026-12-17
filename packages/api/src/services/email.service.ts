@@ -26,7 +26,7 @@ import {
   sql,
   type SQL,
   type SQLWrapper,
-} from 'drizzle-orm';
+} from '@oxy.so/db/drizzle';
 import type {
   EmailFilterActionType,
   EmailFilterConditionField,

@@ -4,7 +4,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, randomUUID, generateKeyPairSync } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { deriveSecp256k1PublicKey } from '@oxy.so/protocol/secp256k1';
 import { OxyServices } from '@oxy.so/core';
 import { signInAgentAccount } from '@oxy.so/core/server';

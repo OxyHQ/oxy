@@ -204,7 +204,7 @@ import {
   USER_MEDIA_MAX_BYTES,
   isAllowedCacheMime,
 } from '../constants/federationCache';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications, users } from '../db/schema';
 import { resolveFileHasAudio, resolveFileMediaMetadata } from '../utils/fileMediaMetadata';
@@ -3797,6 +3797,44 @@ router.post(
  *                           Whether a video has an audio track, from the probe of
  *                           its original. ABSENT until the video was probed, and
  *                           for every file that is not a video.
+ *                       audioTracks:
+ *                         type: array
+ *                         description: >
+ *                           A video's audio tracks, from the probe of its original,
+ *                           in stream order: ABSENT until it was probed, for a
+ *                           silent video and for every file that is not a video.
+ *                           A video with two or more tracks is packaged with each
+ *                           as an HLS alternative rendition (`EXT-X-MEDIA`
+ *                           `TYPE=AUDIO`), so a player lists and switches them
+ *                           from the master playlist itself; a video with one has
+ *                           it muxed into every rendition.
+ *                         items:
+ *                           type: object
+ *                           properties:
+ *                             index:
+ *                               type: integer
+ *                               description: >
+ *                                 Position among the source's audio streams, from 0.
+ *                                 Two tracks may share a language: key by index.
+ *                             language:
+ *                               type: [string, "null"]
+ *                               description: >
+ *                                 BCP 47 tag (`en`, `es`, `pt-BR`), or null when the
+ *                                 source does not say.
+ *                             label:
+ *                               type: string
+ *                               description: >
+ *                                 Display label: the stream's title, else its
+ *                                 language's name. Unique within the video.
+ *                             default:
+ *                               type: boolean
+ *                               description: The track a player starts with; exactly one is true.
+ *                             inMaster:
+ *                               type: boolean
+ *                               description: >
+ *                                 Whether the HLS master lists this track as an
+ *                                 `EXT-X-MEDIA` rendition. False for a single-track
+ *                                 video and until the rendition is ready.
  *                       hlsReadyAt:
  *                         type: string
  *                         format: date-time
@@ -4540,7 +4578,9 @@ function serializePlaySession(row: FilePlaySessionRow, file: FileRecord | null, 
  *       | `hls_360p` | `hls_720p` | `hls_1080p`): the master lists only those,
  *       and any other rung's playlist, segment or key is 404 for this session
  *       (409 `STREAM_RENDITIONS_NOT_READY` when the file has none of them
- *       ready); omitted, the whole ladder. The file must be the calling
+ *       ready); omitted, the whole ladder. A video's audio tracks
+ *       (`hls_audio_<index>`, ADR 0075) are never limited: they are languages,
+ *       not qualities, and stay in the master and in `renditions`. The file must be the calling
  *       application's own, or a person's file the application may read (it
  *       stored it for them, or they attached it to it, and did not revoke
  *       that — `files:linked:read`); anything else is 404, like no file. 409
@@ -4578,7 +4618,9 @@ router.post(
       throw new ApiError(409, 'This file has no streaming renditions yet', 'STREAM_NOT_READY');
     }
     const renditions = normalizeRenditionAllowList(body.renditions);
-    if (renditions && readyRenditions(file, new Set(renditions)).length === 0) {
+    const asked = renditions ? new Set<string>(renditions) : null;
+    // Audio tracks are always served, so only a requested rung counts as ready.
+    if (asked && !readyRenditions(file, asked).some((variant) => asked.has(variant.type))) {
       throw new ApiError(
         409,
         'None of the requested renditions is ready for this file',

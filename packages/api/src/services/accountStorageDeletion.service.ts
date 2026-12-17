@@ -28,7 +28,7 @@
  * record that uses them, so the archive does not fail on them.
  */
 
-import { and, eq, inArray, notExists, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, notExists, or, sql } from '@oxy.so/db/drizzle';
 import type { Transaction } from '../config/postgres';
 import { stripPublicPrefix } from '../config/cdn';
 import { variantStorageRoot, videoStorageRoots } from '../utils/variant-storage-roots';

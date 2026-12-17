@@ -26,7 +26,7 @@
  * per account.
  */
 import { Router, type Response } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import {
   SIGN_IN_ERROR_CODES,
   emailChangeStartRequestSchema,

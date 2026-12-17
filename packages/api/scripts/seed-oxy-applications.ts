@@ -84,7 +84,7 @@
 
 import crypto from 'node:crypto';
 import { scopeSeedMain } from '../src/scripts/seedOxyApplicationScopes';
-import { and, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, ne, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import {
   applicationCredentials,

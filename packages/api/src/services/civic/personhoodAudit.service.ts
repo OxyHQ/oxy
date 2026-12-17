@@ -18,7 +18,7 @@
  * the same unref'd-interval guard.
  */
 
-import { and, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
 import { validationRequests } from '../../db/schema/validationRequests';

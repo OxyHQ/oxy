@@ -21,8 +21,8 @@
  * `app_updates.ts` for why that costs the manifest path nothing.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, primaryKey, text } from '@oxy.so/db/drizzle/pg-core';
 import { appUpdates } from './appUpdates';
 import { SHA256_HEX_PATTERN, updateAssets } from './updateAssets';
 

@@ -1,6 +1,6 @@
 import { timestamptz } from '@oxy.so/db';
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { mentionBoostCheckoutIntents } from './mentionBoostCheckoutIntents';
 
 export const mentionBoostWithdrawals = pgTable(

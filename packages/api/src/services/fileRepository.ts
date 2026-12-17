@@ -54,7 +54,7 @@ import {
   or,
   sql,
   type SQL,
-} from 'drizzle-orm';
+} from '@oxy.so/db/drizzle';
 import { qualified } from '@oxy.so/db';
 import fileCache from '../utils/fileCache';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';

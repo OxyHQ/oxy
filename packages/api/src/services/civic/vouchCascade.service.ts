@@ -47,7 +47,7 @@
  * them; its `reason` says what happened and how to appeal.
  */
 
-import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
 import { ethosTransactions } from '../../db/schema/ethosTransactions';

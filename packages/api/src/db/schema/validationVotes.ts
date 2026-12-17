@@ -15,7 +15,7 @@
  * normalisations are representation-only. See that module's header.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   check,
   doublePrecision,
@@ -24,7 +24,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { createdAt, generatedId, inList } from '@oxy.so/db';
 import { signedRecords } from './signedRecords';

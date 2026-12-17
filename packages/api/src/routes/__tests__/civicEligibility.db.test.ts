@@ -12,7 +12,7 @@ jest.mock('../../middleware/rateLimiter', () => ({
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { signServiceTokenEd25519 } from '../../config/serviceTokenSigning';
 import { CROWDSOURCE_APPLICATION_ID } from '../../config/firstPartyApplications';

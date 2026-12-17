@@ -30,6 +30,11 @@
     "socialImageAlt": "A woman reviews her Oxy identity and account settings on a tablet.",
     "platforms": { "web": true },
   },
+  // The build's configuration (Bloom ADR 0012), read as `BuildConfig.<name>`: where Oxy's API is. Production in every build, as
+  // every Oxy app signs in on it (a local API is the same name with a `debug` value, and `web.security.connect` naming it).
+  "config": {
+    "oxyApi": "https://api.oxy.so",
+  },
   "dependencies": {
     "Bloom": "3.0.0",
     // BloomUI (AppShell, Sidebar) from the Bloom checkout beside oxy's (OxyHQ/Bloom/ui).

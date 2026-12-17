@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { ageInYears } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { eeaRegionOf, type Region } from '../../config/eeaResidency';
 import { getDb } from '../../config/postgres';
 import { creditPackCheckoutIntents } from '../../db/schema/creditPackCheckoutIntents';

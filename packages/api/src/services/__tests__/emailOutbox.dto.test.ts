@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { emailOutbox, type EmailOutboxPayload } from '../../db/schema/emailOutbox';
 import { mailboxes } from '../../db/schema/mailboxes';

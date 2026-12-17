@@ -1,7 +1,7 @@
 import { getEquivalentUserIds } from '../services/externalIdentityRegistry.service';
 import express from 'express';
-import { and, eq, inArray } from 'drizzle-orm';
-import type { PgColumn } from 'drizzle-orm/pg-core';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
+import type { PgColumn } from '@oxy.so/db/drizzle/pg-core';
 import { getDb } from '../config/postgres';
 import { blocks } from '../db/schema/blocks';
 import { restrictions } from '../db/schema/restrictions';

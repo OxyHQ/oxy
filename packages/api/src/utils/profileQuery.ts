@@ -20,7 +20,7 @@ import { organizationProfiles } from '../db/schema/organizationProfiles';
  * `is not null and <> ''` rather than just `is not null`.
  */
 
-import { and, eq, gte, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, isNull, ne, or, sql, type SQL } from '@oxy.so/db/drizzle';
 import { federatedUsernameFromUpstreamUrl } from '@oxy.so/federation';
 import { blueskyAcctFromHandle } from '../services/federation/handles';
 import { qualified } from '@oxy.so/db';

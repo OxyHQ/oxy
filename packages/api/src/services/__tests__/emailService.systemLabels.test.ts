@@ -28,7 +28,7 @@ jest.mock('../emailPushDelivery.service', () => ({ sendInboxEmailPush: jest.fn()
 jest.mock('../assetServiceSingleton', () => ({ assetService: {} }));
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { labels } from '../../db/schema/labels';
 import { mailboxes } from '../../db/schema/mailboxes';

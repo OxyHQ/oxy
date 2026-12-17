@@ -19,6 +19,7 @@
 
 import { buildCdnUrl, isServedPublicly } from '../config/cdn';
 import type { FileRecord, FileVariantRecord } from '../types/file.types';
+import { audioTracksForWire, type AudioTrackWire } from './videoAudioTracks';
 
 export const CAPTION_VARIANT_PREFIX = 'captions_';
 
@@ -293,9 +294,19 @@ export function customPosterForWire(
  * poster keeps exactly its previous shape.
  */
 export function videoExtrasForWire(
-  file: Pick<FileRecord, 'id' | 'mime' | 'variants' | 'visibility' | 'status'>,
-): { captions?: CaptionTrackWire[]; posterRevision?: string; posterUrl?: string } {
+  file: Pick<FileRecord, 'id' | 'mime' | 'metadata' | 'variants' | 'visibility' | 'status'>,
+): {
+  captions?: CaptionTrackWire[];
+  audioTracks?: AudioTrackWire[];
+  posterRevision?: string;
+  posterUrl?: string;
+} {
   if (!file.mime.startsWith('video/')) return {};
   const captions = captionTracksForWire(file);
-  return { ...(captions.length > 0 ? { captions } : {}), ...customPosterForWire(file) };
+  const audioTracks = audioTracksForWire(file);
+  return {
+    ...(captions.length > 0 ? { captions } : {}),
+    ...(audioTracks.length > 0 ? { audioTracks } : {}),
+    ...customPosterForWire(file),
+  };
 }

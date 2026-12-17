@@ -72,8 +72,16 @@
  * would admit unlimited duplicates, because Postgres treats NULLs as distinct.
  */
 
-import { sql } from 'drizzle-orm';
-import { bigint, check, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  bigint,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  uniqueIndex,
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList } from '@oxy.so/db';
 import { applicationCredentials } from './applicationCredentials';
 import { applications } from './applications';

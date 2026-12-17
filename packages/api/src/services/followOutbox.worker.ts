@@ -57,7 +57,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
-import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or, sql } from '@oxy.so/db/drizzle';
 import { getEnvBoolean } from '../config/env';
 import { getDb, type Database } from '../config/postgres';
 import {

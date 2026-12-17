@@ -1,6 +1,6 @@
 import { isSupervised } from './supervisionPolicy.service';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { and, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from '@oxy.so/db/drizzle';
 import {
   issueMcpAccessToken,
   validateMcpAccessTokenClaims,

@@ -88,7 +88,7 @@
  * it later does not make the old rows unreadable.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { getDb } from '../config/postgres';
 import { inferenceTokenAnomalies } from '../db/schema/inferenceTokenAnomalies';

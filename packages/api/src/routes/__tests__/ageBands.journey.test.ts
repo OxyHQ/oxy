@@ -57,7 +57,7 @@ jest.mock('../../utils/graphCache', () => ({
   default: { get: jest.fn(), set: jest.fn(), invalidate: jest.fn() },
 }));
 
-import { and, eq as equals } from 'drizzle-orm';
+import { and, eq as equals } from '@oxy.so/db/drizzle';
 import { DATE_OF_BIRTH_REFUSALS } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';

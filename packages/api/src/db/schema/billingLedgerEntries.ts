@@ -109,8 +109,16 @@
  * on the entry would be a thing to keep in sync, not a thing to read.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList } from '@oxy.so/db';
 import { billingInvoices } from './billingInvoices';
 import { currencyCode, currencyCodeCheck, exactAmount } from './ledgerColumns';

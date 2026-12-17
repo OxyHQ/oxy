@@ -9,7 +9,7 @@
  * as off) for this person ({@link isEthosScoringEnabledFor}), nothing is limited.
  */
 
-import { and, asc, eq, gte } from 'drizzle-orm';
+import { and, asc, eq, gte } from '@oxy.so/db/drizzle';
 
 import type { Database } from '../config/postgres';
 import { followRelationships } from '../db/schema/followRelationships';

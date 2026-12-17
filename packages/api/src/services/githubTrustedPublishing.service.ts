@@ -22,7 +22,7 @@
  * never be more, whatever else the application holds.
  */
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import { isUniqueViolation } from '@oxy.so/db';
 import { getDb } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';

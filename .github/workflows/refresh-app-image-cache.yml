@@ -45,7 +45,7 @@ on:
         type: string
         default: linux/arm64
       buildkit_image:
-        description: Pinned moby/buildkit image for the buildx builder; empty for the action's default.
+        description: Not read any more (kept so callers that pass it keep working); the builder is OxyHQ/oxy/.github/actions/buildx's.
         type: string
         default: ''
       timeout_minutes:
@@ -76,9 +76,9 @@ jobs:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: ${{ inputs.buildkit_image != '' && format('image={0}', inputs.buildkit_image) || '' }}
+        # Nothing through Docker Hub's login: the shared builder's image and base images come from
+        # mirror.gcr.io (.github/actions/buildx). `buildkit_image` is no longer read.
+        uses: OxyHQ/oxy/.github/actions/buildx@main
 
       - name: Refuse unreviewed image build inputs
         id: reviewed

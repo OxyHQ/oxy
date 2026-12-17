@@ -8,7 +8,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications, users } from '../../db/schema';
 import { resolveReferenceApplicationId } from '../fileReference.service';

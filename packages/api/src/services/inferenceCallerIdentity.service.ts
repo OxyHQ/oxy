@@ -1,6 +1,6 @@
 /** Shared caller authentication only; no model, price, pilot or ledger decisions. */
 import type { Request } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { isMachineCredentialLaneEnabled } from '../config/rolloutFlags';
 import { OXY_API_AUDIENCE, type ServiceTokenAudience } from '../config/serviceTokenAudiences';

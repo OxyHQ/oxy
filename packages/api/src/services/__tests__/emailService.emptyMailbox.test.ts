@@ -22,7 +22,7 @@ jest.mock('../assetServiceSingleton', () => ({ assetService: { unlinkFile: jest.
 
 import { randomUUID } from 'node:crypto';
 import { uuidv7 } from '@oxy.so/db';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { insertMessageRow } from '../../../test-support/messageRows';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { messages } from '../../db/schema/messages';

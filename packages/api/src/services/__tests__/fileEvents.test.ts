@@ -16,7 +16,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { verifyFileEventSignature } from '@oxy.so/core/server';
 
 jest.mock('../variantService', () => ({

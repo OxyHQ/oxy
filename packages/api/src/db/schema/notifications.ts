@@ -25,8 +25,8 @@
  * removes it without a cleanup job.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, boolean, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, boolean, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 import {
   OXY_NOTIFICATION_ENTITY_TYPES,

@@ -181,7 +181,7 @@
  * `numeric`, which `postgres.js` decodes as a string either way.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import type {
   LedgerAccount,

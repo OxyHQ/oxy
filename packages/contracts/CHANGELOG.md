@@ -1,5 +1,12 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.29.0
+
+Additive exports; one rule is looser (docs/moderation/legal-flows-design.md §2.4–2.5).
+
+- **Authority orders can be held.** `AUTHORITY_ORDER_STATES` gains `pending_verification` (the sender is not verified) and `needs_information` (the order lacks an art. 9(2) / 10(2) element); `AUTHORITY_VERIFICATION_STATUSES`, `AUTHORITY_ORDER_ELEMENTS` (what an order must state, with the words of the reply), `AUTHORITY_CALLBACK_CONTACT_SOURCES`, and the error codes `AUTHORITY_ORDER_NOT_AWAITING_INFORMATION`, `AUTHORITY_NOT_REGISTERED_FOR_CALLBACK`, `AUTHORITY_ALREADY_REGISTERED`, `AUTHORITY_ORDER_NOT_PENDING`.
+- `authorityOrderCreateSchema` takes every art. 9(2) element as optional (an order missing one is held and the sender told, not refused with a 400), no longer defaults the territorial scope, and gains `redress` and `issuingAuthority`. New: `authorityOrderSupplementSchema`, `authorityRegisterSchema`, `authorityCallbackSchema` (strict: it cannot name a contact), `authorityRejectSchema`; `AuthorityOrderView` gains `missing` and `verification`.
+
 ## 7.28.0
 
 Additive exports only (docs/moderation/legal-flows-design.md §2).

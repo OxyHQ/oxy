@@ -1,8 +1,8 @@
 /** Permanent admission barrier for an explicitly migrated application/environment population.
  * Existing settlements remain owned by Oxy. No expiry or automatic reversal.
  */
-import { sql } from 'drizzle-orm';
-import { check, pgTable, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, pgTable, text, unique, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

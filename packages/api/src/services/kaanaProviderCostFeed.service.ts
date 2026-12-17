@@ -27,7 +27,7 @@ import { integerCheck, isoDateTime, utf16MaxLength, utf16MinLength } from '@oxy.
  */
 
 import { createHash, sign } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { usageUnitSchema, type UsageUnit } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';

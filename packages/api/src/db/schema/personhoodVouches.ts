@@ -21,8 +21,8 @@
  * freezing it here would make that decision unchangeable without a migration.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, updatedAt } from '@oxy.so/db';
 import { signedRecords } from './signedRecords';
 import { users } from './users';

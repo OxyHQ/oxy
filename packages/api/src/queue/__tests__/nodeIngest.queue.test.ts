@@ -39,9 +39,13 @@ jest.mock('../../utils/logger', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
 
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { USER_NODE_MODES, USER_NODE_STATUSES, userNodes } from '../../db/schema/userNodes';
+import {
+  type USER_NODE_MODES,
+  type USER_NODE_STATUSES,
+  userNodes,
+} from '../../db/schema/userNodes';
 import { users } from '../../db/schema/users';
 import { NODE_INGEST_SWEEP_BATCH } from '../../utils/nodes.constants';
 import { enqueueNodeIngest, sweepPullNodes } from '../nodeIngest.queue';

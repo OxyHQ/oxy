@@ -17,7 +17,7 @@
  * characters typed on two keyboards are the same password.
  */
 import crypto from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { SIGN_IN_ERROR_CODES } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { userPasswords } from '../db/schema/userPasswords';

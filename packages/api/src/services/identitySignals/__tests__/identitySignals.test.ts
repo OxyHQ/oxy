@@ -5,7 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { CrowdSourceApiError } from '@crowdsource.you/core';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { eeaRegionOf } from '../../../config/eeaResidency';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { externalIdentities } from '../../../db/schema/externalIdentities';

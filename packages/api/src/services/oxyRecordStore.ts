@@ -37,7 +37,7 @@
  * implemented here.)
  */
 
-import { and, asc, desc, eq, gt, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, sql, type SQL } from '@oxy.so/db/drizzle';
 import { oxySignedRecordTypeSchema, type SignedRecordEnvelope } from '@oxy.so/contracts';
 import type { AppendOutcome, ChainHead, RecordStore } from '@oxy.so/protocol';
 import { getDb } from '../config/postgres';

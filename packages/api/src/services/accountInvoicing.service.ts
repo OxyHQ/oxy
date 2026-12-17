@@ -39,7 +39,7 @@
  * prevented by care.
  */
 
-import { and, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, lt, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { billingInvoiceSchema, type BillingInvoice } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';

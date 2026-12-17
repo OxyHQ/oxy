@@ -10,7 +10,7 @@
  * Env: DATABASE_URL (required), BATCH_SIZE (default 500), DRY_RUN=true.
  */
 import { deriveTrustLevel } from '@oxy.so/contracts';
-import { eq, gt } from 'drizzle-orm';
+import { eq, gt } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { ethosBalances } from '../db/schema/ethosBalances';
 import { users } from '../db/schema/users';

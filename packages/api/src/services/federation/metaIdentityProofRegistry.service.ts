@@ -1,4 +1,4 @@
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { externalIdentities, externalIdentityActors } from '../../db/schema/externalIdentities';
 import type { ObservedInstagramProfile } from './metaFirstPartyProof.service';

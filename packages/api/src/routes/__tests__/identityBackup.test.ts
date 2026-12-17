@@ -38,7 +38,7 @@ import express from 'express';
 import type http from 'http';
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 /** The account each request authenticates as. Set per test. */
 let currentUserId = '';

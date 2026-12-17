@@ -10,11 +10,27 @@
 
 import express, { type Request, type Response } from 'express';
 import { z } from 'zod';
-import { authorityOrderCreateSchema, type AuthorityOrderCreate } from '@oxy.so/contracts';
-import { eq } from 'drizzle-orm';
+import {
+  authorityCallbackSchema,
+  authorityOrderCreateSchema,
+  authorityOrderSupplementSchema,
+  authorityRegisterSchema,
+  authorityRejectSchema,
+  type AuthorityCallback,
+  type AuthorityOrderCreate,
+  type AuthorityOrderSupplement,
+  type AuthorityRegister,
+  type AuthorityReject,
+} from '@oxy.so/contracts';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema';
-import { authMiddleware, type AuthRequest } from '../middleware/auth';
+import {
+  authMiddleware,
+  serviceAuthMiddleware,
+  type AuthRequest,
+  type ServiceAuthRequest,
+} from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';
 import { OXY_API_HOSTS } from '../services/contentClaims/contentClaimUrls';
@@ -27,7 +43,14 @@ import {
   submitAuthorityOrder,
 } from '../services/legalModeration/authorityOrders.service';
 import { asyncHandler } from '../utils/asyncHandler';
-import { UnauthorizedError } from '../utils/error';
+import {
+  recordCallback,
+  registerAuthority,
+  rejectOrder,
+  supplementOrder,
+} from '../services/legalModeration/authorityOrderVerification.service';
+import { ForbiddenError, UnauthorizedError } from '../utils/error';
+import { hasServiceAuthority } from '../utils/serviceAuthority';
 
 const router = express.Router();
 
@@ -63,11 +86,80 @@ function apiHostsFor(req: Request): string[] {
   ];
 }
 
+/** The scope an external service needs to verify authorities (Oxy's own services hold it). */
+export const AUTHORITY_VERIFY_SCOPE = 'authority-orders:verify';
+
+const verifierLimiter = rateLimit({
+  prefix: 'rl:authority-orders:verify:',
+  windowMs: 60 * 1000,
+  max: 60,
+});
+
+/** The verifying service's identity; 403 for anything that is not a first-party service (or one granted the scope). */
+function verifier(req: ServiceAuthRequest): string {
+  const principal = req.serviceApp;
+  if (!principal?.appId) throw new UnauthorizedError('This endpoint requires a service credential');
+  if (!hasServiceAuthority(principal, AUTHORITY_VERIFY_SCOPE)) {
+    throw new ForbiddenError(`Missing required scope: ${AUTHORITY_VERIFY_SCOPE}`);
+  }
+  return `service:${principal.appId}`;
+}
+
+// ---- Verification (first-party services only; no staff queue) ---------------------------------
+// Declared before `/:id` so `internal` is never read as an order id.
+
+/**
+ * Register an authority Oxy did not know, once verified: its published contact page, its own mailbox
+ * domains. Orders from its mailboxes that were waiting are re-checked (the callback is still required).
+ */
+router.post(
+  '/internal/authorities',
+  verifierLimiter,
+  serviceAuthMiddleware,
+  validate({ body: authorityRegisterSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    verifier(req);
+    res.set('Cache-Control', 'no-store');
+    res.status(201).json(await registerAuthority(req.body as AuthorityRegister));
+  }),
+);
+
+/**
+ * Record that a callback through the authority's PUBLISHED contact confirmed an order. The contact is
+ * the registry's: a body that names one is refused.
+ */
+router.post(
+  '/internal/:id/callback',
+  verifierLimiter,
+  serviceAuthMiddleware,
+  validate({ params: idParams, body: authorityCallbackSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    const actor = verifier(req);
+    res.set('Cache-Control', 'no-store');
+    res.json(await recordCallback(String(req.params.id), req.body as AuthorityCallback, actor));
+  }),
+);
+
+/** The sender could not be verified: the order ends, nothing was applied. */
+router.post(
+  '/internal/:id/reject',
+  verifierLimiter,
+  serviceAuthMiddleware,
+  validate({ params: idParams, body: authorityRejectSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    const actor = verifier(req);
+    await rejectOrder(String(req.params.id), req.body as AuthorityReject, actor);
+    res.set('Cache-Control', 'no-store');
+    res.json({ rejected: true });
+  }),
+);
+
 /**
  * Send an order. Applied at once; the response is the order with what became of each target.
  * @response 200 AuthorityOrderView The order (a resubmission of the same `orderReference` answers with the same one).
  * @response 400 Error The order is malformed.
- * @response 403 Error `AUTHORITY_NOT_REGISTERED` or `AUTHORITY_ORDER_KIND_NOT_ALLOWED`.
+ * @response 403 Error `AUTHORITY_ORDER_KIND_NOT_ALLOWED`, or no mailbox to acknowledge at.
+ * An order from an authority Oxy does not know is accepted and HELD (`pending_verification`).
  */
 router.post(
   '/',
@@ -120,6 +212,28 @@ router.get(
   asyncHandler(async (req: AuthRequest, res: Response) => {
     res.set('Cache-Control', 'no-store');
     res.json(await readOrderInformation(String(req.params.id), await operatorOf(req)));
+  }),
+);
+
+/**
+ * Complete an order that was held for missing elements (`needs_information`); it resumes by itself.
+ * @response 409 Error `AUTHORITY_ORDER_NOT_AWAITING_INFORMATION`.
+ */
+router.post(
+  '/:id/supplement',
+  authMiddleware,
+  orderLimiter,
+  validate({ params: idParams, body: authorityOrderSupplementSchema }),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(
+      await supplementOrder(
+        String(req.params.id),
+        await operatorOf(req),
+        req.body as AuthorityOrderSupplement,
+        { apiHosts: apiHostsFor(req) },
+      ),
+    );
   }),
 );
 

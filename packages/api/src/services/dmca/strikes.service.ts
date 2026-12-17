@@ -9,7 +9,7 @@
  * warning), never silently.
  */
 
-import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from '@oxy.so/db/drizzle';
 import type { StatementOfReasonsCreate } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../../config/postgres';
 import { accountLimitations, copyrightStrikes, type CopyrightStrikeRow } from '../../db/schema';

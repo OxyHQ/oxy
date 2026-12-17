@@ -31,8 +31,8 @@
  * that owns the concept.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, jsonb, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, jsonb, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { followNamespaces } from './followNamespaces';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';

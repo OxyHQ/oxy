@@ -25,7 +25,7 @@ import {
   type FederationFollowChange,
   type FederationFollowState,
 } from '@oxy.so/contracts';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from '@oxy.so/db/drizzle';
 import express from 'express';
 import request from 'supertest';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

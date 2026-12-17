@@ -22,7 +22,7 @@
  *    up on instead of looping.
  */
 
-import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or, sql } from '@oxy.so/db/drizzle';
 import { type DatabaseOrTransaction, getDb } from '../config/postgres';
 import { FEDERATION_MEDIA_CACHE_PURPOSE } from '../constants/federationCache';
 import { fileRenditionRequests } from '../db/schema';

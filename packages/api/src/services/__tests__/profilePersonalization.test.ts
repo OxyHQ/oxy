@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { billingSubscriptions, subscriptions, users } from '../../db/schema';
 import { randomUUID } from 'node:crypto';

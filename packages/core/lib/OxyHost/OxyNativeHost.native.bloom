@@ -1,6 +1,6 @@
 // The Oxy session of a native app (Android, iOS), wired: what a Bloom app creates once at launch.
 //
-//     let host = OxyNativeHost(clock: { Date.now.millisecondsSince1970 })
+//     let host = OxyNativeHost(apiURL: BuildConfig.oxyApi, clock: { Date.now.millisecondsSince1970 })
 //     await host.session.connect()
 //     let outcome = await bootJoiningDevice(session: host.session, store: host.store, broker: host.broker)
 //
@@ -27,7 +27,7 @@ public final class OxyNativeHost {
   public let auth: OxyAuth
   public let apiURL: String
 
-  public init(apiURL: String = OXY_API_URL, claims: ClaimsDecoder = decodeAccessTokenClaims, clock: () -> Double) {
+  public init(apiURL: String, claims: ClaimsDecoder = decodeAccessTokenClaims, clock: () -> Double) {
     self.apiURL = apiURL
     let port = platformContentProviderPort()
     self.broker = OxyDeviceSessionBroker(port: port)

@@ -12,7 +12,7 @@
  *   STAFF_BOOTSTRAP_REASON    reviewed change/ticket reason for audit
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import { securityActivities, users } from '../src/db/schema';
 import {

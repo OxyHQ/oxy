@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, sql } from '@oxy.so/db/drizzle';
 import type { Database } from '../config/postgres';
 import { EMAIL_DOMAIN } from '../config/email.config';
 import { messages } from '../db/schema/messages';

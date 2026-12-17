@@ -22,7 +22,7 @@
  */
 
 import type { Response } from 'express';
-import { and, desc, eq, gt } from 'drizzle-orm';
+import { and, desc, eq, gt } from '@oxy.so/db/drizzle';
 import { sessions } from '../db/schema/sessions';
 import { logger } from '../utils/logger';
 import sessionService, { ActingSessionChangedError } from '../services/session.service';

@@ -6,7 +6,7 @@
  * never be one: they do not decide who receives aid (EU AI Act art. 5; GDPR
  * art. 22). `aidEthosBoundary.test.ts` pins this.
  */
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   check,
@@ -15,7 +15,7 @@ import {
   pgTable,
   text,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { AID_OUTCOMES, type AidRule } from '@oxy.so/contracts';
 import { createdAt, generatedId } from '@oxy.so/db';
 import { users } from './users';

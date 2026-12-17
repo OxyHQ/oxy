@@ -9,7 +9,7 @@
  * real rows.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { billingSubscriptions } from '../../db/schema/billingSubscriptions';
 import { subscriptions } from '../../db/schema/subscriptions';

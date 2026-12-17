@@ -280,7 +280,7 @@ jobs:
       # migrate-time `CREATE EXTENSION` is what actually makes each database
       # usable.
       postgres:
-        image: postgis/postgis:17-3.5
+        image: ghcr.io/cloudnative-pg/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy
@@ -294,7 +294,7 @@ jobs:
           --health-retries 5
 
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6391:6379
         options: >-
@@ -664,7 +664,7 @@ jobs:
     # `CREATE EXTENSION postgis`.
     services:
       postgres:
-        image: postgis/postgis:17-3.5
+        image: ghcr.io/cloudnative-pg/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy
@@ -677,7 +677,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6390:6379
         options: >-
@@ -698,7 +698,7 @@ jobs:
           bun-version-file: package.json
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: ./.github/actions/buildx
 
       # `type=gha` needs the Actions runtime token and cache URL, which only
       # JavaScript actions receive; without this buildx silently skips the
@@ -1021,6 +1021,8 @@ jobs:
           node --test .github/scripts/pin-seldon-race.test.mjs
           node --test .github/scripts/plan-android-beta.test.mjs
           node --test .github/scripts/bloom-pin.test.mjs
+          node --test .github/scripts/sdk-consumers.test.mjs
+          node --test .github/scripts/dep-pin.test.mjs
           bash .github/scripts/test-run-external-identity-reconciliation.sh
           bash .github/scripts/test-collect-external-identity-task.sh
           python3 .github/scripts/test-read-external-identity-api-logs.py
@@ -1062,6 +1064,16 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 2
         run: python3 -B -m unittest discover -s .github/actions/reviewed-image -p 'test_*.py'
+
+      # No image from Docker Hub anonymously (429s and a failing runner login stopped CI and
+      # deploys on 2026-12-16): the same guard every Oxy repository runs through
+      # `.github/actions/no-docker-hub`, and its fixtures.
+      - name: 'No Docker Hub: guard and fixtures'
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        run: |
+          bun test ./.github/actions/no-docker-hub/check.test.ts
+          bun .github/actions/no-docker-hub/check.ts .
 
       # ── Phase 2: installed ─────────────────────────────────────────────────
 
@@ -1225,6 +1237,18 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun scripts/check-api-raw-fetch.mjs
 
+      # drizzle-orm is imported only by @oxy.so/db; everything else imports it through
+      # `@oxy.so/db/drizzle` (see scripts/check-drizzle-owner.mjs). Bun's isolated linker
+      # links drizzle once per optional-peer context, and two copies are two sets of
+      # classes and types (API Build failed on them under Bun 1.4.5). Parsed with
+      # `typescript`; fixture cases first.
+      - name: 'Drizzle Owner Guard: fixture tests'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun scripts/test-check-drizzle-owner.mjs
+      - name: 'Drizzle Owner Guard: check'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun scripts/check-drizzle-owner.mjs
+
       # Contracts' username-policy census walks EVERY source file in the
       # repository, so no suite's dependency closure contains all of its inputs.
       # It also runs here, in the one job that is never scoped, so a pull
@@ -1353,7 +1377,7 @@ jobs:
       # same way everywhere else in this repo so no job disagrees about what a
       # "Postgres service" means here.
       postgres:
-        image: postgis/postgis:17-3.5
+        image: ghcr.io/cloudnative-pg/postgis:17-3.5
         env:
           POSTGRES_USER: oxy
           POSTGRES_PASSWORD: oxy

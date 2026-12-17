@@ -21,7 +21,7 @@
  * same lockout as a known one. Codes, secrets and passwords are never logged.
  */
 import { Router, type Request, type Response } from 'express';
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, sql } from '@oxy.so/db/drizzle';
 import {
   EMAIL_ACCOUNTS_MAX,
   SIGN_IN_ERROR_CODES,

@@ -50,7 +50,7 @@ jest.mock('../../utils/logger', () => ({
 
 jest.mock('../../utils/redirectAllowlist', () => ({ isAllowedRedirect: () => true }));
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users, type StaffCapability } from '../../db/schema/users';
 import { errorHandler } from '../../middleware/errorHandler';

@@ -47,7 +47,7 @@
  */
 
 import type Stripe from 'stripe';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { userCredits } from '../db/schema/userCredits';
 import { getOrCreateUserCredits } from '../routes/credits';

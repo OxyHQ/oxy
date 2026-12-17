@@ -1,7 +1,7 @@
 import { inviteGuardian, acceptInvitation } from '../supervision.service';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { userAuthMethods } from '../../db/schema/userAuthMethods';
 import { accountClosureFences } from '../../db/schema/accountClosureFences';
 import { mcpOauthGrants, mcpOauthRefreshTokens } from '../../db/schema/mcpOAuth';

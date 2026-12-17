@@ -4,7 +4,7 @@
  * reviewed class, never a model because of its name.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { inferenceModelPowerClasses, inferenceRoutingProfiles } from '../../db/schema';
 import {

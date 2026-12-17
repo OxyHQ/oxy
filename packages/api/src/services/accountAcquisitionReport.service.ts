@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 
 /** Bounded UTC interval; aggregate reporting never returns account or click IDs. */

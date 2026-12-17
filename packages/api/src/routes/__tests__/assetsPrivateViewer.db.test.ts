@@ -2,7 +2,7 @@
 import { Readable } from 'node:stream';
 import { verifyMediaToken } from '../../utils/mediaToken';
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';

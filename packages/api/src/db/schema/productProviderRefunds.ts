@@ -3,8 +3,8 @@
  * IDs are derived from the same owned financial identity as paid evidence.
  * Every observed field is a typed column; replays are compared against the
  * canonical projection rebuilt from these columns, never a stored JSON copy. */
-import { sql } from 'drizzle-orm';
-import { check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, timestamptz } from '@oxy.so/db';
 import { users } from './users';
 export const accessProviderRefunds = pgTable(

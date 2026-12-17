@@ -11,7 +11,7 @@ mock.module(resolve(fixtureDirectory, '../../server.ts'), () => ({ emitSessionUp
   const { connectPostgres, getDb, closePostgres } = await import('../../config/postgres.ts');
   const { sessions } = await import('../../db/schema/sessions.ts');
   const { accountMembers } = await import('../../db/schema/accountMembers.ts');
-  const { eq, and } = await import('drizzle-orm');
+  const { eq, and } = await import('@oxy.so/db/drizzle');
   const { default: service } = await import('../../services/session.service.ts');
   const { SessionController } = await import('../session.controller.ts');
   await connectPostgres();

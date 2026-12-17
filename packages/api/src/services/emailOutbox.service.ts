@@ -12,7 +12,7 @@ import {
   ne,
   or,
   sql,
-} from 'drizzle-orm';
+} from '@oxy.so/db/drizzle';
 import type { EmailDeliveryState } from '@oxy.so/contracts';
 import { sqlStateOf } from '@oxy.so/db';
 import {

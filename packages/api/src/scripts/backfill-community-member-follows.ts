@@ -25,7 +25,7 @@
  * Env: DATABASE_URL (required); REDIS_URL (optional — the graph caches it drops).
  */
 
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis } from '../config/redis';
 import { accountMembers } from '../db/schema/accountMembers';

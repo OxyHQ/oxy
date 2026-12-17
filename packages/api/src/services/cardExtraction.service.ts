@@ -23,7 +23,7 @@
  * projection became an `EXISTS`, not a load of every attachment row.
  */
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { qualified } from '@oxy.so/db';
 import { MESSAGE_CARD_TYPES, messages, type MessageHighlight } from '../db/schema/messages';

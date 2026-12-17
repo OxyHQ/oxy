@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { federationService } from './federation.service';
 import { safeActorSelector } from './federation/resolutionFailure';

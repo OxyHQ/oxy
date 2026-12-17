@@ -50,7 +50,7 @@ import {
   type OwnerAppProfileList,
   type ResolvedAppProfile,
 } from '@oxy.so/contracts';
-import { and, asc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, eq, or, sql } from '@oxy.so/db/drizzle';
 import { getDb, type Transaction } from '../config/postgres';
 import { appProfileSurfaces } from '../db/schema/appProfileSurfaces';
 import {

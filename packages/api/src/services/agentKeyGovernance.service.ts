@@ -1,5 +1,5 @@
 /** Transferable account governance and self rotation; no permanent creator rights. */
-import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from '@oxy.so/db/drizzle';
 import {
   AGENT_PROOF_AUDIENCE,
   AGENT_PROOF_TTL_MS,

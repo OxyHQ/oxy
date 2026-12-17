@@ -1,5 +1,5 @@
 /** New subscription grants only. Existing mixed credits_paid is never reconstructed. */
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   bigint,
   check,
@@ -9,7 +9,7 @@ import {
   primaryKey,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, timestamptz } from '@oxy.so/db';
 import { users } from './users';
 import { billingTransactions } from './billingTransactions';

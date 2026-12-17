@@ -22,7 +22,7 @@ import { USER_PROFILE_COLORS } from '@oxy.so/contracts';
  * years after the write that is actually at fault.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   USER_COLOR_HEX_PATTERN,

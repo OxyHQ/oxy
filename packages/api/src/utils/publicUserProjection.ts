@@ -40,7 +40,7 @@
  */
 
 import { identityDomainOfHost } from '../config/federationBridgePolicy';
-import { sql, type SQL } from 'drizzle-orm';
+import { sql, type SQL } from '@oxy.so/db/drizzle';
 import {
   deriveTrustScore,
   type AccountCategoryId,

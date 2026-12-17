@@ -27,7 +27,7 @@
  */
 
 import express, { type Response } from 'express';
-import { and, desc, eq, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { followApplicationOverrides } from '../db/schema/followApplicationOverrides';
 import { followRelationships } from '../db/schema/followRelationships';

@@ -17,7 +17,7 @@
  * nonce or member name.
  */
 
-import { and, asc, count, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, lte, sql } from '@oxy.so/db/drizzle';
 import {
   KEYCHAIN_ERROR_CODES,
   KEYCHAIN_LIMITS,

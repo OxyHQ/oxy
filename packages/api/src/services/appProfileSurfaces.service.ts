@@ -12,7 +12,7 @@
  * reviewed change. The legal name is not a surface field for any application.
  */
 
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 import { getDb, type Database } from '../config/postgres';
 import { appProfileSurfaces } from '../db/schema/appProfileSurfaces';
 import { applications } from '../db/schema/applications';

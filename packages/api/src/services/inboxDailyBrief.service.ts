@@ -17,7 +17,7 @@ import { utf16MaxLength, utf16MinLength } from '@oxy.so/contracts';
  */
 
 import type { InboxDailyBriefResponse, InboxDailyBriefSection } from '@oxy.so/contracts';
-import { and, desc, eq, exists, gte, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gte, lt, sql } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import { getDb } from '../config/postgres';
 import { mailboxes } from '../db/schema/mailboxes';

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { inArray } from 'drizzle-orm';
+import { inArray } from '@oxy.so/db/drizzle';
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications, fileReferences, fileRenditionRequests, users } from '../../db/schema';

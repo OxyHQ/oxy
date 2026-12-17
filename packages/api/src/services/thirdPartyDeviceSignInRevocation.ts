@@ -53,7 +53,7 @@
  * counted and left alone, and writes no audit entry. The report is COUNTS only
  * — never an account, device, session, key or token.
  */
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from '@oxy.so/db/drizzle';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { authSessions } from '../db/schema/authSessions';

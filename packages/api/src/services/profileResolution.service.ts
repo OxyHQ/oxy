@@ -38,7 +38,7 @@
  * `appProfiles.service.ts`, which is the sole reader of more than one.
  */
 
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from '@oxy.so/db/drizzle';
 import {
   APP_PROFILE_BIO_MAX_LENGTH,
   PROFILE_LINKS_MAX,

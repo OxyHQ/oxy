@@ -19,7 +19,7 @@
  *  - a repeated `eventId` is deduped (folded at most once).
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import {
   AFFINITY_EVENT_WEIGHTS,
   AFFINITY_HALF_LIFE_MS,

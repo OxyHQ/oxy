@@ -25,7 +25,7 @@ import {
   type EthosThresholds,
   type EthosThresholdsByFeature,
 } from '@oxy.so/contracts';
-import { and, desc, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt } from '@oxy.so/db/drizzle';
 
 import { getDb, type Database } from '../config/postgres';
 import { ethosBalances } from '../db/schema/ethosBalances';

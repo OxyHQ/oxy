@@ -9,8 +9,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-import { getTableName } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
+import { getTableName } from '@oxy.so/db/drizzle';
 import { findUnsupportedExpiryColumns } from '@oxy.so/db/assert';
 import { sweepAllExpiredRows, sweepExpiredRows } from '@oxy.so/db/expiry';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

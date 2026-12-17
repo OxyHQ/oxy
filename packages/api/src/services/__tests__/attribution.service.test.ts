@@ -13,7 +13,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
  * scopes every assertion to ids it owns.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { accountMembers } from '../../db/schema/accountMembers';
 import { applicationCredentials } from '../../db/schema/applicationCredentials';

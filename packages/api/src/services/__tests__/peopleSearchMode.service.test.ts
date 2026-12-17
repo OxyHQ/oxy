@@ -2,7 +2,7 @@
  * Which query people search serves, and what a shadow run reports.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { markPeopleSearchReady } from '../../../test-support/foldedPeopleSearch';
 import {
   type PeopleSearchFoldedRollout,

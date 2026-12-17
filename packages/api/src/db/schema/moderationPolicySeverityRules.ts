@@ -11,7 +11,7 @@
  * in the same statement as its parent, whose `created_at` already dates it.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   check,
   doublePrecision,
@@ -20,7 +20,7 @@ import {
   pgTable,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { MODERATION_SEVERITIES } from '@oxy.so/contracts';
 import { generatedId } from '@oxy.so/db';
 import { moderationPolicies } from './moderationPolicies';

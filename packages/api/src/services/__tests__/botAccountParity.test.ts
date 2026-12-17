@@ -19,7 +19,7 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from '@oxy.so/db/drizzle';
 
 jest.mock('jsonwebtoken', () => jest.requireActual('jsonwebtoken'));
 jest.mock('../securityActivityService', () => ({

@@ -18,7 +18,7 @@ import {
   showAsCallerApplication,
   shownWith,
 } from '../utils/callerAppProfile';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { authMiddleware, serviceAuthMiddleware, type ServiceAuthRequest } from '../middleware/auth';

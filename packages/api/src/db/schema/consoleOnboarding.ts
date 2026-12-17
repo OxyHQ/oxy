@@ -15,8 +15,8 @@
  * they skip, in which case `use_cases` stays empty. NULL means not asked yet.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, textArrayLiteral, timestamptz, updatedAt } from '@oxy.so/db';
 import { CONSOLE_USE_CASES } from '@oxy.so/contracts/client';
 import { users } from './users';

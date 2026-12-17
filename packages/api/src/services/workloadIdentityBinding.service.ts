@@ -1,6 +1,6 @@
 import { OXY_SERVICE_ENVIRONMENTS, type OxyServiceEnvironment } from '@oxy.so/core/server';
 import { isUniqueViolation } from '@oxy.so/db';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from '@oxy.so/db/drizzle';
 
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { applications } from '../db/schema/applications';

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   boolean,
   check,
@@ -10,7 +10,7 @@ import {
   text,
   unique,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import {
   AGENT_REQUESTER_CEILING_AUTONOMY,
   AUTONOMY_LEVELS,

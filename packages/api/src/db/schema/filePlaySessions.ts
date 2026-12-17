@@ -27,8 +27,8 @@
  * segments, its key — is refused, not merely left out of the master.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 import { files } from './files';

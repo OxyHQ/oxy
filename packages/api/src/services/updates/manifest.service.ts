@@ -29,7 +29,7 @@
  */
 
 import crypto from 'crypto';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from '@oxy.so/db/drizzle';
 import type { UpdatePlatform } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';
 import {

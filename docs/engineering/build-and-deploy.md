@@ -250,11 +250,65 @@ all read it. Bloom's `main` never reaches an app by itself.
   Bloom's `main`, into `pins/Bloom.pin`. `BLOOM_WAIT_FOR=<Bloom PR> git push` waits for the Bloom pull request, then fails unless the
   pin contains its merge.
 - **Libraries are checked against Bloom's `main`.** oxy's `core` and `services` (`ci.yml` `bloom-packages`) and Allo's
-  engine and SDK are read at their heads by every app, whatever each pins. Bloom checks the apps against its own changes
-  (`compile-apps.sh`, CI's apps job), so the forward check lives there.
+  engine and SDK are checked against Bloom's head; each app reads them at the commit it pins ([the SDK pins](#the-sdk-pins)).
+  Bloom checks the apps against its own changes (`compile-apps.sh`, CI's apps job), so the forward check lives there.
 
 Why: Bloom #2066 changed the existing bottom bar in place. Mention's web deploy built against Bloom's `main` as it moved, so
 mention.org's mobile bottom bar broke with no change of Mention's (fixed by Bloom #2089).
+
+### The SDK pins
+
+Every repository an app reads by path (`bloom.json`'s `"path"`: oxy's `core` and `services`, Gemies' SDK, Allo's SDK and
+engine, Clarity's SDK) is pinned the same way as Bloom: `pins/<Repo>.pin` beside the app's `bloom.json`, one commit each.
+CI, every deploy (the web; the Android release's `bloom-refs` and `UPSTREAM`), and the pre-push check build with those
+commits and never with a branch head. Mention reads them through `.github/scripts/sdk-pins.sh`.
+
+- **One pull request per repository moves its pin.** `.github/workflows/dep-pin.yml` (this repo) is the Bloom pin's workflow
+  with an input `repo` (and `line`: `bloom` for Gemies). It opens `pin-<Repo>/<base>`, keeps a person's migration commits and
+  merges once the app's checks are green. `bloom-pin.yml` is `dep-pin.yml` with `repo: Bloom`, so its callers are unchanged.
+  The app runs one job per pinned repository, on the same schedule and triggers as its Bloom pin.
+- **A breaking SDK change lands new beside old.** An SDK never removes or reshapes what an app uses in one step. The new API
+  goes in beside the old one; each app moves to it in its own pull request or in the pin bump that brings it; the old one is
+  removed only once no app uses it. The SDK repository's consumer guard (`sdk-consumers.yml`) holds that line. Example:
+  AlloSDK's required `apiURL` (OxyHQ/Allo#458) went in after Allo and Mention passed it, but Mention #3052 added a new caller
+  without it in between.
+
+Why: Mention built Allo, oxy, Gemies and Clarity at their branch heads, so AlloSDK making a parameter required broke
+Mention's `main` with no Mention change and no Mention CI run (OxyHQ/Mention#3052, OxyHQ/Allo#458).
+
+### The SDK consumer guard
+
+With [the SDK pins](#the-sdk-pins) an SDK change no longer breaks an app's `main`, but on its own it would show only as a red
+pin-bump pull request after the SDK change merged. The guard moves that check onto the SDK's own pull request, as Bloom's `apps`
+job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
+
+- **`consumers.json`, at the SDK repository's root, lists every app that reads it by path:** `repo`, `line` (branch), `app`
+  (the folder of its `bloom.json`), `pin` (its pin of this SDK, which may not exist yet), `platforms`, and `kotlin` for an app
+  whose Android Kotlin is compiled too. `paths` lists what the apps compile of the SDK. Callers today: oxy (`packages/core`,
+  `packages/services`: Mention, Allo, Gemies' native app, Inbox, Peable's Orbit and oxy's own accounts app), Allo (its SDK and
+  engine: Mention), Gemies on `bloom` (its SDK: Mention, oxy's accounts) and Clarity (its SDK: Mention).
+- **`.github/workflows/sdk-consumers.yml` (this repo) is the reusable workflow.** The SDK calls it from its own
+  `.github/workflows/sdk-consumers.yml` on `pull_request` (and `merge_group` where its base has a queue; oxy's caller is
+  `sdk-consumers-check.yml`). One job per consumer lays out the owner's tree (Mention at `Mention/.worktrees/app` with its `oxy`
+  link, every other repository at `<Repo>`): the consumer at its line's head, each repository it reads by path at the consumer's
+  pin of it (its line's head while it has none), and the SDK at the pull request in place of its pin. It runs the consumer's
+  `bloom check --platform <platforms>` and `bloom test` with the consumer's own compiler (Mention's published toolchain; for the
+  others, one built from the Bloom commit their `bloom.pin` or `pins/Bloom.pin` names, cached by commit), builds Allo's engine
+  wasm for a consumer that reaches it, and with `kotlin` runs `bloom build android --check-only` (`bloom check` runs no kotlinc
+  and has passed Kotlin that did not compile). A pull request that touches none of `paths`, `consumers.json` or the guard skips
+  the consumers. The check to require is `consumers / SDK consumers`.
+- **The honesty check** (`.github/scripts/sdk-consumers.mjs honesty`, tested in CI's deploy-script tests) runs on every call:
+  it reads every `bloom.json` on the default branch and `bloom` of each public OxyHQ repository and fails when one reads the
+  SDK by path and `consumers.json` does not list it, or lists an app that reads nothing of it. A new app that reads an SDK is
+  added to that SDK's `consumers.json` in the same step.
+- **A red guard means the change breaks an app: land it new beside old** ([the SDK pins](#the-sdk-pins)). Keep what the app
+  uses working beside the new API, move the app in its own pull request or its pin bump, and remove the old API once no app uses
+  it. The guard checks the consumer's line as it is, so an app already red on its own line (something else it reads at a line
+  head broke it) is red here too. A red consumer's job runs the failed step again with the SDK at the pull request's base and
+  says which it is: this change breaks it (naming the `bloom check` errors it adds), or the app is red without it too, with the
+  same errors (fix the app first).
+
+Why: AlloSDK made a parameter required (OxyHQ/Allo#458) and Mention's `main` broke with no Mention change (OxyHQ/Mention#3052).
 
 ## CI on Seldon
 

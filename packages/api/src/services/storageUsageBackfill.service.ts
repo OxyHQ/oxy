@@ -4,7 +4,7 @@
  * missing account itself, so this only moves that work off requests; it is safe
  * to run while the API serves, and to run again.
  */
-import { sql, type SQL } from 'drizzle-orm';
+import { sql, type SQL } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { FILE_LIVE_STATUS_SQL_LIST } from '../db/schema/files';
 import { logger } from '../utils/logger';

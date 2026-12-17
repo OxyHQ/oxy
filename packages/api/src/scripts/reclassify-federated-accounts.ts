@@ -46,7 +46,7 @@
  *   REDIS_URL      Optional; enables the cross-app cache invalidation broadcast
  */
 
-import { and, asc, eq, gt, like, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, like, ne } from '@oxy.so/db/drizzle';
 import { withDeadline } from '@oxy.so/core/server';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis } from '../config/redis';

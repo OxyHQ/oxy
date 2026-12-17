@@ -33,7 +33,7 @@
 
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { Readable } from 'node:stream';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq } from '@oxy.so/db/drizzle';
 
 const mockSafeFetch = jest.fn();
 jest.mock('@oxy.so/core/server', () => ({

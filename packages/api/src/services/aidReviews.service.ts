@@ -9,8 +9,8 @@
  * Nothing here reads ethos, civic standing or vouches, and nothing here
  * may: they never decide who receives aid (EU AI Act art. 5; GDPR art. 22).
  */
-import { and, eq, isNotNull, lte, notExists } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, eq, isNotNull, lte, notExists } from '@oxy.so/db/drizzle';
+import { alias } from '@oxy.so/db/drizzle/pg-core';
 import {
   AID_CASE_DATA_RETENTION_DAYS,
   AID_REVIEW_CONSENT_VERSION,

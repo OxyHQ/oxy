@@ -101,9 +101,11 @@ jobs:
         if: steps.scope.outputs.build == 'true'
         uses: aws-actions/amazon-ecr-login@v2
 
+      # The builder and the base images come from Google's Docker Hub mirror, never through the
+      # runner's Docker Hub login (.github/actions/buildx).
       - name: Set up Docker Buildx
         if: steps.scope.outputs.build == 'true'
-        uses: docker/setup-buildx-action@v4
+        uses: ./.github/actions/buildx
 
       # `type=gha` needs the Actions runtime token and cache URL, which only
       # JavaScript actions receive; without this buildx silently skips the

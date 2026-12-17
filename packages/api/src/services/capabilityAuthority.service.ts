@@ -4,7 +4,7 @@ import { liveFirstPartyCatalog } from './firstPartyTaskAuthority.service';
 import { hasServiceAuthority, hasServiceCapability } from '../utils/serviceAuthority';
 import { isSupervised } from './supervisionPolicy.service';
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or } from '@oxy.so/db/drizzle';
 import {
   type AppCapabilityCatalog,
   catalogToolAllowsActor,

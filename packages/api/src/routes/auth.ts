@@ -18,7 +18,7 @@ import {
   serviceTokenScopesSchema,
 } from '@oxy.so/contracts';
 import express from 'express';
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from '@oxy.so/db/drizzle';
 import crypto from 'crypto';
 import type { z } from 'zod';
 import { SessionController } from '../controllers/session.controller';

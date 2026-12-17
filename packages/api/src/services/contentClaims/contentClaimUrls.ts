@@ -23,7 +23,7 @@
  * bytes, which the claim then holds as evidence while it is open.
  */
 
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from '@oxy.so/db/drizzle';
 import { applyPublicPrefix, getAssetCdnUrl, stripPublicPrefix } from '../../config/cdn';
 import { getDb } from '../../config/postgres';
 import { files, fileVariants } from '../../db/schema';

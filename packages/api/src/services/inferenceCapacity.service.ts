@@ -1,6 +1,6 @@
 import { executeRows, type SqlExecutor } from '@oxy.so/db';
 import type { InferenceEnvironment } from '@oxy.so/contracts';
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { inferenceMeteredUsage } from '../db/schema/inferenceMeteredUsage';
 
 /**

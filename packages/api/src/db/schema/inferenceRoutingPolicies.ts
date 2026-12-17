@@ -47,8 +47,8 @@
  * archived policy does not occupy its scope.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
 import { users } from './users';

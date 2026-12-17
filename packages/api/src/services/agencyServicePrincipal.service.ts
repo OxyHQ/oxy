@@ -1,5 +1,5 @@
 import { isSupervised } from './supervisionPolicy.service';
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from '@oxy.so/db/drizzle';
 import type { ServiceTokenPayload } from '../middleware/serviceToken';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';

@@ -63,7 +63,7 @@
  *   (`resolveNames`: `aliases && names`), which `topics_aliases_idx` serves.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   boolean,
@@ -73,7 +73,7 @@ import {
   pgTable,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, tsvector, updatedAt } from '@oxy.so/db';
 
 /** Where a topic sits in the taxonomy. */

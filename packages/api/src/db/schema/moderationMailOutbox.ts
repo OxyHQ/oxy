@@ -25,8 +25,8 @@
  * statement itself, which is the legal record, is in `statements_of_reasons`.
  */
 
-import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { check, index, integer, pgTable, text } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, inList, timestamptz } from '@oxy.so/db';
 import { users } from './users';
 
@@ -41,6 +41,8 @@ export const MODERATION_MAIL_PURPOSES = [
   'dmca_claimant_update',
   'repeat_infringer_warning',
   'authority_order_user_notice',
+  'authority_order_needs_information',
+  'authority_order_legal_notice',
 ] as const;
 
 export type ModerationMailPurpose = (typeof MODERATION_MAIL_PURPOSES)[number];

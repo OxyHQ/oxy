@@ -1,5 +1,19 @@
 # Changelog: `@oxy.so/db`
 
+## 1.9.0
+
+### drizzle-orm from `@oxy.so/db/drizzle`
+
+`@oxy.so/db/drizzle`, `@oxy.so/db/drizzle/pg-core` and `@oxy.so/db/drizzle/postgres-js`
+re-export `drizzle-orm`, `drizzle-orm/pg-core` and `drizzle-orm/postgres-js` from the copy
+this package resolves. Under Bun's isolated linker a package is linked once per context of
+its optional peers, so an app and `@oxy.so/db` can each get their own drizzle-orm (Bun 1.4.5
+linked three in oxy): two sets of classes and types, so an app's tables and this package's
+database stop type-checking against each other. Importing drizzle through these subpaths
+gives one copy. oxy's API does, and `scripts/check-drizzle-owner.mjs` keeps every other
+package in oxy off `drizzle-orm`. Additive: the `drizzle-orm` peer is unchanged, and an app
+that imports `drizzle-orm` directly works as before.
+
 ## 1.8.0
 
 ### postgres.js 4.x is supported

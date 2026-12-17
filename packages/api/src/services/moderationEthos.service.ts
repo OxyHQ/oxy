@@ -47,7 +47,7 @@
  * are corrected.
  */
 
-import { and, asc, eq, gte, inArray, lt, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, lte, ne } from '@oxy.so/db/drizzle';
 import type {
   ModerationDecisionEvent,
   ModerationEffectSkipReason,

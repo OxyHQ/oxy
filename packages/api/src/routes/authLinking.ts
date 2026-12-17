@@ -26,7 +26,7 @@
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { and, eq, gt, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, ne, sql } from '@oxy.so/db/drizzle';
 import { authMiddleware, type AuthRequest } from '../middleware/auth.js';
 import { requireFirstPartyDeviceAccess } from '../middleware/firstPartyDeviceAccess.js';
 import { getDb } from '../config/postgres.js';

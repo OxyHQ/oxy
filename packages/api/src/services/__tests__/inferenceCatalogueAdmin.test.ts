@@ -10,7 +10,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { routingScoreValidityThreshold } from '../../config/inferenceRoutingScoreValidity';
 import {

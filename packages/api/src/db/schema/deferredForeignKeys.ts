@@ -79,7 +79,7 @@ import { identityLinkRequests } from './identityLinkRequests';
 import { mastodonAppRegistrations } from './userLinkedAccounts';
 import { federatedAccountMoves } from './federatedAccountMoves';
 import { inferenceCatalogueBlocklist } from './inferenceCatalogueSync';
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import type { PgColumn, PgTable } from '@oxy.so/db/drizzle/pg-core';
 import type { DeferredForeignKey } from '@oxy.so/db/assert';
 import { appAffinitySeenEvents } from './appAffinitySeenEvents';
 import { appEndorsementEdges } from './appEndorsementEdges';
@@ -1118,13 +1118,6 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     reason:
       'CrowdSource’s id of the case Oxy opened (docs/moderation/legal-flows-design.md §3.6): ' +
       'another service’s row, in another database.',
-  },
-  {
-    table: authorityOrders,
-    column: authorityOrders.authorityId,
-    reason:
-      'The id of a registry entry in code (`config/authorityRegistry.ts`), not a row: an order keeps the ' +
-      'authority as it was when it was sent.',
   },
   {
     table: authorityOrderTargets,

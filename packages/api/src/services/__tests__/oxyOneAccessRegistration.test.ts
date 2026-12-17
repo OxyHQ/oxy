@@ -17,7 +17,7 @@ import {
   productBillingCatalogueSchema,
 } from '../productBillingCatalogue.service';
 import { accessOffers } from '../../db/schema';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 
 const workerDatabaseUrl = process.env.DATABASE_URL;
 let fixtureDatabaseUrl: string | undefined;

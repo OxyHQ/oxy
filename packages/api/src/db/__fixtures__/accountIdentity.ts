@@ -1,5 +1,5 @@
-import { getTableColumns,type GetColumnData } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { getTableColumns,type GetColumnData } from '@oxy.so/db/drizzle';
+import type { AnyPgColumn } from '@oxy.so/db/drizzle/pg-core';
 import { getDb } from '../../config/postgres';
 import { users } from '../schema/users';
 import { organizationProfiles } from '../schema/organizationProfiles';

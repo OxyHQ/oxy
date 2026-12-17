@@ -43,7 +43,7 @@
  * open-ended string dict filtered client-side.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import {
   type AnyPgColumn,
   check,
@@ -53,7 +53,7 @@ import {
   pgTable,
   text,
   unique,
-} from 'drizzle-orm/pg-core';
+} from '@oxy.so/db/drizzle/pg-core';
 import { randomUUID } from 'node:crypto';
 import { applications } from './applications';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';

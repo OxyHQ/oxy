@@ -13,7 +13,7 @@
  * retention is for.
  */
 
-import { index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { applications } from './applications';
 import { createdAt, generatedId } from '@oxy.so/db';
 

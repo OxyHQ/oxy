@@ -15,7 +15,7 @@
  * nothing more.
  */
 
-import { eq, ne, or } from 'drizzle-orm';
+import { eq, ne, or } from '@oxy.so/db/drizzle';
 import { getDb } from '../../config/postgres';
 import { mastodonAppRegistrations } from '../../db/schema/userLinkedAccounts';
 import { logger } from '../../utils/logger';

@@ -10,7 +10,7 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications, fileReferences, files, fileVariants, users } from '../../db/schema';
 import { runFileOwnerSplit, type FileOwnerSplitRecord } from '../fileOwnerSplit.service';

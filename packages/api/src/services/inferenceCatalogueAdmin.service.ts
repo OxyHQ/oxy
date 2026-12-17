@@ -25,7 +25,7 @@
  * row, and an existing row is never edited.
  */
 
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne } from '@oxy.so/db/drizzle';
 import type { AvailabilityScope } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { routingScoreValidityThreshold } from '../config/inferenceRoutingScoreValidity';

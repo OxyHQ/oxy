@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/core",
-  "version": "7.89.1",
+  "version": "7.90.0",
   "description": "OxyHQ SDK Foundation — API client, authentication, cryptographic identity, and shared utilities",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -216,9 +216,9 @@
     "test:bun": "cd bun-tests && bun test"
   },
   "dependencies": {
-    "@noble/ciphers": "^2.4.0",
+    "@noble/ciphers": "^2.5.0",
     "@noble/curves": "catalog:",
-    "@noble/hashes": "^2.4.0",
+    "@noble/hashes": "^2.5.0",
     "@oxy.so/contracts": "workspace:^",
     "@oxy.so/protocol": "workspace:^",
     "@oxy.so/telemetry": "workspace:^",
@@ -266,7 +266,7 @@
     "@types/express": "catalog:",
     "@types/invariant": "^2.2.37",
     "@types/node": "catalog:",
-    "expo-crypto": "~58.0.7",
+    "expo-crypto": "~58.0.9",
     "expo-secure-store": "~58.0.3",
     "express": "catalog:",
     "express-rate-limit": "catalog:",

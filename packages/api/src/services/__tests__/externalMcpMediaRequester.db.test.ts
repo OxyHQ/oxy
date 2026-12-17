@@ -61,7 +61,7 @@ jest.mock('../fileUploadSessionSingleton', () => ({
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import type { AppCapabilityCatalog } from '@oxy.so/contracts';
 import { connectPostgres, closePostgres, getDb } from '../../config/postgres';
 import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';

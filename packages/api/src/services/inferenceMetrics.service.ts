@@ -81,7 +81,7 @@
  * columns do not exist.
  */
 
-import { sql } from 'drizzle-orm';
+import { sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { getDb } from '../config/postgres';
 import { resolveKaanaDataPlane } from '../config/kaanaDataPlane';

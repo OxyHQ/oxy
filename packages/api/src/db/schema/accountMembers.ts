@@ -40,8 +40,8 @@
  * restores it rather than losing it.
  */
 
-import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { boolean, check, index, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { ACCOUNT_ROLES } from '../../utils/accountRoles';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { users } from './users';

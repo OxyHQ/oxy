@@ -67,7 +67,7 @@
  */
 
 import crypto from 'crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
 import { accountMembers } from '../src/db/schema/accountMembers';
 import { applicationCredentials } from '../src/db/schema/applicationCredentials';

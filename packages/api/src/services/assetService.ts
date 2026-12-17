@@ -18,7 +18,7 @@ import { pipeline } from 'stream/promises';
 import { loadProductBillingCatalogue } from './productBillingCatalogue.service';
 import crypto from 'crypto';
 import { Readable, Transform } from 'stream';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from '@oxy.so/db/drizzle';
 import { normalizeInlineText } from '@oxy.so/core';
 import {
   readResponseBody,

@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, type SQL, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixture } from '../../db/__fixtures__/accountIdentity';
 import { canonicalUserRedirects, externalIdentityClaims } from '../../db/schema/externalIdentities';

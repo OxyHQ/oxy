@@ -1,5 +1,5 @@
 import { JEV_ALIA_APPLICATION_ID, JEV_ALIA_WORKLOAD_ROLE_ARN, deriveJevAliaWorkloadCredentialId } from "../src/scripts/jevPrincipalsReadback";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "@oxy.so/db/drizzle";
 import { closePostgres, connectPostgres, getDb } from "../src/config/postgres";
 import {
   accountBalances,

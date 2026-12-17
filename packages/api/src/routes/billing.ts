@@ -39,7 +39,7 @@ import {
   productSubscriptionsResponseSchema,
   subscriptionCreditGrantsResponseSchema,
 } from '@oxy.so/contracts';
-import { and, count, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, lte, or, sql } from '@oxy.so/db/drizzle';
 import { type Request, type Response, Router } from 'express';
 import Stripe from 'stripe';
 import { z } from 'zod';

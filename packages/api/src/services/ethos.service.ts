@@ -34,9 +34,9 @@
  * so their own handler resolves the winner.
  */
 
-import type { ExtractTablesWithRelations } from 'drizzle-orm';
-import { and, count, desc, eq, gt, ne, sql } from 'drizzle-orm';
-import type { PostgresJsTransaction } from 'drizzle-orm/postgres-js';
+import type { ExtractTablesWithRelations } from '@oxy.so/db/drizzle';
+import { and, count, desc, eq, gt, ne, sql } from '@oxy.so/db/drizzle';
+import type { PostgresJsTransaction } from '@oxy.so/db/drizzle/postgres-js';
 import type {
   EthosCategory,
   EthosInfluenceContext,

@@ -24,8 +24,8 @@
  * with SQLSTATE `428C9`.
  */
 
-import { sql } from 'drizzle-orm';
-import { bigint, check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from '@oxy.so/db/drizzle';
+import { bigint, check, pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 
 /** Upload lifecycle. Only an `uploaded` asset may be referenced by a published update. */

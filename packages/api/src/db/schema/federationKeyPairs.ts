@@ -40,7 +40,7 @@
  * wants it has to name it.
  */
 
-import { pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, unique } from '@oxy.so/db/drizzle/pg-core';
 import { createdAt, generatedId, updatedAt } from '@oxy.so/db';
 
 export const federationKeyPairs = pgTable(

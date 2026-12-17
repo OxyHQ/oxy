@@ -30,7 +30,7 @@
  *   DRY_RUN=true   Report what would change without writing
  */
 
-import { eq, gt, inArray } from 'drizzle-orm';
+import { eq, gt, inArray } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { ethosBalances } from '../db/schema/ethosBalances';
 import { users } from '../db/schema/users';

@@ -1,0 +1,49 @@
+{
+  "$comment": "The apps that read oxy by path (bloom.json's \"path\"), checked on every pull request that changes what they compile of it: .github/workflows/sdk-consumers-check.yml, docs/engineering/build-and-deploy.md#the-sdk-consumer-guard. An app that starts reading oxy by path is added here, or the guard's honesty check fails.",
+  "sdk": "oxy",
+  "paths": ["packages/core", "packages/services"],
+  "consumers": [
+    {
+      "repo": "Mention",
+      "line": "main",
+      "app": "packages/frontend",
+      "pin": "packages/frontend/pins/oxy.pin",
+      "platforms": ["web", "android"],
+      "kotlin": true
+    },
+    {
+      "repo": "Allo",
+      "line": "main",
+      "app": "packages/frontend",
+      "pin": "packages/frontend/pins/oxy.pin",
+      "platforms": ["web", "android"]
+    },
+    {
+      "repo": "Gemies",
+      "line": "bloom",
+      "app": "packages/native",
+      "pin": "packages/native/pins/oxy.pin",
+      "platforms": ["web", "android"]
+    },
+    {
+      "repo": "Inbox",
+      "line": "bloom",
+      "app": "packages/frontend",
+      "pin": "packages/frontend/pins/oxy.pin",
+      "platforms": ["web", "android"]
+    },
+    {
+      "repo": "Peable",
+      "line": "bloom",
+      "app": "packages/orbit",
+      "pin": "packages/orbit/pins/oxy.pin",
+      "platforms": ["web", "android"]
+    },
+    {
+      "repo": "oxy",
+      "line": "main",
+      "app": "packages/accounts/bloom",
+      "platforms": ["web"]
+    }
+  ]
+}

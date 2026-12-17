@@ -18,7 +18,7 @@
 
 import sharp from 'sharp';
 import { randomBytes, randomFillSync } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { fileVariants, files, users } from '../../db/schema';
 import { VariantService, orientedSize, rungHoldsImage } from '../variantService';

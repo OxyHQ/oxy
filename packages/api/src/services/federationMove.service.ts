@@ -25,7 +25,7 @@
  */
 
 import { apIri } from '@oxy.so/federation';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import {
   externalIdentityActors,

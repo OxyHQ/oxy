@@ -9,7 +9,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from '@oxy.so/db/drizzle';
 import type { LinkedAccountNetwork } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';
 import { linkedAccountOauthChallenges } from '../../db/schema/userLinkedAccounts';

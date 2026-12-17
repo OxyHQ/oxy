@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { applications, fileRenditionRequests } from '../db/schema';
 import { VIDEO_RENDITION_PROFILE } from '../services/video-renditions';

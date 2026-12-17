@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq } from '@oxy.so/db/drizzle';
 import { generateKeyPairSync } from 'node:crypto';
 import { verifyAppAssertion } from '@oxy.so/core/server';
 import type { AppAssertionDependencies } from '../../services/appAssertion.service';
