@@ -296,7 +296,7 @@ export type {
 } from './capabilityTicket';
 
 // The Oxy-published Ed25519 key set short-lived Oxy tokens are verified against.
-export { createOxyJwksKeyResolver } from './jwks';
+export { createOxyJwksKeyResolver, JWKS_MAX_STALE_MS, OxyJwksUnavailableError } from './jwks';
 export type { OxyJwksKeyResolverOptions } from './jwks';
 
 // App assertions (ADR 0045): which Oxy app a request comes from.

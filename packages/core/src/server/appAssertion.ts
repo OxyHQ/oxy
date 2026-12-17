@@ -29,7 +29,7 @@ import {
   integerCheck,
 } from '@oxy.so/contracts';
 import { z } from 'zod';
-import { createOxyJwksKeyResolver } from './jwks';
+import { createOxyJwksKeyResolver, OxyJwksUnavailableError } from './jwks';
 
 export const OXY_APP_ASSERTION_DEFAULT_ISSUER = 'https://api.oxy.so';
 /** The lowercase spelling Node gives `req.headers`. */
@@ -242,10 +242,14 @@ function resolverFor(jwksUrl: string): (keyId: string) => Promise<KeyObject | un
  *
  * Verifies the `OXY-APP+JWT` against Oxy's JWKS (fetched and cached), checks
  * `typ`, `iss`, `aud`, `exp`, and that `sub` and `sid` are the request's own
- * verified person and session. Anything else — no session, a malformed or
- * forged token, another person's or another session's assertion, an expired
- * one, a JWKS that cannot be read — reads as no app, never as an error a
- * caller could mistake for one.
+ * verified person and session. Anything that makes the token not valid — no
+ * session, a malformed or forged token, an unknown key, another person's or
+ * another session's assertion, an expired one — reads as no app.
+ *
+ * Throws {@link OxyJwksUnavailableError} when Oxy's keys cannot be read (and
+ * no key set read within `JWKS_MAX_STALE_MS` holds the token's key), or when a
+ * `resolvePublicKey` passed in throws: the token is neither valid nor invalid,
+ * so a caller answers "try again" (503), never "refused".
  */
 export async function verifyAppAssertion(
   token: string | null | undefined,
@@ -254,15 +258,27 @@ export async function verifyAppAssertion(
   const session = options.session;
   if (!token || !session?.userId || !session.sessionId) return null;
   const issuer = options.issuer ?? OXY_APP_ASSERTION_DEFAULT_ISSUER;
+  let keyId: string;
   try {
-    const keyId = readOxyAppAssertionKeyId(token);
-    const resolve =
-      options.resolvePublicKey ??
-      resolverFor(
-        options.jwksUrl ?? new URL('/capabilities/.well-known/jwks.json', issuer).toString(),
-      );
+    keyId = readOxyAppAssertionKeyId(token);
+  } catch {
+    return null;
+  }
+  const resolve =
+    options.resolvePublicKey ??
+    resolverFor(
+      options.jwksUrl ?? new URL('/capabilities/.well-known/jwks.json', issuer).toString(),
+    );
+  let publicKey: KeyObject | undefined;
+  try {
+    publicKey = await resolve(keyId);
+  } catch (error) {
+    if (error instanceof OxyJwksUnavailableError) throw error;
+    throw new OxyJwksUnavailableError("The app assertion's key cannot be read", { cause: error });
+  }
+  try {
     const claims = verifyOxyAppAssertion(token, {
-      publicKey: await resolve(keyId),
+      publicKey,
       issuer,
       ...(options.now ? { now: options.now } : {}),
     });

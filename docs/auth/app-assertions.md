@@ -145,13 +145,18 @@ import { readAppAssertionHeader, verifyAppAssertion } from '@oxy.so/core/server'
 const app = await verifyAppAssertion(readAppAssertionHeader(req), {
   session: { userId: req.userId, sessionId: req.sessionId },
 });
-// { applicationId, platform } — or null: no header, a wrong signature, issuer,
-// audience or type, another person's or another session's assertion, expired,
-// or a JWKS that cannot be read. Never read an app identity from anything else.
+// { applicationId, platform, authority } — or null: no header, a wrong
+// signature, issuer, audience or type, an unknown key, another person's or
+// another session's assertion, expired. Never read an app identity from
+// anything else.
 ```
 
 `issuer` defaults to `https://api.oxy.so` and `jwksUrl` to the issuer's
-`/capabilities/.well-known/jwks.json`, fetched and cached per process.
+`/capabilities/.well-known/jwks.json`, fetched and cached per process. When the
+key set cannot be read, the last one read keeps serving for up to six hours
+(`JWKS_MAX_STALE_MS`); past that, or for a key it lacks, `verifyAppAssertion`
+throws `OxyJwksUnavailableError` (core 7.91.0): the token is neither valid nor
+invalid, so answer 503 and let the client retry, never a refusal.
 
 ## Operator inputs
 
