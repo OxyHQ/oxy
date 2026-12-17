@@ -1,7 +1,14 @@
 // Prepare the published Bloom update outside the checkout, so switching to the existing
 // migration branch cannot discard a person's edits. Only the manifest and lock are staged.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -52,6 +59,44 @@ export function review(from, to, history) {
   return reasons;
 }
 
+function hasIntegrity(value) {
+  if (typeof value !== 'string' || !value.startsWith('sha512-')) return false;
+  const digest = Buffer.from(value.slice(7), 'base64');
+  return digest.length === 64 && value === `sha512-${digest.toString('base64')}`;
+}
+
+// A frozen install on the runner only needs its own binary. Check every target in the published
+// manifest, even if Bun omitted it from the lock while the platform packages were propagating.
+export function unresolvedPlatforms(release, lockfile) {
+  const platforms = Object.keys(release.optionalDependencies ?? {}).filter((name) =>
+    name.startsWith(`${compiler}-`),
+  );
+  if (!platforms.length) throw new Error(`Bloom ${release.version} declares no platform packages`);
+  // Both update scripts run under Node. Let the same Bun that installed the release read its JSONC.
+  const packages = JSON.parse(
+    execFileSync(
+      'bun',
+      ['-e', 'console.log(JSON.stringify(Bun.JSONC.parse(await Bun.stdin.text()).packages))'],
+      {
+        input: lockfile,
+        encoding: 'utf8',
+      },
+    ),
+  );
+  const locked = packages[compiler];
+  if (locked?.[0] !== `${compiler}@${release.version}`)
+    throw new Error(`Expected ${compiler}@${release.version} in bun.lock`);
+  return platforms.filter((name) => {
+    const entry = packages[`${compiler}/${name}`] ?? packages[name];
+    return (
+      release.optionalDependencies[name] !== release.version ||
+      locked[2]?.optionalDependencies?.[name] !== release.version ||
+      entry?.[0] !== `${name}@${release.version}` ||
+      !hasIntegrity(entry?.[3])
+    );
+  });
+}
+
 /**
  * The toolchain at `dir` (its package.json and bun.lock) moved to the published compiler `to`, staged in a new directory under
  * `runnerTemp`, installed and checked (the release, its native CLI, BloomUI and BloomSocial). Returns the directory and what the
@@ -62,7 +107,6 @@ export function stageToolchain({ dir, to, runnerTemp }) {
   const manifest = json(join(dir, 'package.json'));
   const from = manifest.dependencies?.[compiler];
   const work = mkdtempSync(join(runnerTemp, 'bloom-release-'));
-  for (const name of ['package.json', 'bun.lock']) copyFileSync(join(dir, name), join(work, name));
   manifest.dependencies[compiler] = to;
   writeFileSync(join(work, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   const install = (args) =>
@@ -70,11 +114,21 @@ export function stageToolchain({ dir, to, runnerTemp }) {
       cwd: work,
       stdio: 'inherit',
     });
-  install([]);
-  install(['--frozen-lockfile']);
   const installed = join(work, 'node_modules', compiler);
-  if (json(join(installed, 'package.json')).version !== to)
-    throw new Error('Incorrect Bloom release installed');
+  const lock = join(work, 'bun.lock');
+  for (const retry of [false, true]) {
+    copyFileSync(join(dir, 'bun.lock'), lock);
+    install(retry ? ['--no-cache'] : []);
+    const release = json(join(installed, 'package.json'));
+    if (release.version !== to) throw new Error('Incorrect Bloom release installed');
+    const missing = unresolvedPlatforms(release, readFileSync(lock));
+    if (!missing.length) break;
+    const error = `bun.lock needs ${to} with integrity for: ${missing.join(', ')}.`;
+    if (retry) throw new Error(`${error} Retry once all Bloom packages are available on npm.`);
+    console.warn(`${error} Retrying from the original lock without the manifest cache.`);
+    rmSync(join(work, 'node_modules'), { recursive: true, force: true });
+  }
+  install(['--frozen-lockfile']);
   const cli = join(work, 'node_modules', '.bin', 'bloom');
   const reported = execFileSync(cli, ['--version'], { cwd: work, encoding: 'utf8' }).trim();
   if (reported !== `bloom ${to}`) throw new Error('Incorrect native Bloom executable');
