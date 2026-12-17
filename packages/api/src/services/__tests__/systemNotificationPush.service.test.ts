@@ -90,7 +90,7 @@ describe('pushSystemNotification', () => {
     expect(mockSendPushToTokens).toHaveBeenCalledTimes(1);
     expect(mockSendPushToTokens).toHaveBeenCalledWith({
       userId: USER_ID,
-      tokens: ['tok-vault'],
+      installs: [{ token: 'tok-vault', service: 'expo' }],
       title: NOTIFICATION.title,
       body: NOTIFICATION.message,
       channelId: OXY_ACCOUNT_PUSH_CHANNEL,

@@ -33,7 +33,7 @@ import {
 } from '../schemas/notifications.schemas';
 import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
-import { pushTokens } from '../db/schema/pushTokens';
+import { pushTokens, type PushTokenService } from '../db/schema/pushTokens';
 import { resolveApplicationIdFromClientId } from '../utils/resolveApplicationFromClientId';
 import { logger } from '../utils/logger';
 import type { NextFunction, Response } from 'express';
@@ -100,6 +100,8 @@ interface PushTokenWrite {
   userId: string;
   token: string;
   platform: 'ios' | 'android' | 'web';
+  /** The push service the token is a token of; `expo` when the caller named none. */
+  service: PushTokenService;
   deviceId?: string;
   /** Resolved server-side from the caller's `clientId`; a `text` id, either shape. */
   applicationId?: string;
@@ -115,9 +117,9 @@ router.post(
       return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
     }
 
-    const { token, platform, deviceId, clientId } = req.body as RegisterPushTokenBody;
+    const { token, platform, service, deviceId, clientId } = req.body as RegisterPushTokenBody;
 
-    const write: PushTokenWrite = { userId, token, platform };
+    const write: PushTokenWrite = { userId, token, platform, service };
 
     if (deviceId !== undefined) {
       write.deviceId = deviceId;
@@ -140,7 +142,12 @@ router.post(
     // re-registering an existing install never silently drops a scope it
     // already carries. `updated_at` is bumped by drizzle's `$onUpdate`, which
     // applies to the `do update` branch too.
-    const onConflict: Partial<PushTokenWrite> = { platform: write.platform };
+    // `service` is always the caller's (an omitted one IS `expo`): the same
+    // token string is only ever a token of one service.
+    const onConflict: Partial<PushTokenWrite> = {
+      platform: write.platform,
+      service: write.service,
+    };
     if (write.deviceId !== undefined) {
       onConflict.deviceId = write.deviceId;
     }

@@ -1,5 +1,6 @@
 import { utf16MaxLength, utf16MinLength } from '@oxy.so/contracts';
 import { z } from 'zod';
+import { PUSH_TOKEN_SERVICES } from '../db/schema/pushTokens';
 
 // POST /notifications
 export const createNotificationSchema = z.object({
@@ -22,6 +23,11 @@ export const notificationIdParams = z.object({
 /**
  * POST /notifications/push-token
  *
+ * `service` is what the token is a token OF: `expo` (an Expo push token, the
+ * Expo apps) or `fcm` (a Firebase Cloud Messaging registration token, a Bloom
+ * app on Android). Omitted, it is `expo`, exactly as every registration before
+ * the field existed.
+ *
  * `deviceId` and `clientId` SCOPE the install. `clientId` is an
  * `ApplicationCredential.publicKey` (`oxy_dk_…`) resolved SERVER-side to an
  * active `Application` — the client never asserts an application id, and an
@@ -30,6 +36,7 @@ export const notificationIdParams = z.object({
 export const registerPushTokenSchema = z.object({
   token: z.string().trim().check(utf16MinLength(1)).check(utf16MaxLength(512)),
   platform: z.enum(['ios', 'android', 'web']),
+  service: z.enum(PUSH_TOKEN_SERVICES).default('expo'),
   deviceId: z.string().trim().check(utf16MinLength(1)).check(utf16MaxLength(128)).optional(),
   clientId: z.string().trim().check(utf16MinLength(1)).check(utf16MaxLength(128)).optional(),
 });

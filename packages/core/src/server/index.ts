@@ -396,3 +396,21 @@ export { OxyRequesterClient } from './requesterClient';
 export type { ActingFor, RequesterProof } from './requesterContext';
 
 export type { ExternalMcpMediaProof, ExternalMcpDocumentProof } from './externalMediaRequester';
+
+/**
+ * Firebase Cloud Messaging (FCM's HTTP v1 API, no `firebase-admin`): the one sender for pushes to
+ * a Bloom app's Android devices, with the shared Firebase service account.
+ */
+export {
+  BLOOM_NOTIFICATION_CHANNEL,
+  createFcmSender,
+  fcmData,
+  readFirebaseServiceAccount,
+} from './fcm';
+export type {
+  FcmNotification,
+  FcmOutcome,
+  FcmSender,
+  FcmSenderOptions,
+  FirebaseServiceAccount,
+} from './fcm';

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 7.93.0
+
+Same `@oxy.so/contracts`.
+
+### Added
+
+- **Firebase Cloud Messaging for backends, from `@oxy.so/core/server`:** `createFcmSender`, `readFirebaseServiceAccount`, `fcmData` and `BLOOM_NOTIFICATION_CHANNEL`. The one sender for pushes to a Bloom app's Android devices (Bloom's `Notifications.pushToken()` is a raw FCM registration token): FCM's HTTP v1 API with the service account's own OAuth grant, no `firebase-admin` and no Firebase app to name. Each token gets an outcome, `delivered`, `gone` (FCM's `UNREGISTERED` only: retire it) or `failed` (keep it). oxy-api sends with it; Mention, Allo and Gemies can switch their `firebase-admin` senders to it.
+
 ## 7.92.0
 
 `@oxy.so/contracts` 7.30.0.

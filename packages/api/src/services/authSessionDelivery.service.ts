@@ -41,7 +41,7 @@ import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { authSessions } from '../db/schema/authSessions';
 import { pushTokens } from '../db/schema/pushTokens';
-import { pushService } from './push.service';
+import { pushService, type PushInstall } from './push.service';
 import { IDENTITY_APPROVAL_CAPABILITY } from '../utils/applicationCapabilities';
 // The Android channel the approval push is sent on. NOT an iOS `categoryId`:
 // the notification carries no action buttons, so it can only be opened (which
@@ -104,9 +104,9 @@ export type DeliverAuthRequestOutcome =
  * on a device — so a `system` notification about that account is delivered to
  * the same set (`systemNotificationPush.service.ts`).
  */
-export async function resolveIdentityApprovalTokens(userId: string): Promise<string[]> {
-  const installs = await getDb()
-    .select({ token: pushTokens.token })
+export async function resolveIdentityApprovalInstalls(userId: string): Promise<PushInstall[]> {
+  return getDb()
+    .select({ token: pushTokens.token, service: pushTokens.service })
     .from(pushTokens)
     .innerJoin(applications, eq(pushTokens.applicationId, applications.id))
     .where(
@@ -116,8 +116,6 @@ export async function resolveIdentityApprovalTokens(userId: string): Promise<str
         arrayContains(applications.capabilities, [IDENTITY_APPROVAL_CAPABILITY]),
       ),
     );
-
-  return installs.map((install) => install.token);
 }
 
 /**
@@ -165,8 +163,8 @@ export async function deliverAuthRequestToIdentityApps(params: {
     return { ok: false, status: 400, message: 'Auth session is no longer pending' };
   }
 
-  const tokens = await resolveIdentityApprovalTokens(identityUserId);
-  if (tokens.length === 0) {
+  const installs = await resolveIdentityApprovalInstalls(identityUserId);
+  if (installs.length === 0) {
     // Normal: this identity has no vault install on any device. The client falls
     // back to the QR / deep-link surfaces.
     return { ok: true, sessionToken: authSession.sessionToken, delivered: false, targets: 0 };
@@ -181,7 +179,7 @@ export async function deliverAuthRequestToIdentityApps(params: {
   try {
     const dispatched = await pushService.sendPushToTokens({
       userId: identityUserId,
-      tokens,
+      installs,
       title: PUSH_TITLE,
       body: PUSH_BODY,
       channelId: IDENTITY_APPROVAL_PUSH_CHANNEL,
@@ -220,7 +218,7 @@ export async function deliverAuthRequestToIdentityApps(params: {
     ok: true,
     sessionToken: authSession.sessionToken,
     delivered,
-    targets: tokens.length,
+    targets: installs.length,
   };
 }
 

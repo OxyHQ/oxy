@@ -512,7 +512,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.92.0",
+      "version": "7.93.0",
       "dependencies": {
         "@noble/ciphers": "^2.5.0",
         "@noble/curves": "catalog:",

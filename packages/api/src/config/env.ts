@@ -89,6 +89,12 @@ export interface RequiredEnvVars {
   META_GRAPH_ACCESS_TOKEN?: string;
   META_IG_BUSINESS_ACCOUNT_ID?: string;
 
+  // The service account of Oxy's one Firebase project (base64 JSON key),
+  // shared by every backend that pushes: SSM `/oxy/_shared/…`, bound in
+  // deploy-aws.yml. Unset, no push reaches an FCM token (a Bloom app's Android
+  // device) and the API says so once. Read by `services/push.service.ts`.
+  FIREBASE_SERVICE_ACCOUNT_BASE64?: string;
+
   // The inference platform's five rollout flags (issue #972 workstreams 16 and
   // 12). Declared, parsed and reported in ONE place — `config/rolloutFlags.ts` —
   // and readable at `GET /inference/admin/rollout`. None is a secret: each names

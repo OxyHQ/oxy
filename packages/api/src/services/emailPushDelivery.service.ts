@@ -21,7 +21,7 @@ import { INBOX_EMAIL_PUSH_CHANNEL, INBOX_EMAIL_PUSH_TYPE } from '@oxy.so/contrac
 import { and, eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { pushTokens } from '../db/schema/pushTokens';
-import { pushService } from './push.service';
+import { pushService, type PushInstall } from './push.service';
 import { isInQuietHours } from './quietHours.service';
 import { resolveApplicationIdFromClientId } from '../utils/resolveApplicationFromClientId';
 import { logger } from '../utils/logger';
@@ -43,18 +43,16 @@ export type InboxEmailPushPayload = {
  * never a target: SQL equality against a value is never true for NULL, so those
  * rows are excluded by construction rather than by a second predicate.
  */
-async function resolveInboxPushTokens(userId: string): Promise<string[]> {
+async function resolveInboxPushInstalls(userId: string): Promise<PushInstall[]> {
   const applicationId = await resolveApplicationIdFromClientId(INBOX_CLIENT_ID);
   if (!applicationId) {
     return [];
   }
 
-  const installs = await getDb()
-    .select({ token: pushTokens.token })
+  return getDb()
+    .select({ token: pushTokens.token, service: pushTokens.service })
     .from(pushTokens)
     .where(and(eq(pushTokens.userId, userId), eq(pushTokens.applicationId, applicationId)));
-
-  return installs.map((install) => install.token);
 }
 
 /**
@@ -76,8 +74,8 @@ export async function sendInboxEmailPush(params: {
       return;
     }
 
-    const tokens = await resolveInboxPushTokens(userId);
-    if (tokens.length === 0) {
+    const installs = await resolveInboxPushInstalls(userId);
+    if (installs.length === 0) {
       return;
     }
 
@@ -89,7 +87,7 @@ export async function sendInboxEmailPush(params: {
 
     await pushService.sendPushToTokens({
       userId,
-      tokens,
+      installs,
       title,
       body,
       channelId: INBOX_EMAIL_PUSH_CHANNEL,

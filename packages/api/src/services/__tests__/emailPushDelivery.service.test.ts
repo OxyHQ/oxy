@@ -89,7 +89,9 @@ async function insertInstall(
 /** The tokens the push transport was handed, in the order it received them. */
 function pushedTokens(): string[] {
   return (
-    (mockSendPushToTokens.mock.calls[0]?.[0] as { tokens: string[] } | undefined)?.tokens ?? []
+    (
+      mockSendPushToTokens.mock.calls[0]?.[0] as { installs: { token: string }[] } | undefined
+    )?.installs.map((install) => install.token) ?? []
   );
 }
 
@@ -178,7 +180,7 @@ describe('sendInboxEmailPush — the payload', () => {
 
     expect(mockSendPushToTokens).toHaveBeenCalledWith({
       userId: USER_ID,
-      tokens: ['tok-inbox'],
+      installs: [{ token: 'tok-inbox', service: 'expo' }],
       title: 'Ada Lovelace',
       body: 'Analytical Engine notes',
       channelId: INBOX_EMAIL_PUSH_CHANNEL,
