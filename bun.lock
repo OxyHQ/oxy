@@ -607,7 +607,7 @@
     },
     "packages/doctor": {
       "name": "@oxy.so/doctor",
-      "version": "1.11.1",
+      "version": "1.12.0",
       "bin": {
         "oxy-doctor": "./src/cli.mjs",
         "oxy-doctor-expo-android": "./src/expo-android.mjs",

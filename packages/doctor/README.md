@@ -244,3 +244,29 @@ read-only selection check, not an atomic device lock: devices can disconnect or
 change between commands. It does not prove the AVD is disposable, has no user
 data, or is isolated from production networks. Those are separate prerequisites
 for an isolated mobile test.
+
+## The pinned Bun for git hooks
+
+`oxy-pinned-bun [repo-root]` prints a directory whose `bun` and `bunx` are
+exactly the Bun the repository pins: the root `package.json` `packageManager`
+(`bun@x.y.z`), or `.bun-version` where a repository uses that (both, and
+different, is an error: the pin is one source, the one CI reads with
+`bun-version-file: package.json`). Every OxyHQ hook puts it first on PATH, so
+the checks, and every `bun` they start, run under the pin and never under the
+machine's global Bun:
+
+```sh
+root=$(git rev-parse --show-toplevel)
+bin=$(node "$root/node_modules/@oxy.so/doctor/src/pinned-bun.mjs" "$root") || exit 1
+PATH="$bin:$PATH"; export PATH
+exec "$bin/bun" "$root/scripts/pre-push.mjs" "$@"
+```
+
+It takes, in order: the `bun` first on PATH when it already is the pinned
+version; the cache, `$XDG_CACHE_HOME/oxy/bun/<version>-<platform>/bin`
+(`~/.cache` by default); or a download of `@oven/bun-<platform>@<version>` from
+the npm registry, checked against the registry's sha512 integrity and
+`bun --version` before it enters the cache. Offline with an empty cache it
+exits 1 with the exact command that fills the cache; it never falls back to
+another version. This is the one thing Doctor writes, and it writes only to
+that cache, never to the repository.
