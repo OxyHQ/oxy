@@ -38,9 +38,12 @@ Typically 2 to 5 seconds. `bun run verify` runs the same checks by hand against
 
 ## Rules it follows
 
-- It fails closed only when a check fails. A missing tool, no base to compare with, or
-  an unexpected error lets the push through with a warning, so a broken installation
-  never blocks anyone.
+- A check passes only when it exits 0. A non-zero exit, an end by a signal (a killed
+  tool) or a run past its time limit (20 minutes unless the check names its own
+  `timeoutMs`; the hung check is stopped with everything it started) fails it, whatever
+  it printed. Only a tool that cannot be started at all, no base to compare with, or an
+  unexpected error lets the push through with a warning, so a broken installation never
+  blocks anyone. Why: in Bloom's hook a rustfmt that hung and was killed counted as passed.
 - The checks read the working tree, so they speak only for the commit that is checked
   out. Pushing another branch from here is not checked.
 - It understands `git push origin HEAD`: git hands the hook `HEAD`, not
