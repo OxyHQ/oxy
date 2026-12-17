@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import path from 'node:path';
 import {
   compareVersions,
+  entryFor,
+  sdksRead,
+  unlisted,
   compilesKotlin,
   pendingOf,
   honesty,
@@ -272,4 +275,48 @@ test("a consumer's toolchain lags the SDK's Bloom when that Bloom is newer, or t
   assert.equal(compareVersions('2.10.0', '2.9.1'), 1);
   assert.equal(compareVersions('2.6.0', '2.6.0'), 0);
   assert.equal(compareVersions('1.9.9', '2.0.0'), -1);
+});
+
+test("the consumer's side: each SDK a repository reads by path, and the entry an unlisted app adds", () => {
+  const files = [
+    {
+      file: 'packages/native/bloom.json',
+      json: {
+        app: { platforms: { android: 26, web: true, ios: 17 } },
+        dependencies: {
+          OxyCore: { path: '../../../oxy/packages/core' },
+          OxyServices: { path: '../../../oxy/packages/services' },
+          GemiesSDK: { path: '../../../Gemies/packages/sdk/bloom' },
+          Shared: { path: '../shared' },
+        },
+      },
+    },
+    { file: 'packages/shared/bloom.json', json: { dependencies: {} } },
+  ];
+  const read = sdksRead('Homiio', 'bloom', files);
+  assert.deepEqual([...read.keys()].sort(), ['Gemies', 'oxy']);
+  assert.equal(read.get('oxy').length, 1, 'one app, however many of its packages it reads');
+  const reader = read.get('oxy')[0];
+  assert.deepEqual(entryFor('oxy', reader), {
+    repo: 'Homiio',
+    line: 'bloom',
+    app: 'packages/native',
+    pin: 'packages/native/pins/oxy.pin',
+    platforms: ['web', 'android'],
+  });
+  assert.deepEqual(entryFor('oxy', { ...reader, json: {} }).platforms, ['web']);
+  const config = {
+    sdk: 'oxy',
+    paths: ['packages/core'],
+    consumers: [
+      { repo: 'Homiio', line: 'bloom', app: 'packages/native', pin: 'p', platforms: ['web'] },
+    ],
+  };
+  assert.deepEqual(unlisted(config, read.get('oxy')), []);
+  assert.deepEqual(unlisted({ ...config, consumers: [] }, read.get('oxy')), [reader]);
+  assert.equal(
+    unlisted(config, [{ ...reader, line: 'main' }]).length,
+    1,
+    'listed on another line is not listed',
+  );
 });

@@ -1,5 +1,5 @@
 {
-  "$comment": "The apps that read oxy by path (bloom.json's \"path\"), checked on every pull request that changes what they compile of it: .github/workflows/sdk-consumers-check.yml, docs/engineering/build-and-deploy.md#the-sdk-consumer-guard. An app that starts reading oxy by path is added here, or the guard's honesty check fails.",
+  "$comment": "The apps that read oxy by path (bloom.json's \"path\"), checked on every pull request that changes what they compile of it: .github/workflows/sdk-consumers-check.yml, docs/engineering/build-and-deploy.md#the-sdk-consumer-guard. An app that starts reading oxy by path is added here, or its own CI fails (sdk-listed.yml) and this guard warns.",
   "sdk": "oxy",
   "paths": ["packages/core", "packages/services"],
   "consumers": [
@@ -44,6 +44,14 @@
       "line": "main",
       "app": "packages/accounts/bloom",
       "platforms": ["web"]
+    },
+    {
+      "repo": "Homiio",
+      "line": "bloom",
+      "app": "packages/native",
+      "pin": "packages/native/pins/oxy.pin",
+      "platforms": ["web"],
+      "pendingPlatforms": { "android": "https://github.com/OxyHQ/Homiio/issues/912" }
     }
   ]
 }

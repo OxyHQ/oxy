@@ -47,6 +47,15 @@ public enum OxyAccountPhase: Equatable {
 
 /// The code of `error` when a sign-out could not end the session.
 public let SIGN_OUT_FAILED = "SIGN_OUT_FAILED"
+
+/// How long one `beforeSignOut` handler may hold a sign-out, in milliseconds: one short request.
+public let BEFORE_SIGN_OUT_BOUND_MS: Double = 3000.0
+
+/// One piece's `beforeSignOut` action.
+struct SignOutHandler {
+  let id: Int
+  let run: (String) async -> Void
+}
 /// Why a boot ended signed out when it passed `COLD_BOOT_DEADLINE_MS` (it was abandoned, as
 /// `runSessionColdBoot`'s overall deadline abandons its step).
 public let BOOT_DEADLINE = "deadline"
@@ -726,8 +735,36 @@ public final class OxyAccount {
     return true
   }
 
+  /// What runs before an account signs out of this device (`beforeSignOut`), in the order it joined, by its id.
+  @ObservationIgnored private var signOutHandlers: [SignOutHandler] = []
+  @ObservationIgnored private var nextSignOutHandler: Int = 0
+  /// How long one `beforeSignOut` handler may hold a sign-out: past it the sign-out goes on without it. The tests shorten it.
+  @ObservationIgnored public var beforeSignOutBoundMs: Double = BEFORE_SIGN_OUT_BOUND_MS
+
+  /// Runs `action` with the leaving account's id while its bearer still works, just before that account signs out of this device,
+  /// whichever screen signs it out (the account center's, the app's own). The app's push registration is the case: Oxy keeps sending
+  /// an account's pushes to a device until the device's token is dropped, and once signed out nothing can drop it. Several pieces
+  /// may each join; they run one after the other, in the order they joined, each for at most `beforeSignOutBoundMs` (then the
+  /// sign-out goes on, whatever it did). Returns the call that leaves.
+  public func beforeSignOut(_ action: (String) async -> Void) -> () -> Void {
+    let id = self.nextSignOutHandler
+    self.nextSignOutHandler += 1
+    self.signOutHandlers.append(SignOutHandler(id: id, run: action))
+    return { self.signOutHandlers = self.signOutHandlers.filter { h in h.id != id } }
+  }
+
+  /// Every `beforeSignOut` handler for `account`, in order, each bounded.
+  func runBeforeSignOut(_ account: String) async {
+    for handler in self.signOutHandlers {
+      do {
+        try await withTimeout(.milliseconds(self.beforeSignOutBoundMs)) { _ in await handler.run(account) }
+      } catch {}
+    }
+  }
+
   /// Signs the account out of the device (and, on Android, out of every official app on it). The
   /// phase changes once it has ended; the server may elect another account of the device in its place.
+  /// The `beforeSignOut` handlers run first, with the account's bearer.
   public func signOut() async {
     if self.pending {
       return
@@ -736,6 +773,9 @@ public final class OxyAccount {
     self.error = none
     self.cancelSignIn()
     let leaving = self.session.userId
+    if let gone = leaving {
+      await self.runBeforeSignOut(gone)
+    }
     let ended = await self.backend.signOut()
     if !ended {
       self.error = signInFailure(SIGN_OUT_FAILED, 0)
