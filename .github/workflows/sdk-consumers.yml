@@ -153,6 +153,8 @@ jobs:
         env:
           CONFIG: tree/${{ needs.plan.outputs.sdk_dir }}/${{ inputs.config }}
           CONSUMER: ${{ matrix.index }}
+          # Bloom's compare, which tells whether the consumer's own Bloom is newer than the SDK's `bloomPin`.
+          GITHUB_TOKEN: ${{ github.token }}
         run: node .sdk-consumers-tools/.github/scripts/sdk-consumers.mjs layout --config "$CONFIG" --consumer "$CONSUMER" --root tree >>"$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
