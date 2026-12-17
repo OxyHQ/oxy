@@ -10,13 +10,10 @@
  *  - Gemies declares `@alia` under its owner account, with a look Oxy accepts.
  */
 
-import {
-  NUMERIC_USERNAME_MESSAGE,
-  USER_PROFILE_COLORS,
-  avatarCharacterSchema,
-} from '@oxy.so/contracts';
+import { NUMERIC_USERNAME_MESSAGE, avatarCharacterSchema } from '@oxy.so/contracts';
 import { RESERVED_USERNAMES } from '@oxy.so/contracts/client';
 import { BadRequestError } from '../../utils/error';
+import { isAssignableUserColor } from '../../utils/profileColor';
 import { canonicalOfficialBotUsername } from '../../services/accountCreation.service';
 import {
   computeOfficialBotPlan,
@@ -109,15 +106,16 @@ describe('the declared official bots', () => {
     expect(alia?.application.id).toBe(GEMIES_APPLICATION_ID);
     expect(alia?.application.ownerAccountUsername).toBeDefined();
     expect(alia?.bot.displayName).toBe('Alia');
+    // Exactly the orchid Gemies draws her in, never a nearest preset.
+    expect(alia?.bot.color).toBe('#dd6adc');
   });
 
-  it('each has a unique handle of every handle’s shape, a preset colour and a valid character', () => {
+  it('each has a unique handle of every handle’s shape, a colour Oxy stores and a valid character', () => {
     const names = entries.map((entry) => entry.name);
     expect(new Set(names).size).toBe(names.length);
-    const colors = new Set(USER_PROFILE_COLORS.map((color) => color.name));
     for (const entry of entries) {
       expect(canonicalOfficialBotUsername(entry.name)).toBe(entry.name);
-      expect(colors.has(entry.bot.color)).toBe(true);
+      expect(isAssignableUserColor(entry.bot.color)).toBe(true);
       expect(avatarCharacterSchema.safeParse(entry.bot.character).success).toBe(true);
       expect(entry.application.ownerAccountUsername).toBeDefined();
     }

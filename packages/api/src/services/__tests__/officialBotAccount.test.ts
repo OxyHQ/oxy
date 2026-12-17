@@ -38,7 +38,7 @@ const ALIA = {
   kind: 'bot' as const,
   username: 'alia',
   name: { displayName: 'Alia' },
-  color: 'purple',
+  color: '#dd6adc',
   character: { preset: 'blue_beret', accessory: 'none' },
 };
 
@@ -86,7 +86,7 @@ describe('an official bot', () => {
     expect(account.username).toBe('alia');
     expect(account.kind).toBe('bot');
     expect(account.parentAccountId).toBe(ownerId);
-    expect(account.color).toBe('purple');
+    expect(account.color).toBe('#dd6adc');
     expect(account.character).toEqual({ preset: 'blue_beret', accessory: 'none' });
     expect(membership.memberUserId).toBe(ownerId);
     expect(membership.role).toBe('owner');

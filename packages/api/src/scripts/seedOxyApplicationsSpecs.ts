@@ -215,7 +215,7 @@ export interface FirstPartyOfficialBot {
   readonly username: string;
   readonly displayName: string;
   readonly bio: string;
-  /** A named colour preset (`USER_PROFILE_COLORS`). */
+  /** A colour preset (`USER_PROFILE_COLORS`) or a lowercase hex, as `users.color` stores either. */
   readonly color: string;
   /** The bot's 3D look, as the application draws it. */
   readonly character: AvatarCharacter;
@@ -1022,14 +1022,14 @@ export const SEED_APPS: SeedAppSpec[] = [
     ),
     // Alia, the official gemie everybody uses (Gemies ADR 0034 §2): `@alia`, the
     // account Gemies' `agents` row for her points at. Her look is the row's
-    // (`blue_beret`, Gemies' `ALIA_AVATAR`); `purple` is the profile preset
-    // nearest the orchid Gemies draws her in, which is no Oxy preset.
+    // (`blue_beret`, Gemies' `ALIA_AVATAR`), and her colour the orchid she is
+    // drawn in (Bloom's `orchid`, #dd6adc), stored as the hex it is.
     officialBots: [
       {
         username: 'alia',
         displayName: 'Alia',
         bio: "Oxy's assistant, the same one for everybody.",
-        color: 'purple',
+        color: '#dd6adc',
         character: { preset: 'blue_beret', accessory: 'none' },
       },
     ],
