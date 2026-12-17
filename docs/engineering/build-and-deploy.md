@@ -283,8 +283,7 @@ pin-bump pull request after the SDK change merged. The guard moves that check on
 job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
 
 - **`consumers.json`, at the SDK repository's root, lists every app that reads it by path:** `repo`, `line` (branch), `app`
-  (the folder of its `bloom.json`), `pin` (its pin of this SDK, which may not exist yet), `platforms`, and `kotlin` for an app
-  whose Android Kotlin is compiled too. `paths` lists what the apps compile of the SDK. Callers today: oxy (`packages/core`,
+  (the folder of its `bloom.json`), `pin` (its pin of this SDK, which may not exist yet) and `platforms`. `paths` lists what the apps compile of the SDK. Callers today: oxy (`packages/core`,
   `packages/services`: Mention, Allo, Gemies' native app, Inbox, Peable's Orbit and oxy's own accounts app), Allo (its SDK and
   engine: Mention), Gemies on `bloom` (its SDK: Mention, oxy's accounts) and Clarity (its SDK: Mention).
 - **`.github/workflows/sdk-consumers.yml` (this repo) is the reusable workflow.** The SDK calls it from its own
@@ -294,9 +293,16 @@ job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
   pin of it (its line's head while it has none), and the SDK at the pull request in place of its pin. It runs the consumer's
   `bloom check --platform <platforms>` and `bloom test` with the consumer's own compiler (Mention's published toolchain; for the
   others, one built from the Bloom commit their `bloom.pin` or `pins/Bloom.pin` names, cached by commit), builds Allo's engine
-  wasm for a consumer that reaches it, and with `kotlin` runs `bloom build android --check-only` (`bloom check` runs no kotlinc
-  and has passed Kotlin that did not compile). A pull request that touches none of `paths`, `consumers.json` or the guard skips
-  the consumers. The check to require is `consumers / SDK consumers`.
+  wasm for a consumer that reaches it, and for every consumer whose `platforms` include `android` runs `bloom build android
+  --check-only` with the JDK, Android SDK packages, Gradle 9.4.1 and Gradle cache of Mention's `android-kotlin-bloom.yml`
+  (`bloom check` runs no kotlinc and has passed Kotlin that did not compile). There is no opting out: a `kotlin` field in
+  `consumers.json` fails the guard. The one exception is tracked: `"pendingPlatforms": { "android": "<issue URL>" }` names a
+  platform the consumer targets but does not build yet and the issue that fixes it. The guard prints it on every run, tries that
+  platform without failing while it still fails, and fails once it builds, so the exception cannot outlive its cause (Peable's
+  Orbit, OxyHQ/Peable#370: its Android Kotlin has never compiled). A pull request that touches none of `paths`, `consumers.json` or the guard skips the
+  consumers and passes, so the check can be required. The check to require is `consumers / SDK consumers`, required in oxy
+  (its `main` ruleset, merge queue included), Allo (`main`'s branch protection), Gemies (its `bloom` ruleset) and Clarity (its
+  `main` ruleset).
 - **An SDK names the Bloom it is written against: `bloomPin`** in `consumers.json`, the file in the SDK repository holding that
   Bloom commit (Allo's `packages/frontend/pins/Bloom.pin`, Gemies' `packages/native/pins/Bloom.pin` on `bloom`). With it every consumer
   is checked with the compiler, BloomUI and BloomSocial of that commit (built from source and cached by commit; `BLOOM_SDK_ROOT`

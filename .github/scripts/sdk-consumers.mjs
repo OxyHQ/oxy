@@ -2,7 +2,7 @@
 // The SDK consumer guard's tool (.github/workflows/sdk-consumers.yml, docs/engineering/build-and-deploy.md#the-sdk-consumer-guard).
 // An SDK repository (oxy, Allo, Gemies, Clarity) commits a `consumers.json` naming every app that reads it by path (bloom.json's
 // `"path"`). On its pull request the guard lays out each consumer as the owner's tree, the SDK at the pull request's head in place of
-// the consumer's pin, and runs the consumer's own `bloom check` and `bloom test` (and Kotlin where asked): a change that breaks an app
+// the consumer's pin, and runs the consumer's own `bloom check` and `bloom test` (and its Android Kotlin): a change that breaks an app
 // fails on the SDK's pull request, not later on the app's pin bump.
 //
 //   node sdk-consumers.mjs scope    --config <sdk>/consumers.json [--file consumers.json] < changed files   run=true|false: an SDK path or the guard changed
@@ -14,11 +14,16 @@
 // consumers.json:
 //   { "sdk": "Allo", "paths": ["packages/sdk/bloom", "packages/engine"],
 //     "consumers": [ { "repo": "Mention", "line": "main", "app": "packages/frontend",
-//                      "pin": "packages/frontend/pins/Allo.pin", "platforms": ["web", "android"], "kotlin": true } ] }
+//                      "pin": "packages/frontend/pins/Allo.pin", "platforms": ["web", "android"] } ] }
 // (`$comment` is free text.) `paths` are what the consumers compile of this repository: a pull request touching none of them (nor
 // consumers.json, nor the guard) passes at once. `pin` is the consumer's pin of this SDK, which the pull request's head replaces (it
-// may not exist yet; an app of the SDK's own repository has none). `kotlin` adds `bloom build android --check-only`: `bloom check`
-// runs no kotlinc and has passed Kotlin that does not compile.
+// may not exist yet; an app of the SDK's own repository has none). Every consumer whose `platforms` include `android` also runs
+// `bloom build android --check-only` (`compilesKotlin`): `bloom check` runs no kotlinc and has passed Kotlin that does not compile.
+// There is no flag to opt out of it; a `kotlin` field is an error.
+// `pendingPlatforms` (optional) is the one tracked exception: `{ "android": "<issue or pull request URL>" }` names a platform the
+// consumer targets but does not build yet, and the issue that fixes it. The guard prints it on every run, still builds that platform
+// (`bloom check`, and for android the Kotlin) without failing on it, and fails once it builds: the exception cannot outlive its
+// cause, and the platform moves back into `platforms`.
 // `bloomPin` (optional) is the file in this repository naming the Bloom commit the SDK is written against (Allo's
 // `packages/frontend/pins/Bloom.pin`). With it every consumer is checked with the compiler, BloomUI and BloomSocial of that Bloom
 // commit (built from source, `BLOOM_SDK_ROOT`), not the consumer's published toolchain: an SDK that adopts a new Bloom piece passes
@@ -169,6 +174,14 @@ export function honesty(config, found) {
   return { missing, stale };
 }
 
+// Every Android consumer compiles its Kotlin: `bloom check --platform android` runs no kotlinc (Mention's android-kotlin-bloom.yml).
+export const compilesKotlin = (consumer) => consumer.platforms.includes('android');
+
+// A consumer's pending platforms and the issue each waits on: [[platform, url]].
+export const pendingOf = (consumer) => Object.entries(consumer.pendingPlatforms ?? {});
+
+const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+$/;
+
 export function validateConfig(config, repoName) {
   const errors = [];
   if (config?.bloomPin !== undefined && (typeof config.bloomPin !== 'string' || !config.bloomPin))
@@ -191,6 +204,26 @@ export function validateConfig(config, repoName) {
       c.platforms.some((p) => !['web', 'android', 'ios'].includes(p))
     )
       errors.push(`consumers[${i}].platforms lists web, android or ios`);
+    if (c?.pendingPlatforms !== undefined) {
+      const pending = c.pendingPlatforms;
+      if (!pending || typeof pending !== 'object' || Array.isArray(pending))
+        errors.push(`consumers[${i}].pendingPlatforms maps a platform to the issue that fixes it`);
+      else
+        for (const [p, url] of Object.entries(pending)) {
+          if (!['web', 'android', 'ios'].includes(p))
+            errors.push(`consumers[${i}].pendingPlatforms.${p} is not web, android or ios`);
+          else if (c.platforms?.includes?.(p))
+            errors.push(`consumers[${i}].pendingPlatforms.${p} is also in platforms`);
+          if (typeof url !== 'string' || !ISSUE_URL.test(url))
+            errors.push(
+              `consumers[${i}].pendingPlatforms.${p} is the URL of the GitHub issue or pull request that fixes it`,
+            );
+        }
+    }
+    if (c && Object.hasOwn(c, 'kotlin'))
+      errors.push(
+        `consumers[${i}].kotlin is not a field: every consumer whose platforms include android compiles its Kotlin`,
+      );
   }
   const keys = (config?.consumers ?? []).map(key);
   for (const k of keys.filter((k, i) => keys.indexOf(k) !== i)) errors.push(`${k} is listed twice`);
@@ -365,6 +398,10 @@ export async function layout({ config, index, root, log = () => {} }) {
       : `Line \`${c.line}\`; ${sdk} at this change in place of \`${c.pin}\`${sdkPin ? ` (${sdkPin.sha.slice(0, 12)})` : ' (no pin yet)'}.`,
     `Compiler: ${toolchain ? `the published toolchain (${c.app}/toolchain)` : `built from Bloom \`${laid.get('Bloom').sha}\``}.`,
     ...(lag ? ['', `> ${lag}`] : []),
+    ...pendingOf(c).map(
+      ([p, url]) =>
+        `\n> Pending: ${p} is not built yet (${url}); tried on every run, and fails once it builds.`,
+    ),
     '',
     '| repository | commit | from |',
     '| --- | --- | --- |',
@@ -383,7 +420,13 @@ export async function layout({ config, index, root, log = () => {} }) {
       toolchain_lag: lag ?? '',
       allo_engine: engine ? relRoot(path.join(root, treeDir('Allo'), 'packages/engine')) : '',
       platforms: c.platforms.join(','),
-      kotlin: c.kotlin ? 'true' : 'false',
+      kotlin: compilesKotlin(c) ? 'true' : 'false',
+      pending: pendingOf(c)
+        .map(([p]) => p)
+        .join(','),
+      // The JDK, Android SDK and Gradle: for the Kotlin, or for a pending android tried on every run.
+      android_toolchain:
+        compilesKotlin(c) || pendingOf(c).some(([p]) => p === 'android') ? 'true' : 'false',
     },
     summary,
   };
@@ -572,6 +615,12 @@ async function main() {
     const files = readFileSync(0, 'utf8').split('\n').filter(Boolean);
     console.log(`run=${inScope(files, config, opts.file ?? 'consumers.json')}`);
   } else if (command === 'matrix') {
+    for (const c of config.consumers)
+      for (const [p, url] of pendingOf(c)) {
+        const note = `${c.repo} ${c.app} (${c.line}): ${p} is a pending platform, not built yet (${url}). The guard tries it on every run and fails once it builds; then move ${p} into its platforms and remove the exception.`;
+        console.error(`::warning::${note}`);
+        summary(`> ${note}\n`);
+      }
     console.log(`matrix=${JSON.stringify(matrix(config))}`);
     console.log(`sdk_dir=${treeDir(config.sdk)}`);
   } else if (command === 'honesty') {
