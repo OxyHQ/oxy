@@ -44,6 +44,12 @@ export interface OxyAuthRequest extends Request {
   user?: OxyRequestUser | null;
   accessToken?: string;
   sessionId?: string | null;
+  /**
+   * The Oxy device of a USER session, as Oxy's session validation answered it (never a header): every Oxy app
+   * that joined the same shared device session (ADR 0029) carries the same one. `null` when the request is not a
+   * user session or Oxy did not report it. Read it with {@link getOxyDeviceId}.
+   */
+  oxyDeviceId?: string | null;
   serviceApp?: OxyServiceAppContext;
   serviceActingAs?: OxyServiceActingAsContext;
   /**
@@ -128,6 +134,19 @@ export function getOxyActor(req: Request): AccountActorChain | null {
   // Defence in depth: a chain that does not describe the authenticated
   // subject is not this request's chain.
   return actor.effectiveAccountId === getOxyUserId(req) ? actor : null;
+}
+
+/**
+ * The Oxy device the request's USER session belongs to (ADR 0029's shared DeviceSession), or `null`: not a user
+ * session, a service caller, or Oxy did not report one. Apps on one phone that share the device session share this
+ * id; apps that do not (no shared host installed, another browser origin) each have their own.
+ */
+export function getOxyDeviceId(req: Request): string | null {
+  const request = req as OxyAuthRequest;
+  if (request.serviceApp || request.serviceActingAs || !getOxyUserId(req)) return null;
+  return typeof request.oxyDeviceId === 'string' && request.oxyDeviceId !== ''
+    ? request.oxyDeviceId
+    : null;
 }
 
 export function isOxyAuthenticated(req: Request): req is OxyAuthenticatedRequest {

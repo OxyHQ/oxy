@@ -419,7 +419,7 @@ export interface OxyMiddlewareHost {
       fresh?: boolean;
       liveSession?: boolean;
     },
-  ): Promise<{ valid: boolean; user?: User; actor?: unknown } | null>;
+  ): Promise<{ valid: boolean; user?: User; actor?: unknown; deviceId?: string | null } | null>;
   verifyActingAs(
     appId: string,
     userId: string,
@@ -1264,6 +1264,10 @@ export function createOxyMiddleware(host: OxyMiddlewareHost) {
           req.oxyActor = actor;
           req.accessToken = token;
           req.sessionId = sessionId;
+          req.oxyDeviceId =
+            typeof validationResult.deviceId === 'string' && validationResult.deviceId !== ''
+              ? validationResult.deviceId
+              : null;
           // Session validation already returned the full user, so `loadUser`
           // costs no extra round-trip.
           // One id source: the one `getUserIdentityId` validated (`id`, else `_id`).
@@ -2131,6 +2135,7 @@ interface AuthReq {
   user?: OxyRequestUser | null;
   accessToken?: string;
   sessionId?: string | null;
+  oxyDeviceId?: string | null;
   serviceApp?: ServiceApp;
   serviceActingAs?:
     | { userId: string; authority?: 'external'; scopes: string[] }

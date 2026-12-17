@@ -444,6 +444,21 @@ describe('the /service-events namespace admits only Oxy’s own services', () =>
   });
 });
 
+describe('session validation names the Oxy device (what a backend reads with getOxyDeviceId)', () => {
+  it("reports each session's device, so two apps on one shared device can be told to be one phone", async () => {
+    const owner = await account();
+    const one = await signIn(owner);
+    const other = await signIn(await account());
+    const { oxy } = await backend();
+    const first = await oxy.session.validate(one.sessionId, { accessToken: one.bearer });
+    const second = await oxy.session.validate(other.sessionId, { accessToken: other.bearer });
+    expect(one.deviceId).toEqual(expect.any(String));
+    expect(first.deviceId).toBe(one.deviceId);
+    expect(second.deviceId).toBe(other.deviceId);
+    expect(first.deviceId).not.toBe(second.deviceId);
+  });
+});
+
 describe('a backend stops trusting a revoked session at once', () => {
   it('logout', async () => {
     const owner = await account();
