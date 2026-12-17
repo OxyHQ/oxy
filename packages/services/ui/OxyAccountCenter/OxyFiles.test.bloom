@@ -95,6 +95,8 @@ test("the picker refuses a type or its family, and an avatar's picker is image-o
   #expect(isOxyFileTypeBlocked("application/pdf", ["application/pdf"]))
   #expect(!isOxyFileTypeBlocked("image/png", ["video/", "audio/"]))
   #expect(isImageOnlyPick(OXY_AVATAR_PICK))
+  #expect(OXY_AVATAR_PICK.defaultVisibility == "private")
+  #expect(OXY_AVATAR_PICK.link == none)
   #expect(!isImageOnlyPick(OxyFilePickOptions(disabledMimeTypes: ["audio/", "application/pdf"])))
   #expect(!isImageOnlyPick(OxyFilePickOptions()))
 }

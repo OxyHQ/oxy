@@ -6,8 +6,8 @@
 //   the search, the count and total size, the files as rows (a press opens the file's viewer; preview, download and move to trash
 //   beside it) or the photos by day in justified rows of three. A long press starts a selection, moved to trash or given a visibility
 //   together. The trash and the upload sit in the toolbar.
-// - Picking (`OxyFilePicker` for an app, the avatar's from `ChangeAvatarScreen`): a press picks a file (given the picker's visibility
-//   and link), or with several chooses up to the limit, confirmed in the bar; a type the picker refuses is said. A picker that refuses
+// - Picking: a crop source keeps its visibility. An app's pick takes the picker's visibility and link. Several files can be chosen
+//   up to the limit, confirmed in the bar; a type the picker refuses is said. A picker that refuses
 //   videos, audio and documents shows its photos as a square grid on black (`PhotoPickerView`), the order of choosing on each tile.
 // - Uploading: the system's document picker (several at once, images only for an image picker), the picked files checked (a name, a
 //   size, at most 100 MB) and reviewed before they go, each uploaded as `POST /assets/upload` with the picker's visibility (at most
@@ -164,8 +164,8 @@ public struct FileManagementScreen: View {
 
   // ── Choosing ──
 
-  /// A pick handed on: the avatar's goes to the crop with the file (`goToCrop({ imageFileId })`), an app's to its presenter.
-  func finish(_ chosen: [OxyFile]) {
+  /// A crop only reads the original, including when an upload returned an existing file. Only app picks apply visibility and links.
+  func finish(_ chosen: [OxyFile]) async {
     if use == .avatar {
       guard let file = chosen.first else {
         return
@@ -179,6 +179,9 @@ public struct FileManagementScreen: View {
       next.removeValue(forKey: "selectMode")
       account.pushScreen("AvatarCrop", props: next)
       return
+    }
+    for file in chosen {
+      await applyOxyFilePick(account, file, options)
     }
     picked(chosen)
   }
@@ -234,10 +237,7 @@ public struct FileManagementScreen: View {
         handOffLibrary([file])
         return
       }
-      Task {
-        await applyOxyFilePick(account, file, options)
-        finish([file])
-      }
+      Task { await finish([file]) }
       return
     }
     let next = toggledOxyFileSelection(selected, file.id, max: options.maxSelection)
@@ -259,12 +259,7 @@ public struct FileManagementScreen: View {
       handOffLibrary(chosen)
       return
     }
-    Task {
-      for file in chosen {
-        await applyOxyFilePick(account, file, options)
-      }
-      finish(chosen)
-    }
+    Task { await finish(chosen) }
   }
 
   func open(_ file: OxyFile) {
@@ -506,8 +501,7 @@ public struct FileManagementScreen: View {
       uploading = false
       if selectMode() && !stored.isEmpty {
         if !options.multiSelect {
-          await applyOxyFilePick(account, stored[0], options)
-          finish([stored[0]])
+          await finish([stored[0]])
         } else {
           var next = selected
           for file in stored {

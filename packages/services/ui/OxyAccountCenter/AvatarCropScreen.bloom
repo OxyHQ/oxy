@@ -81,15 +81,12 @@ public struct AvatarCropScreen: View {
           format: .jpeg,
           quality: 0.85,
         )
-        let fileId = try await uploadAvatar(account, file: image.url)
-        image.release()
+        defer { image.release() }
+        let fileId = try await uploadAvatar(account, file: image.url, sourceId: props["imageFileId"])
         try await writeAvatar(account, avatarSubject(account, props), fileId: fileId)
         toast.success(centerText("editProfile.toasts.avatarUpdated"))
         processing = false
-        account.popScreen()
-        if account.screens.last?.name == "ChangeAvatar" {
-          account.popScreen()
-        }
+        finishAvatarCrop(account, props)
       } catch {
         processing = false
         toast.error(centerText("editProfile.toasts.updateAvatarFailed"))
