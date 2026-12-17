@@ -298,7 +298,7 @@ job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
   and has passed Kotlin that did not compile). A pull request that touches none of `paths`, `consumers.json` or the guard skips
   the consumers. The check to require is `consumers / SDK consumers`.
 - **An SDK names the Bloom it is written against: `bloomPin`** in `consumers.json`, the file in the SDK repository holding that
-  Bloom commit (Allo's `packages/frontend/pins/Bloom.pin`, Gemies' `packages/native/bloom.pin` on `bloom`). With it every consumer
+  Bloom commit (Allo's `packages/frontend/pins/Bloom.pin`, Gemies' `packages/native/pins/Bloom.pin` on `bloom`). With it every consumer
   is checked with the compiler, BloomUI and BloomSocial of that commit (built from source and cached by commit; `BLOOM_SDK_ROOT`
   points BloomUI and BloomSocial at it), not with the consumer's published toolchain. An SDK that adopts a new Bloom piece then
   passes as soon as Bloom's `main` has it, without waiting for a Bloom release and every consumer's toolchain bump. A consumer
