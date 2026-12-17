@@ -24,6 +24,9 @@ export function authorityEntryOf(row: AuthorityRow): AuthorityEntry {
     contactUrl: row.contactUrl,
     callbackConfirmedAt: row.callbackConfirmedAt,
     emailDomains: row.allowedEmailDomains,
+    websiteDomain: row.websiteDomain,
+    // The Commission's list is the evidence for a coordinator's own domain: only the seeded rows carry its URL.
+    commissionListed: row.kind === 'dsc' && row.sourceUrl === AUTHORITY_SEED_SOURCE_URL,
     orderKinds: row.orderKinds as AuthorityOrderKind[],
   };
 }

@@ -2,10 +2,22 @@
  * The European Commission's list of Digital Services Coordinators, as seeded into `authorities`
  * (docs/moderation/legal-flows-design.md §2.1).
  *
- * Source: https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs, read on 2026-12-16. The page
- * gives each coordinator's NAME and WEBSITE, not its email domains, so none is invented:
- * `allowedEmailDomains` is the registrable domain of the authority's own site (`siteHost`) unless a
- * reviewed override below says the site is a subdomain or a microsite of a larger one.
+ * Source: https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs, read on 2026-12-16 and read again
+ * on 2026-12-17 (every site below matched; the `source_fetched_at` it stores is the second reading). The page gives each coordinator's NAME and WEBSITE, not its
+ * email domains, so none is invented.
+ *
+ * THE DOMAIN RULE (decided by Legal, Legan): a coordinator's mailbox domain is accepted ONLY when it is
+ * the exact host of the site the Commission lists for it (without a leading `www.`) or a subdomain of
+ * that host. So `allowedEmailDomains` is exactly `[siteHost]` for every row, and
+ * `services/legalModeration/authorityVerification.ts` counts a coordinator's own domain as official on
+ * that same host alone. There is no override, no parent domain (`bund.de` for `dsc.bund.de`, `public.lu`
+ * for `concurrence.public.lu`), no registrable-domain widening and no fuzzy match. A mailbox on some
+ * other domain the authority also uses (for example `bnetza.de`, `concurrence.lu`, `rpms.sk`) is not
+ * accepted here: it stays `pending_verification` until the Commission's list names that site.
+ *
+ * Belgium: the page links four pages for the coordinator, `ibpt.be` (French) and three `bipt.be`
+ * language variants. One site is stored (`ibpt.be`, the first link); `bipt.be` mailboxes therefore stay
+ * pending until Legal decides to list both.
  *
  * Poland is listed on the page with no coordinator named, so NOTHING is seeded for PL. It is added
  * the day the Commission names one.
@@ -13,14 +25,15 @@
  * A seeded row grants nothing by itself: an authority sends orders only after a callback through
  * the contact page below was recorded (`authorities.callback_confirmed_at`, see
  * `services/legalModeration/authorityVerification.ts`), and art. 10 is OFF for every seeded
- * coordinator (`orderKinds`), pending a decision of the owner.
+ * coordinator (`orderKinds`), pending a decision of the owner. The boot upsert brings an existing row
+ * back to these values and never touches the recorded callback.
  */
 
 import type { AuthorityKind, AuthorityOrderKind } from '@oxy.so/contracts';
 
 export const AUTHORITY_SEED_SOURCE_URL =
   'https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs';
-export const AUTHORITY_SEED_FETCHED_AT = new Date('2026-12-16T00:00:00Z');
+export const AUTHORITY_SEED_FETCHED_AT = new Date('2026-12-17T00:00:00Z');
 
 export interface AuthoritySeedEntry {
   id: string;
@@ -35,7 +48,7 @@ export interface AuthoritySeedEntry {
   orderKinds: readonly AuthorityOrderKind[];
 }
 
-/** What the Commission's page lists, before the mailbox domains are decided. */
+/** What the Commission's page lists. */
 interface Listed {
   country: string;
   name: string;
@@ -43,23 +56,6 @@ interface Listed {
   contactUrl: string;
   siteHost: string;
 }
-
-/**
- * Reviewed mailbox domains where the listed site is not the authority's own registrable domain.
- *
- *  - DE: the page lists `dsc.bund.de`, a site under `bund.de` that the Bundesnetzagentur operates;
- *    its own domain is `bnetza.de`. Evidence: https://www.dsc.bund.de/DSC/DE/_Home/start.html
- *  - LU: the page lists `concurrence.public.lu`, a site under the state's `public.lu`; the
- *    Autorité de la concurrence also uses `concurrence.lu`. Evidence:
- *    https://concurrence.public.lu/fr/actualites/2023/09-11-dsa.html
- *  - SK: the page lists `dsa-slovensko.sk`, a microsite; the Council for Media Services' own site is
- *    `rpms.sk`, which the same page's 2024-report link points to. Evidence: https://www.dsa-slovensko.sk
- */
-const REVIEWED_EMAIL_DOMAINS: Readonly<Record<string, readonly string[]>> = {
-  DE: ['bnetza.de', 'bund.de'],
-  LU: ['public.lu', 'concurrence.lu'],
-  SK: ['rpms.sk'],
-};
 
 const LISTED: readonly Listed[] = [
   {
@@ -261,7 +257,7 @@ export const AUTHORITY_SEED: readonly AuthoritySeedEntry[] = LISTED.map((listed)
   englishName: listed.englishName,
   contactUrl: listed.contactUrl,
   websiteDomain: listed.siteHost,
-  allowedEmailDomains: REVIEWED_EMAIL_DOMAINS[listed.country] ?? [listed.siteHost],
+  allowedEmailDomains: [listed.siteHost],
   kind: 'dsc' as const,
   // Art. 10 (information about a recipient) stays off until the owner decides to answer it automatically.
   orderKinds: ['illegal_content'] as const,

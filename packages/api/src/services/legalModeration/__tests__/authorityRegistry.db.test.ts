@@ -11,6 +11,7 @@ import {
   loadIntakeRegistry,
   seedAuthorityRegistry,
 } from '../authorityRegistry.service';
+import { domainMatchesAuthority, senderDomainIsOfficial } from '../authorityVerification';
 
 jest.setTimeout(60_000);
 
@@ -43,7 +44,7 @@ describe('the authority registry seed', () => {
       orderKinds: ['illegal_content'],
       sourceUrl: 'https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs',
     });
-    expect(spain.sourceFetchedAt?.toISOString().slice(0, 10)).toBe('2026-12-16');
+    expect(spain.sourceFetchedAt?.toISOString().slice(0, 10)).toBe('2026-12-17');
     expect(second.some((row) => row.country === 'PL')).toBe(false);
     expect(seeded.map((row) => row.id).sort()).toEqual(
       AUTHORITY_SEED.map((entry) => entry.id).sort(),
@@ -66,6 +67,52 @@ describe('the authority registry seed', () => {
     expect(row.name).toBe('Kommunikationsbehörde Austria');
     expect(row.allowedEmailDomains).toEqual(['rtr.at']);
     expect(row.callbackConfirmedAt?.toISOString()).toBe(confirmedAt.toISOString());
+  });
+
+  it('brings rows written by the earlier seed back to the listed hosts, keeping the recorded callback', async () => {
+    await seedAuthorityRegistry();
+    const confirmedAt = new Date('2026-12-17T11:00:00Z');
+    // What the first seed wrote: DE, LU and SK widened with reviewed domains; DE had a callback recorded.
+    await getDb()
+      .update(authorities)
+      .set({ allowedEmailDomains: ['bnetza.de', 'bund.de'], callbackConfirmedAt: confirmedAt })
+      .where(eq(authorities.id, 'dsc-de'));
+    await getDb()
+      .update(authorities)
+      .set({ allowedEmailDomains: ['public.lu', 'concurrence.lu'] })
+      .where(eq(authorities.id, 'dsc-lu'));
+    await getDb()
+      .update(authorities)
+      .set({ allowedEmailDomains: ['rpms.sk'] })
+      .where(eq(authorities.id, 'dsc-sk'));
+
+    await seedAuthorityRegistry();
+
+    const rows = await getDb().select().from(authorities);
+    const domains = (id: string) => rows.find((row) => row.id === id)?.allowedEmailDomains;
+    expect(domains('dsc-de')).toEqual(['dsc.bund.de']);
+    expect(domains('dsc-lu')).toEqual(['concurrence.public.lu']);
+    expect(domains('dsc-sk')).toEqual(['dsa-slovensko.sk']);
+    expect(rows.find((row) => row.id === 'dsc-de')?.callbackConfirmedAt?.toISOString()).toBe(
+      confirmedAt.toISOString(),
+    );
+    await getDb()
+      .update(authorities)
+      .set({ callbackConfirmedAt: null })
+      .where(eq(authorities.id, 'dsc-de'));
+
+    // As the intake reads them: the listed site is the coordinator's own official domain, nothing else.
+    const registry = await loadAuthorityRegistry();
+    const germany = registry.find((entry) => entry.id === 'dsc-de');
+    expect(germany).toMatchObject({
+      websiteDomain: 'dsc.bund.de',
+      commissionListed: true,
+      emailDomains: ['dsc.bund.de'],
+    });
+    if (!germany) throw new Error('dsc-de is not in the registry');
+    expect(senderDomainIsOfficial('dsc.bund.de', germany)).toBe(true);
+    expect(senderDomainIsOfficial('bnetza.de', germany)).toBe(false);
+    expect(domainMatchesAuthority('bund.de', germany)).toBe(false);
   });
 
   it('grants nothing by itself: only an authority with a callback may send an order', async () => {
