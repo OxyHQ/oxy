@@ -25,7 +25,7 @@ core's (`@oxy.so/core`, its `OxyHost` and `OxyCore` Bloom modules), which this p
 
 | Module | What |
 | --- | --- |
-| `ui/OxyAccountUI` | the sign-in and sign-up screens and their models (`SignInFlow`, `SignUpFlow`, `AccountFlow`) |
+| `ui/OxyAccountUI` | the sign-in and sign-up screens and their models (`SignInFlow`, `SignUpFlow`) |
 | `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog, the account center, `ProfileButton` and its menu |
 | `ui/OxyAccountCenter` | "Manage your Oxy account" and its screens, over core's `OxyAccount.screens` |
 | `ui/OxyFollow` | the follow buttons and the app's follow stores |

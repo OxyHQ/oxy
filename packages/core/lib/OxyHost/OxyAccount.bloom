@@ -23,7 +23,7 @@
 // Commons on the person's phone approves (`qr`, polled until approved, then claimed with this device's
 // proof). What answers is `AccountBackend`:
 // `OxyNativeHost` on Android (`AccountBackend.native.bloom`) and `OxyWebHost` on the web
-// (`AccountBackend.bloom`). The names are those of OxyAccountUI's `AccountFlow`.
+// (`AccountBackend.bloom`).
 //
 // The device's other accounts are core's device directory (ADR 0002, `DeviceDirectory.bloom` of OxyClient): `refreshDirectory`,
 // `activateContext` (switch), `signOutContext` and `signOutPrincipal`, over the endpoints and the session model
