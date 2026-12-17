@@ -32,6 +32,13 @@
       "platforms": ["web", "android"]
     },
     {
+      "repo": "Homiio",
+      "line": "bloom",
+      "app": "packages/native",
+      "pin": "packages/native/pins/oxy.pin",
+      "platforms": ["web", "android"]
+    },
+    {
       "repo": "Peable",
       "line": "bloom",
       "app": "packages/orbit",
