@@ -14,8 +14,9 @@ import OxyIllustrations
 
 /// The roles a member can be given (`ASSIGNABLE_ROLES`): every role but owner, which only a transfer gives.
 public let ASSIGNABLE_ROLES: [String] = ["admin", "editor", "developer", "billing", "viewer"]
-/// The profiles `POST /users/by-ids` reads a request (`USERS_BY_IDS_CHUNK_SIZE`).
-public let MEMBER_PROFILES_PER_REQUEST = 100
+/// The profiles `POST /users/by-ids` reads a request: OxyCore's `USERS_BY_IDS_CHUNK_SIZE`, kept under its old name.
+@available(*, deprecated, message: "use OxyCore's USERS_BY_IDS_CHUNK_SIZE")
+public let MEMBER_PROFILES_PER_REQUEST = USERS_BY_IDS_CHUNK_SIZE
 
 /// A member of the account (`AccountMember`): its row's id, the person, the role, `active` or not, and whether its row is this
 /// account's (`direct`) or an ancestor's (`inherited`).
@@ -131,27 +132,15 @@ public struct AccountMembersScreen: View {
     nodeRead = true
   }
 
-  /// The members' handles (`memberProfiles`), a hundred at a time; a member whose profile is not read shows its id.
+  /// The members' handles (`memberProfiles`), read through OxyCore's `lookupUsers` (a hundred ids a request); a member whose profile
+  /// is not read shows its id.
   func loadHandles() async {
-    var ids: [String] = []
-    for member in members ?? [] {
-      if !member.userId.isEmpty && !ids.contains(member.userId) {
-        ids.append(member.userId)
-      }
-    }
+    let lookup = await account.lookupUsers((members ?? []).map { $0.userId })
     var found = handles
-    var offset = 0
-    while offset < ids.count {
-      let end = offset + MEMBER_PROFILES_PER_REQUEST < ids.count ? offset + MEMBER_PROFILES_PER_REQUEST : ids.count
-      let body = jsonObject(["ids": Array.encode(Array(ids[offset..<end]), String.encode)])
-      if let payload = try? authPayload(await account.send(.post, "/users/by-ids", json: body)) {
-        for raw in payload?.array ?? [] {
-          if let user = readUser(raw), let handle = userHandle(user) {
-            found[user.id] = handle
-          }
-        }
+    for user in lookup.found {
+      if let handle = userHandle(user) {
+        found[user.id] = handle
       }
-      offset = end
     }
     handles = found
   }

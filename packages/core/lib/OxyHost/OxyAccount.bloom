@@ -806,6 +806,24 @@ public final class OxyAccount {
     await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL)
   }
 
+  /// Several accounts by id at once (`users.lookupMany`): `POST /users/by-ids` as this account, a hundred ids a request, what was
+  /// found, what the server answered without and what could not be asked (`UsersLookup`). It never throws.
+  public func lookupUsers(_ ids: [String]) async -> UsersLookup {
+    await lookupUsersWith(ids) { chunk in await self.send(.post, "/users/by-ids", json: usersLookupBody(chunk)) }
+  }
+
+  /// The keyed read of `lookupUsers(ids)` (`usersLookupKey`), so every view naming the same people reads them once: its value is the
+  /// lookup; when every chunk failed and nothing was found it throws `UsersLookupFailed`, so the read is tried again. Disabled with
+  /// no ids.
+  public func usersLookupQuery(_ ids: [String], staleTime: Duration? = .minutes(5)) -> QuerySpec<UsersLookup> {
+    let asked = usersLookupIds(ids)
+    return QuerySpec(key: usersLookupKey(asked), enabled: !asked.isEmpty, staleTime: staleTime) { _ in
+      let lookup = await self.lookupUsers(asked)
+      if lookup.found.isEmpty && !lookup.failed.isEmpty { throw UsersLookupFailed(ids: lookup.failed) }
+      return lookup
+    }
+  }
+
   /// `PUT /users/me` (`users.updateMe`) through Bloom's `Mutation`: the account shows the edit from the moment it is sent
   /// (`editedUserRecord`), so every screen reading it (the app's profile, the account menu, the editor's rows) changes at once; the
   /// account as the server now holds it takes its place (`reconcile:`), and a refusal puts back the account as it was before

@@ -1,0 +1,44 @@
+import OxyCore
+import OxyClient
+
+test("the ids are asked once each, blank ones dropped, a hundred a request") {
+  #expect(usersLookupIds(["a", " ", "b", "a", ""]) == ["a", "b"])
+  let many = (1...250).map { "u\($0)" }
+  let chunks = usersLookupChunks(many + ["u1"])
+  #expect(chunks.map { $0.count } == [100, 100, 50])
+  #expect(chunks[2].last == "u250")
+  #expect(usersLookupChunks([]).isEmpty)
+}
+
+test("an answered chunk gives its accounts and the ids it came back without") {
+  let reply = AuthReply.answered(status: 200, json: try JSON.parse("{\"data\":[{\"id\":\"a\",\"username\":\"ana\"},{\"_id\":\"x\"}]}"), retryAfterSeconds: none)
+  let part = usersLookupChunkResult(["a", "b"], reply)
+  #expect(part.found.map { $0.id } == ["a"])
+  #expect(part.missing == ["b"])
+  #expect(part.failed.isEmpty)
+  #expect(part.user("a")?.username == "ana")
+}
+
+test("a failed chunk is failed, never missing") {
+  #expect(usersLookupChunkResult(["a"], AuthReply.unreachable).failed == ["a"])
+  let busy = AuthReply.answered(status: 429, json: none, retryAfterSeconds: 2.0)
+  #expect(usersLookupChunkResult(["a", "b"], busy) == UsersLookup(found: [], missing: [], failed: ["a", "b"]))
+}
+
+test("the chunks are sent one after another and joined") {
+  var sent: [[String]] = []
+  let ids = (1...150).map { "u\($0)" }
+  let lookup = await lookupUsersWith(ids) { chunk in
+    sent.append(chunk)
+    if chunk.count == 100 { return AuthReply.unreachable }
+    return AuthReply.answered(status: 200, json: try! JSON.parse("[{\"id\":\"u101\"}]"), retryAfterSeconds: none)
+  }
+  #expect(sent.map { $0.count } == [100, 50])
+  #expect(lookup.found.map { $0.id } == ["u101"])
+  #expect(lookup.failed.count == 100)
+  #expect(lookup.missing.count == 49)
+}
+
+test("the same people in any order are one key") {
+  #expect(usersLookupKey(["b", "a", "a"]) == usersLookupKey(["a", "b"]))
+}
