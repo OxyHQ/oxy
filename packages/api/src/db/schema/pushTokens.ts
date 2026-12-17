@@ -1,8 +1,10 @@
 /**
- * `push_tokens` — one push-notification install: the pair (user, Expo push token).
+ * `push_tokens` — one push-notification install: the pair (user, push token).
  *
  * Ported from `models/PushToken.ts`. See that file for what `device_id` and
- * `application_id` scope, and why both are nullable.
+ * `application_id` scope, and why both are nullable. `service` says what the
+ * token is a token OF, so the sender picks the push service by it, never by the
+ * token's shape.
  */
 
 import { sql } from '@oxy.so/db/drizzle';
@@ -14,6 +16,15 @@ import { users } from './users';
 /** The platforms a push install can be registered for. */
 export const PUSH_TOKEN_PLATFORMS = ['ios', 'android', 'web'] as const;
 
+/**
+ * The push services a token can be a token of: `expo`, an Expo push token
+ * (`ExponentPushToken[…]`, the Expo apps), delivered through Expo's push service;
+ * `fcm`, a raw Firebase Cloud Messaging registration token (a Bloom app on
+ * Android, `Notifications.pushToken()`), delivered through FCM.
+ */
+export const PUSH_TOKEN_SERVICES = ['expo', 'fcm'] as const;
+export type PushTokenService = (typeof PUSH_TOKEN_SERVICES)[number];
+
 export const pushTokens = pgTable(
   'push_tokens',
   {
@@ -24,6 +35,8 @@ export const pushTokens = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     token: text().notNull(),
     platform: text({ enum: PUSH_TOKEN_PLATFORMS }).notNull(),
+    /** Every install registered before FCM was an Expo token, hence the default. */
+    service: text({ enum: PUSH_TOKEN_SERVICES }).notNull().default('expo'),
     /** Central device id of the install (same id space as `DeviceSession.deviceId`). */
     deviceId: text(),
     /**
@@ -47,5 +60,6 @@ export const pushTokens = pgTable(
     // prefix, so the unique above already answers every `where user_id = ?`
     // read.
     check('push_tokens_platform_check', sql`${t.platform} in ('ios', 'android', 'web')`),
+    check('push_tokens_service_check', sql`${t.service} in ('expo', 'fcm')`),
   ],
 );

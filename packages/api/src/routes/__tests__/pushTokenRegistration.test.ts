@@ -454,6 +454,90 @@ describe('POST /notifications/push-token — unscoped registration still works',
   });
 });
 
+/** The push service a stored install says its token is a token of. */
+async function storedService(userId: string, token: string): Promise<string | undefined> {
+  const [row] = await getDb()
+    .select({ service: pushTokens.service })
+    .from(pushTokens)
+    .where(and(eq(pushTokens.userId, userId), eq(pushTokens.token, token)))
+    .limit(1);
+  return row?.service;
+}
+
+describe('POST /notifications/push-token — the push service', () => {
+  it('is `expo` when the caller names none, as every registration before the field', async () => {
+    const res = await request('POST', '/notifications/push-token', {
+      token: 'ExponentPushToken[vault]',
+      platform: 'android',
+    });
+
+    expect(res.status).toBe(200);
+    expect(await storedService(USER_ID, 'ExponentPushToken[vault]')).toBe('expo');
+  });
+
+  it("stores a Bloom app's FCM registration token as `fcm`, scoped like any other", async () => {
+    const clientId = await insertCredential(APP_ID);
+    const fcmToken = 'fcm-registration-token-of-a-bloom-phone';
+
+    const res = await request('POST', '/notifications/push-token', {
+      token: fcmToken,
+      platform: 'android',
+      service: 'fcm',
+      deviceId: 'device-1',
+      clientId,
+    });
+
+    expect(res.status).toBe(200);
+    expect(await storedService(USER_ID, fcmToken)).toBe('fcm');
+    expect(await storedInstall(USER_ID, fcmToken)).toEqual({
+      userId: USER_ID,
+      token: fcmToken,
+      platform: 'android',
+      deviceId: 'device-1',
+      applicationId: APP_ID,
+    });
+  });
+
+  it('rejects a push service it cannot deliver through, storing nothing', async () => {
+    const res = await request('POST', '/notifications/push-token', {
+      token: 'some-token',
+      platform: 'ios',
+      service: 'apns',
+    });
+
+    expect(res.status).toBe(400);
+    expect(await installCount(USER_ID)).toBe(0);
+  });
+
+  it('a re-registration takes the service the caller names', async () => {
+    await request('POST', '/notifications/push-token', {
+      token: 'shared-token',
+      platform: 'android',
+    });
+    await request('POST', '/notifications/push-token', {
+      token: 'shared-token',
+      platform: 'android',
+      service: 'fcm',
+    });
+
+    expect(await installCount(USER_ID)).toBe(1);
+    expect(await storedService(USER_ID, 'shared-token')).toBe('fcm');
+  });
+
+  it('unregisters an FCM token the same way as an Expo one', async () => {
+    await request('POST', '/notifications/push-token', {
+      token: 'fcm-token',
+      platform: 'android',
+      service: 'fcm',
+    });
+
+    const res = await request('DELETE', '/notifications/push-token', { token: 'fcm-token' });
+
+    expect(res.status).toBe(200);
+    expect(await storedInstall(USER_ID, 'fcm-token')).toBeUndefined();
+  });
+});
+
 describe('DELETE /notifications/push-token', () => {
   it("unregisters only the caller's own token", async () => {
     const otherUser = await insertUser();

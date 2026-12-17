@@ -150,7 +150,9 @@ function collectKeyPaths(value: unknown, prefix = ''): string[] {
 /** The tokens the push transport was handed, in the order it received them. */
 function pushedTokens(): string[] {
   return (
-    (mockSendPushToTokens.mock.calls[0]?.[0] as { tokens: string[] } | undefined)?.tokens ?? []
+    (
+      mockSendPushToTokens.mock.calls[0]?.[0] as { installs: { token: string }[] } | undefined
+    )?.installs.map((install) => install.token) ?? []
   );
 }
 
@@ -311,7 +313,7 @@ describe('deliverAuthRequestToIdentityApps — payload', () => {
 
     const call = mockSendPushToTokens.mock.calls[0][0] as {
       userId: string;
-      tokens: string[];
+      installs: { token: string; service: string }[];
       title: string;
       body: string;
       channelId: string;
@@ -346,13 +348,13 @@ describe('deliverAuthRequestToIdentityApps — payload', () => {
       'body',
       'channelId',
       'data',
+      'installs',
       'title',
-      'tokens',
       'userId',
     ]);
     expect(call.channelId).toBe(IDENTITY_APPROVAL_PUSH_CHANNEL);
     expect(call.userId).toBe(USER_ID);
-    expect(call.tokens).toEqual(['tok-vault']);
+    expect(call.installs).toEqual([{ token: 'tok-vault', service: 'expo' }]);
   });
 
   it('percent-encodes the approval handle in the deep link', () => {

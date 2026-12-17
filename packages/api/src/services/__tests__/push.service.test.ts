@@ -18,9 +18,14 @@
  *     identity's install of the same token string) are untouched.
  *
  * Batching survives the parameterisation too.
+ *
+ * And a fourth: **each install goes through the service its token is a token
+ * of** (`push_tokens.service`). An FCM token (a Bloom app on Android) never
+ * reaches Expo, an Expo token never reaches FCM, and FCM's `UNREGISTERED`
+ * prunes exactly like Expo's `DeviceNotRegistered`.
  */
 
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { asc, eq } from '@oxy.so/db/drizzle';
 
 jest.mock('../../utils/logger', () => ({
@@ -30,7 +35,12 @@ jest.mock('../../utils/logger', () => ({
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { pushTokens } from '../../db/schema/pushTokens';
 import { users } from '../../db/schema/users';
-import { pushService } from '../push.service';
+import { __resetFcmSenderForTests, pushService, type PushInstall } from '../push.service';
+
+/** Expo installs, as the registry hands them to a caller. */
+function expo(tokens: string[]): PushInstall[] {
+  return tokens.map((token) => ({ token, service: 'expo' }));
+}
 
 let USER_ID: string;
 let OTHER_USER_ID: string;
@@ -40,8 +50,14 @@ async function insertUser(): Promise<string> {
   return row.id;
 }
 
-async function insertInstall(userId: string, token: string): Promise<void> {
-  await getDb().insert(pushTokens).values({ userId, token, platform: 'ios' });
+async function insertInstall(
+  userId: string,
+  token: string,
+  service: 'expo' | 'fcm' = 'expo',
+): Promise<void> {
+  await getDb()
+    .insert(pushTokens)
+    .values({ userId, token, platform: service === 'fcm' ? 'android' : 'ios', service });
 }
 
 /** Every token registered for `userId`, oldest first. */
@@ -151,7 +167,7 @@ describe('pushService — caller-supplied channel', () => {
 
     await pushService.sendPushToTokens({
       userId: USER_ID,
-      tokens: ['tok-a'],
+      installs: expo(['tok-a']),
       title: 'Sign-in request',
       body: 'Open Commons to review this request.',
       channelId: 'auth-approval',
@@ -185,7 +201,7 @@ describe('pushService.sendPushToTokens — explicit targeting', () => {
 
     const result = await pushService.sendPushToTokens({
       userId: USER_ID,
-      tokens: ['tok-a', 'tok-b'],
+      installs: expo(['tok-a', 'tok-b']),
       title: 'T',
       body: 'B',
       channelId: 'auth-approval',
@@ -203,7 +219,7 @@ describe('pushService.sendPushToTokens — explicit targeting', () => {
     await expect(
       pushService.sendPushToTokens({
         userId: USER_ID,
-        tokens: ['tok-a'],
+        installs: expo(['tok-a']),
         title: 'T',
         body: 'B',
         channelId: 'auth-approval',
@@ -217,7 +233,7 @@ describe('pushService.sendPushToTokens — explicit targeting', () => {
     await expect(
       pushService.sendPushToTokens({
         userId: USER_ID,
-        tokens: ['tok-a'],
+        installs: expo(['tok-a']),
         title: 'T',
         body: 'B',
         channelId: 'auth-approval',
@@ -242,7 +258,7 @@ describe('pushService.sendPushToTokens — explicit targeting', () => {
 
     const result = await pushService.sendPushToTokens({
       userId: USER_ID,
-      tokens: ['tok-live', 'tok-dead'],
+      installs: expo(['tok-live', 'tok-dead']),
       title: 'T',
       body: 'B',
       channelId: 'auth-approval',
@@ -267,7 +283,7 @@ describe('pushService.sendPushToTokens — explicit targeting', () => {
 
     const result = await pushService.sendPushToTokens({
       userId: USER_ID,
-      tokens: ['tok-live'],
+      installs: expo(['tok-live']),
       title: 'T',
       body: 'B',
       channelId: 'auth-approval',
@@ -283,7 +299,7 @@ describe('pushService.sendPushToTokens — explicit targeting', () => {
     const tokens = Array.from({ length: 150 }, () => `tok-${randomUUID()}`);
     await pushService.sendPushToTokens({
       userId: USER_ID,
-      tokens,
+      installs: expo(tokens),
       title: 'T',
       body: 'B',
       channelId: 'auth-approval',
@@ -296,5 +312,169 @@ describe('pushService.sendPushToTokens — explicit targeting', () => {
     ) as unknown[];
     expect(first).toHaveLength(100);
     expect(second).toHaveLength(50);
+  });
+});
+
+describe('pushService — FCM installs (a Bloom app on Android)', () => {
+  const TOKEN_URI = 'https://oauth2.example.test/token';
+  const FCM_SEND = 'https://fcm.googleapis.com/v1/projects/oxy-test/messages:send';
+  const originalAccount = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
+
+  /** A service account made for this run: nothing key-shaped lives in the file. */
+  function serviceAccountBase64(): string {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    return Buffer.from(
+      JSON.stringify({
+        type: 'service_account',
+        project_id: 'oxy-test',
+        client_email: 'push@oxy-test.iam.gserviceaccount.com',
+        private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+        token_uri: TOKEN_URI,
+      }),
+    ).toString('base64');
+  }
+
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  /** Google (grant and FCM send) and Expo, with `fcmAnswer` deciding each FCM send. */
+  function routeFetch(fcmAnswer: (token: string) => Response = () => json(200, {})) {
+    fetchMock.mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === TOKEN_URI) return json(200, { access_token: 'access', expires_in: 3600 });
+      if (url === FCM_SEND) {
+        const sent = JSON.parse(String(init?.body)) as { message: { token: string } };
+        return fcmAnswer(sent.message.token);
+      }
+      const messages = JSON.parse(String(init?.body)) as unknown[];
+      return okTickets(messages.length);
+    });
+  }
+
+  function fcmSends(): Array<{ message: Record<string, unknown> }> {
+    return fetchMock.mock.calls
+      .filter(([url]) => String(url) === FCM_SEND)
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+  }
+
+  function expoSends(): Array<{ to: string }> {
+    return fetchMock.mock.calls
+      .filter(([url]) => String(url) === 'https://exp.host/--/api/v2/push/send')
+      .flatMap(([, init]) => JSON.parse(String((init as RequestInit).body)));
+  }
+
+  beforeEach(() => {
+    process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 = serviceAccountBase64();
+    __resetFcmSenderForTests();
+  });
+
+  afterAll(() => {
+    if (originalAccount === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
+    else process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 = originalAccount;
+    __resetFcmSenderForTests();
+  });
+
+  it("sends each registered install through its own service, FCM's in the Bloom app's channel", async () => {
+    await insertInstall(USER_ID, 'ExponentPushToken[phone]');
+    await insertInstall(USER_ID, 'fcm-bloom-phone', 'fcm');
+    routeFetch();
+
+    const result = await pushService.sendPushNotification({
+      userId: USER_ID,
+      title: 'Ada Lovelace',
+      body: 'Analytical Engine notes',
+      channelId: 'email',
+      data: { type: 'oxy_inbox_new_message', messageId: 'msg-1', mailboxId: 'mbox-1' },
+    });
+
+    expect(expoSends().map((m) => m.to)).toEqual(['ExponentPushToken[phone]']);
+    expect(fcmSends()).toEqual([
+      {
+        message: {
+          token: 'fcm-bloom-phone',
+          notification: { title: 'Ada Lovelace', body: 'Analytical Engine notes' },
+          data: { type: 'oxy_inbox_new_message', messageId: 'msg-1', mailboxId: 'mbox-1' },
+          android: { priority: 'HIGH', notification: { channel_id: 'default', sound: 'default' } },
+          apns: { payload: { aps: { sound: 'default' } } },
+        },
+      },
+    ]);
+    expect(result).toEqual({ targeted: 2, accepted: 2 });
+  });
+
+  it('carries the data as strings, as FCM requires', async () => {
+    routeFetch();
+    await pushService.sendPushToTokens({
+      userId: USER_ID,
+      installs: [{ token: 'fcm-a', service: 'fcm' }],
+      title: 'T',
+      body: 'B',
+      channelId: 'account',
+      data: { type: 'oxy_system_notification', notificationId: 'n-1', count: 3 },
+    });
+    expect(fcmSends()[0].message.data).toEqual({
+      type: 'oxy_system_notification',
+      notificationId: 'n-1',
+      count: '3',
+    });
+  });
+
+  it('prunes the install FCM calls UNREGISTERED and keeps one it refused for another reason', async () => {
+    await insertInstall(USER_ID, 'fcm-live', 'fcm');
+    await insertInstall(USER_ID, 'fcm-dead', 'fcm');
+    await insertInstall(USER_ID, 'fcm-busy', 'fcm');
+    await insertInstall(OTHER_USER_ID, 'fcm-dead', 'fcm');
+    const fcmError = (status: number, errorCode: string) =>
+      json(status, {
+        error: {
+          status: 'ERROR',
+          details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode }],
+        },
+      });
+    routeFetch((token) =>
+      token === 'fcm-dead'
+        ? fcmError(404, 'UNREGISTERED')
+        : token === 'fcm-busy'
+          ? fcmError(429, 'QUOTA_EXCEEDED')
+          : json(200, {}),
+    );
+
+    const result = await pushService.sendPushNotification({
+      userId: USER_ID,
+      title: 'T',
+      body: 'B',
+      channelId: 'email',
+    });
+
+    expect((await installsOf(USER_ID)).sort()).toEqual(['fcm-busy', 'fcm-live']);
+    expect(await installsOf(OTHER_USER_ID)).toEqual(['fcm-dead']);
+    expect(result).toEqual({ targeted: 3, accepted: 1 });
+    expect(expoSends()).toEqual([]);
+  });
+
+  it('without the service account, FCM installs get nothing and stay; Expo ones are still sent', async () => {
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
+    __resetFcmSenderForTests();
+    await insertInstall(USER_ID, 'ExponentPushToken[phone]');
+    await insertInstall(USER_ID, 'fcm-bloom-phone', 'fcm');
+    routeFetch();
+
+    const result = await pushService.sendPushNotification({
+      userId: USER_ID,
+      title: 'T',
+      body: 'B',
+      channelId: 'email',
+    });
+
+    expect(fcmSends()).toEqual([]);
+    expect(expoSends().map((m) => m.to)).toEqual(['ExponentPushToken[phone]']);
+    expect((await installsOf(USER_ID)).sort()).toEqual([
+      'ExponentPushToken[phone]',
+      'fcm-bloom-phone',
+    ]);
+    expect(result).toEqual({ targeted: 2, accepted: 1 });
   });
 });

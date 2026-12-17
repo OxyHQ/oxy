@@ -130,6 +130,9 @@ const EXPECTED_TASK_SECRET_BINDINGS = new Map(
     // Peable's webhook signing secret for the personal-plan runtime. Without it
     // the runtime refuses to start with events on, and purchases go dark.
     ['OXY_ONE_PEABLE_WEBHOOK_SECRET', '/oxy/oxy-api/OXY_ONE_PEABLE_WEBHOOK_SECRET'],
+    // The shared Firebase service account (oxy-infra's): FCM pushes to a Bloom
+    // app's Android devices. Without it no push reaches an FCM token.
+    ['FIREBASE_SERVICE_ACCOUNT_BASE64', '/oxy/_shared/FIREBASE_SERVICE_ACCOUNT_BASE64'],
   ].map(([name, path]) => [name, `${SSM_ARN_PREFIX}${path}`]),
 );
 

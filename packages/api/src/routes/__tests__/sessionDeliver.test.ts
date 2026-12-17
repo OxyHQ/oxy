@@ -231,7 +231,9 @@ async function storedRow(authorizeCode: string) {
 /** The tokens the push transport was handed. */
 function pushedTokens(): string[] {
   return (
-    (mockSendPushToTokens.mock.calls[0]?.[0] as { tokens: string[] } | undefined)?.tokens ?? []
+    (
+      mockSendPushToTokens.mock.calls[0]?.[0] as { installs: { token: string }[] } | undefined
+    )?.installs.map((install) => install.token) ?? []
   );
 }
 

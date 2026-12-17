@@ -197,6 +197,24 @@ describe('closed value sets — text + CHECK, not a pg enum', () => {
     expect(pgErrorCode(error)).toBe(CHECK_VIOLATION);
   });
 
+  it('a push token is an Expo one unless it says otherwise, and only of a declared service', async () => {
+    const userId = await owner();
+    const [legacy] = await getDb().execute<{ service: string }>(sql`
+      insert into push_tokens (id, user_id, token, platform)
+      values (${randomUUID()}, ${userId}, ${randomUUID()}, 'ios')
+      returning service
+    `);
+    expect(legacy.service).toBe('expo');
+
+    const error = await rejection(
+      getDb().execute(sql`
+        insert into push_tokens (id, user_id, token, platform, service)
+        values (${randomUUID()}, ${userId}, ${randomUUID()}, 'ios', 'apns')
+      `),
+    );
+    expect(pgErrorCode(error)).toBe(CHECK_VIOLATION);
+  });
+
   it('rejects an unrecognised auth-challenge purpose', async () => {
     const error = await rejection(
       getDb().execute(sql`

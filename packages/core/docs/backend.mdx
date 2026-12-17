@@ -198,6 +198,41 @@ person may attach a file only if `metadataByIds` says it is theirs and
   — the resolver is asynchronous and gets the ticket's `kid`; do not decode it
   yourself.
 
+## Push to a Bloom app's Android devices (FCM)
+
+A Bloom app's `Notifications.pushToken()` is a raw Firebase Cloud Messaging
+registration token on Android, not an Expo one. Store which service a token is
+a token of beside it (oxy's `push_tokens.service`: `expo` or `fcm`) and send by
+that, never by the token's shape. FCM tokens go through the one sender:
+
+```ts
+import { createFcmSender, fcmData, readFirebaseServiceAccount } from '@oxy.so/core/server';
+
+// The service account of Oxy's one Firebase project, ECS-bound from SSM
+// /oxy/_shared/FIREBASE_SERVICE_ACCOUNT_BASE64. Undefined: say so once, send nothing to FCM.
+const account = readFirebaseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64);
+const fcm = account ? createFcmSender({ serviceAccount: account }) : undefined;
+
+const outcomes = await fcm?.send(tokens, {
+  title,
+  body,
+  data: fcmData({ type, messageId, path: `/conversation/${messageId}` }), // strings only
+});
+for (const outcome of outcomes ?? []) {
+  if (outcome.kind === 'gone') await retire(outcome.token); // FCM's UNREGISTERED
+}
+```
+
+- It speaks FCM's HTTP v1 API with the service account's own OAuth grant: no
+  `firebase-admin`, no Firebase app to initialize or name. The access token is
+  minted once and renewed before it expires.
+- A send never throws. `gone` is FCM's `UNREGISTERED` alone; `INVALID_ARGUMENT`
+  (a bad token or a bad message: the message is the same for everyone) and
+  `SENDER_ID_MISMATCH` (usually our credential) are `failed`, and the token stays.
+- The notification shows in the Bloom app's one channel,
+  `BLOOM_NOTIFICATION_CHANNEL` (`default`), unless `channelId` names another;
+  its `data` is what Bloom's `Notifications.onOpen` hands the app on a tap.
+
 ## Errors
 
 - Answer `{ "error": { "code", "message", "details"? } }` with a snake_case

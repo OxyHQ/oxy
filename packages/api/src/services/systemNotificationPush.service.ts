@@ -29,7 +29,7 @@ import { eq } from '@oxy.so/db/drizzle';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { logger } from '../utils/logger';
-import { resolveIdentityApprovalTokens } from './authSessionDelivery.service';
+import { resolveIdentityApprovalInstalls } from './authSessionDelivery.service';
 import { pushService, type PushDispatchResult } from './push.service';
 
 export interface SystemNotificationPushInput {
@@ -55,8 +55,8 @@ export async function pushSystemNotification(
       return NOTHING_SENT;
     }
 
-    const tokens = await resolveIdentityApprovalTokens(recipientId);
-    if (tokens.length === 0) {
+    const installs = await resolveIdentityApprovalInstalls(recipientId);
+    if (installs.length === 0) {
       return NOTHING_SENT;
     }
 
@@ -66,7 +66,7 @@ export async function pushSystemNotification(
     };
     return await pushService.sendPushToTokens({
       userId: recipientId,
-      tokens,
+      installs,
       title,
       body: message,
       channelId: OXY_ACCOUNT_PUSH_CHANNEL,
