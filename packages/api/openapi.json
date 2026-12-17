@@ -52022,6 +52022,14 @@
                       "web"
                     ]
                   },
+                  "service": {
+                    "type": "string",
+                    "enum": [
+                      "expo",
+                      "fcm"
+                    ],
+                    "default": "expo"
+                  },
                   "deviceId": {
                     "type": "string",
                     "minLength": 1,
