@@ -16,7 +16,7 @@
  * a first-party service through the authenticated internal routes.
  */
 
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from '@oxy.so/db/drizzle';
 import {
   AUTHORITY_ORDER_ERROR_CODES,
   type AuthorityOrderSupplement,
