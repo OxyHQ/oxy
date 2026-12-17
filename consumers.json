@@ -2,6 +2,7 @@
   "$comment": "The apps that read oxy by path (bloom.json's \"path\"), checked on every pull request that changes what they compile of it: .github/workflows/sdk-consumers-check.yml, docs/engineering/build-and-deploy.md#the-sdk-consumer-guard. An app that starts reading oxy by path is added here, or its own CI fails (sdk-listed.yml) and this guard warns.",
   "sdk": "oxy",
   "paths": ["packages/core", "packages/services"],
+  "bloomPin": "packages/accounts/bloom/pins/Bloom.pin",
   "consumers": [
     {
       "repo": "Mention",
