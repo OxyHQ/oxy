@@ -1,0 +1,19 @@
+import OxyHost
+
+test("the events' handshake sends the bearer as { token }, without its Bearer prefix, and {} with none") {
+  #expect(JSON.stringify(oxyEventAuth("Bearer abc.def")) == "{\"token\":\"abc.def\"}")
+  #expect(JSON.stringify(oxyEventAuth("abc")) == "{\"token\":\"abc\"}")
+  #expect(JSON.stringify(oxyEventAuth(none)) == "{}")
+  #expect(JSON.stringify(oxyEventAuth("")) == "{}")
+}
+
+test("an account's events are one object, on the app's one connection to Oxy's API, and hear nothing while nobody is signed in") {
+  let account = OxyAccount(clientId: "client-1", apiURL: "http://[::1]:1", clock: { 1000.0 })
+  let events = OxyEvents.shared(account)
+  #expect(OxyEvents.shared(account) === events)
+  #expect(events.socket === SocketIOClient.shared("http://[::1]:1"))
+  var heard = 0
+  let stop = await events.on("email:new") { _ in heard += 1 }
+  stop()
+  #expect(heard == 0)
+}
