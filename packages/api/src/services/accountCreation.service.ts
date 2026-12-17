@@ -32,6 +32,7 @@ import {
 } from '@oxy.so/contracts';
 import { accountAcquisition } from '../db/schema/accountAcquisition';
 import { usernameSchemaForAccountKind, type CreateOrganization } from '@oxy.so/contracts';
+import { usernameFormatCheck } from '@oxy.so/contracts/client';
 import { isUniqueViolation } from '@oxy.so/db';
 import { eq, sql } from '@oxy.so/db/drizzle';
 import { publicColumns } from '@oxy.so/db/assert';
@@ -98,6 +99,22 @@ export function canonicalUsername(
   const parsed = usernameSchemaForAccountKind(kind).safeParse(normalizeUsername(requested));
   if (!parsed.success) throw usernameRefusal(parsed.error.issues[0].message);
   return parsed.data as CanonicalUsername;
+}
+
+/**
+ * The stored form of a declared official bot's handle (`officialBots` in
+ * `seedOxyApplicationsSpecs.ts`): the shape every handle has (lowercase, length,
+ * characters, not all digits) and nothing else. The `bot` suffix and the
+ * reserved names are what keep a person from passing for an Oxy product's own
+ * agent; the registry's declaration is that product saying it is one, so they do
+ * not apply. Only `AccountService.createChildAccount` with `officialBot` calls
+ * this, after checking the registry declares the name.
+ */
+export function canonicalOfficialBotUsername(requested: string): CanonicalUsername {
+  const username = normalizeUsername(requested);
+  const format = usernameFormatCheck(username, []);
+  if (!format.ok) throw usernameRefusal(format.issue.message);
+  return username as CanonicalUsername;
 }
 
 /**
