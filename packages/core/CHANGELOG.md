@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **The account's colour in Bloom (`OxyClient`, `OxyHost`):** `accountColor(user)` (the account's `color`, else its portable `themePreference.colorPreset`, a preset's name only), `entitledAccountColors(user)` (the presets the account may wear: the free ones, its own handle's, and `mono` while its `personalization.mentionMono` grant holds: what services 15.x's `useAccountColorSave().colors` offered), `accountColorUpdate(name, user:, mode:)` (the `PUT /users/me` body) and `OxyAccount.saveAccountColor(_:mode:)` (refuses a preset the account may not wear before any request). Bloom apps' colour pickers read these instead of an app-local rule, so a Plus account sees `mono` in every app. Additive.
+
 ## 7.93.0
 
 Same `@oxy.so/contracts`.

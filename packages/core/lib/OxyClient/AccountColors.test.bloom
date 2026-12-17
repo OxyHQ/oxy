@@ -1,0 +1,51 @@
+// The account's colour (services 15.x's `useAccountColor` tests, ported): which presets an account may wear and the write.
+
+import OxyClient
+
+func colorUser(_ json: String) -> OxyUser? { readUser(try! JSON.parse(json)) }
+
+test("the account's colour is its own, else the portable theme's, and only a preset's name") {
+  #expect(accountColor(colorUser("{\"id\":\"u\",\"color\":\"teal\",\"themePreference\":{\"colorPreset\":\"blue\"}}")) == "teal")
+  #expect(accountColor(colorUser("{\"id\":\"u\",\"themePreference\":{\"mode\":\"dark\",\"colorPreset\":\"mono\"}}")) == "mono")
+  #expect(accountColor(colorUser("{\"id\":\"u\",\"color\":\"#ff0000\"}")) == none)
+  #expect(accountColor(colorUser("{\"id\":\"u\",\"color\":\"constructor\"}")) == none)
+  #expect(accountColor(none) == none)
+}
+
+test("an ordinary account may wear the free presets only") {
+  let colors = entitledAccountColors(colorUser("{\"id\":\"u\",\"username\":\"ada\"}"))
+  #expect(colors.contains("blue"))
+  #expect(colors.contains("teal"))
+  #expect(!colors.contains("oxy"))
+  #expect(!colors.contains("mono"))
+  for name in colors {
+    #expect(!premiumColorPresets().contains(name))
+    #expect(!handleColorPresets().contains(name))
+  }
+}
+
+test("a handle preset is the account's whose handle it is, whatever the case") {
+  #expect(entitledAccountColors(colorUser("{\"id\":\"u\",\"username\":\" Oxy \"}")).contains("oxy"))
+  #expect(!entitledAccountColors(colorUser("{\"id\":\"u\",\"username\":\"ada\"}")).contains("oxy"))
+}
+
+test("mono is the account's while its grant holds") {
+  let now = Date.parse(iso8601: "2026-12-17T00:00:00.000Z") ?? Date()
+  let open = colorUser("{\"id\":\"u\",\"personalization\":{\"mentionMono\":{\"allowed\":true,\"expiresAt\":null}}}")
+  let later = colorUser("{\"id\":\"u\",\"personalization\":{\"mentionMono\":{\"allowed\":true,\"expiresAt\":\"2027-01-01T00:00:00.000Z\"}}}")
+  let ended = colorUser("{\"id\":\"u\",\"personalization\":{\"mentionMono\":{\"allowed\":true,\"expiresAt\":\"2026-12-01T00:00:00.000Z\"}}}")
+  let refused = colorUser("{\"id\":\"u\",\"personalization\":{\"mentionMono\":{\"allowed\":false,\"expiresAt\":null}}}")
+  #expect(entitledAccountColors(open, now: now).contains("mono"))
+  #expect(entitledAccountColors(later, now: now).contains("mono"))
+  #expect(!entitledAccountColors(ended, now: now).contains("mono"))
+  #expect(!entitledAccountColors(refused, now: now).contains("mono"))
+}
+
+test("the write sets the colour and the portable theme, the account's mode kept") {
+  let held = colorUser("{\"id\":\"u\",\"themePreference\":{\"mode\":\"dark\",\"colorPreset\":\"blue\"}}")
+  let update = accountColorUpdate("teal", user: held, mode: "light")
+  #expect(update["color"]?.string == "teal")
+  #expect(update["themePreference"]?["colorPreset"]?.string == "teal")
+  #expect(update["themePreference"]?["mode"]?.string == "dark")
+  #expect(accountColorUpdate("teal", user: colorUser("{\"id\":\"u\"}"), mode: "auto")["themePreference"]?["mode"]?.string == "system")
+}
