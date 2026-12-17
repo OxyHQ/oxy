@@ -1,0 +1,116 @@
+// Several accounts by id at once (`users.lookupMany` of `api/users.ts`): `POST /users/by-ids` with `{ ids }`, a request per
+// `USERS_BY_IDS_CHUNK_SIZE` ids, the ids deduplicated and the blank ones dropped. It answers what each chunk returned (`found`),
+// what an answered chunk came back WITHOUT (`missing`: the server's word that the account does not exist or is not visible to this
+// caller, safe to remember as absent) and the ids of a chunk that failed (`failed`: a timeout, the network, a 5xx, a 429; unknown,
+// not absent: ask again, never remember them as "nobody"). It never throws for a chunk. The endpoint answers the same public profile
+// to a user session and to an anonymous caller.
+//
+// The pure parts are here; `OxyAccount.lookupUsers(_:)` sends the chunks as the account, and `usersLookupQuery` keys them, so every
+// view that names the same people reads them once.
+
+import OxyCore
+
+/// How many ids one `POST /users/by-ids` takes (`USERS_BY_IDS_CHUNK_SIZE`).
+public let USERS_BY_IDS_CHUNK_SIZE = 100
+
+/// What a lookup found, what the server answered without, and what could not be asked.
+public struct UsersLookup: Equatable {
+  /// The accounts, unordered (read them by `id`).
+  public let found: [OxyUser]
+  /// The ids an answered chunk did not return.
+  public let missing: [String]
+  /// The ids of chunks that failed.
+  public let failed: [String]
+
+  public init(found: [OxyUser], missing: [String], failed: [String]) {
+    self.found = found
+    self.missing = missing
+    self.failed = failed
+  }
+
+  /// The account `id` names, when it was found.
+  public func user(_ id: String) -> OxyUser? {
+    found.first(where: { $0.id == id })
+  }
+}
+
+/// The ids to ask for: each once, in their order, blank ones dropped.
+public func usersLookupIds(_ ids: [String]) -> [String] {
+  var unique: [String] = []
+  for id in ids {
+    if !id.trimmed().isEmpty && !unique.contains(id) {
+      unique.append(id)
+    }
+  }
+  return unique
+}
+
+/// The ids in chunks of `USERS_BY_IDS_CHUNK_SIZE`, one request each.
+public func usersLookupChunks(_ ids: [String]) -> [[String]] {
+  let unique = usersLookupIds(ids)
+  var chunks: [[String]] = []
+  var start = 0
+  while start < unique.count {
+    let end = min(start + USERS_BY_IDS_CHUNK_SIZE, unique.count)
+    chunks.append(Array(unique[start..<end]))
+    start = end
+  }
+  return chunks
+}
+
+/// A chunk's request body: `{ ids }`.
+public func usersLookupBody(_ chunk: [String]) -> JSONValue {
+  jsonObject(["ids": Array.encode(chunk, { String.encode($0) })])
+}
+
+/// What one chunk's reply adds: the accounts it returned of the chunk (an account it was not asked for is dropped), the chunk's ids
+/// it did not return, or the whole chunk as failed when the reply is no 2xx list.
+public func usersLookupChunkResult(_ chunk: [String], _ reply: AuthReply) -> UsersLookup {
+  var payload: JSONValue? = none
+  do {
+    payload = try authPayload(reply)
+  } catch {
+    return UsersLookup(found: [], missing: [], failed: chunk)
+  }
+  guard let list = payload?.array else {
+    return UsersLookup(found: [], missing: [], failed: chunk)
+  }
+  var found: [OxyUser] = []
+  for raw in list {
+    if let user = readUser(raw) {
+      let asked = chunk.contains(user.id)
+      let seen = found.contains(where: { $0.id == user.id })
+      if asked && !seen { found.append(user) }
+    }
+  }
+  let missing = chunk.filter { id in !found.contains(where: { $0.id == id }) }
+  return UsersLookup(found: found, missing: missing, failed: [])
+}
+
+/// The lookup of `ids`, each chunk sent by `send` (one at a time, so a long list never floods the API).
+public func lookupUsersWith(_ ids: [String], send: ([String]) async -> AuthReply) async -> UsersLookup {
+  var found: [OxyUser] = []
+  var missing: [String] = []
+  var failed: [String] = []
+  for chunk in usersLookupChunks(ids) {
+    let part = usersLookupChunkResult(chunk, await send(chunk))
+    found.append(contentsOf: part.found)
+    missing.append(contentsOf: part.missing)
+    failed.append(contentsOf: part.failed)
+  }
+  return UsersLookup(found: found, missing: missing, failed: failed)
+}
+
+/// A lookup with nothing found because every chunk failed: what a keyed read reports as its error, so the read is tried again.
+public struct UsersLookupFailed: Error, Equatable {
+  public let ids: [String]
+}
+
+/// The key a lookup of `ids` is held under: the ids sorted, so the same people in any order are one read.
+public func usersLookupKey(_ ids: [String]) -> QueryKey {
+  var key: QueryKey = ["oxy-users-by-ids"]
+  for id in usersLookupIds(ids).sorted() {
+    key.append(String.encode(id))
+  }
+  return key
+}
