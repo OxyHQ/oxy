@@ -1,5 +1,6 @@
 import OxyCore
 import OxyClient
+import OxyHost
 import OxyAccountCenter
 
 func near(_ a: Double, _ b: Double) -> Bool {
@@ -45,4 +46,38 @@ test("the upload's file id is read from any of its shapes; a subject carries on 
   #expect(uploadedFileId(try! JSON.parse("{}")) == none)
   #expect(avatarSubjectProps(AvatarSubject(accountId: "o1", avatar: none, name: "Org")) == ["accountId": "o1", "avatar": "", "name": "Org"])
   #expect(avatarSubjectProps(AvatarSubject(accountId: none, avatar: "a", name: "Me")).isEmpty)
+}
+
+test("deduplication may reuse a public original but cannot promote a private, unlisted or unknown original") {
+  let visible = try! JSON.parse("{\"data\":{\"file\":{\"id\":\"f1\",\"visibility\":\"public\"}}}")
+  let hidden = try! JSON.parse("{\"data\":{\"file\":{\"id\":\"f1\",\"visibility\":\"private\"}}}")
+  let unlisted = try! JSON.parse("{\"data\":{\"file\":{\"id\":\"f1\",\"visibility\":\"unlisted\"}}}")
+  #expect(croppedAvatarId(visible, sourceId: "f1") == "f1")
+  #expect(croppedAvatarId(hidden, sourceId: "f1") == none)
+  #expect(croppedAvatarId(unlisted, sourceId: "f1") == none)
+  #expect(croppedAvatarId(hidden, sourceId: "different") == none)
+  let response = try! JSON.parse("{\"data\":{\"file\":{\"id\":\"f1\"}}}")
+  #expect(croppedAvatarId(response, sourceId: "f1") == none)
+  #expect(croppedAvatarId(response, sourceId: "f2") == "f1")
+  #expect(croppedAvatarId(response, sourceId: none) == "f1")
+  #expect(croppedAvatarId(none, sourceId: "f1") == none)
+}
+
+test("saving a library or device crop returns to the caller, leaving unrelated screens alone") {
+  let account = OxyAccount(clientId: "client-1", apiURL: "http://[::1]:1", clock: { 1000.0 })
+  await account.showScreen("EditProfile")
+  await account.pushScreen("ChangeAvatar")
+  await account.pushScreen("FileManagement", props: ["selectMode": "avatar"])
+  await account.pushScreen("AvatarCrop", props: ["imageFileId": "original"])
+  finishAvatarCrop(account, ["imageFileId": "another"])
+  #expect(await account.screens.last?.props["imageFileId"] == "original")
+  finishAvatarCrop(account, ["imageFileId": "original"])
+  #expect(await account.screens.map { $0.name } == ["EditProfile"])
+  await account.pushScreen("ChangeAvatar")
+  await account.pushScreen("AvatarCrop", props: ["imageUrl": "local"])
+  finishAvatarCrop(account, ["imageUrl": "local"])
+  #expect(await account.screens.map { $0.name } == ["EditProfile"])
+  await account.pushScreen("FileManagement")
+  finishAvatarCrop(account, ["imageUrl": "local"])
+  #expect(await account.screens.last?.name == "FileManagement")
 }

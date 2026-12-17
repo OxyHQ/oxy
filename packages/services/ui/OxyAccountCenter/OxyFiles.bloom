@@ -414,8 +414,8 @@ public struct OxyFilePickOptions: Equatable {
   public var videoUploadQuality: UploadQuality? = none
 }
 
-/// The avatar's picker (`ChangeAvatarScreen`'s `pickFromOxyFiles`): one image, public once picked.
-public let OXY_AVATAR_PICK = OxyFilePickOptions(disabledMimeTypes: ["video/", "audio/", "application/"], defaultVisibility: "public")
+/// An avatar source is read for cropping. New sources upload privately; existing files keep their visibility.
+public let OXY_AVATAR_PICK = OxyFilePickOptions(disabledMimeTypes: ["video/", "audio/", "application/"], defaultVisibility: "private")
 
 /// A type the picker refuses: the type itself, or one under a refused family (`image/` and `image` both refuse `image/png`).
 public func isOxyFileTypeBlocked(_ contentType: String, _ disabled: [String]) -> Bool {

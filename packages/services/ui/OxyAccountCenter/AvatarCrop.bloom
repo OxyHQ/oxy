@@ -116,6 +116,34 @@ public func uploadedFileId(_ payload: JSONValue?) -> String? {
   return o?["files"]?.array?.first?.object?["id"]?.string
 }
 
+/// Uploads deduplicate by owner and hash. Only reuse an original that the server says is already public.
+public func croppedAvatarId(_ payload: JSONValue?, sourceId: String?) -> String? {
+  let data = payload?.object?["data"] ?? payload
+  guard let id = uploadedFileId(data) else {
+    return none
+  }
+  let visibility = data?.object?["file"]?.object?["visibility"]?.string
+  if (id == sourceId || visibility != none) && visibility != "public" {
+    return none
+  }
+  return id
+}
+
+/// Return to the screen that opened ChangeAvatar, only if this crop is still on top after the save.
+@MainActor
+public func finishAvatarCrop(_ account: OxyAccount, _ props: [String: String]) {
+  guard account.screens.last == OxyAccountScreen(name: "AvatarCrop", props: props) else {
+    return
+  }
+  account.popScreen()
+  if let picker = account.screens.last, picker.name == "FileManagement" && picker.props["selectMode"] == "avatar" {
+    account.popScreen()
+  }
+  if account.screens.last?.name == "ChangeAvatar" {
+    account.popScreen()
+  }
+}
+
 /// Writes `fileId` as the subject's picture, none removing it: the account's own through `PUT /users/me` (`avatar: ""` to remove),
 /// an operated account's through `PATCH /accounts/:id` (`avatar: null` to remove). A refusal throws.
 @MainActor
@@ -130,7 +158,7 @@ public func writeAvatar(_ account: OxyAccount, _ subject: AvatarSubject, fileId:
 
 /// The cropped picture uploaded public and made public (`pickAvatarFile`): its file id. Throws when the upload fails or names none.
 @MainActor
-public func uploadAvatar(_ account: OxyAccount, file: URL) async throws -> String {
+public func uploadAvatar(_ account: OxyAccount, file: URL, sourceId: String? = none) async throws -> String {
   guard let base = URL.parse(account.apiURL) else {
     throw unexpectedAnswer()
   }
@@ -138,10 +166,11 @@ public func uploadAvatar(_ account: OxyAccount, file: URL) async throws -> Strin
   let name = "avatar-\(Int(Date.now.millisecondsSince1970)).jpg"
   let response = try await client.upload(.post, "/assets/upload", file: file, name: name, mimeType: "image/jpeg", fields: ["visibility": "public"])
   let payload = try? JSON.parse(response.text)
-  guard let id = uploadedFileId(payload?.object?["data"] ?? payload) else {
+  guard let id = croppedAvatarId(payload, sourceId: sourceId) else {
     throw unexpectedAnswer()
   }
-  // The visibility follows the upload's own; a 404 (not indexed yet) is expected and changes nothing.
-  _ = await account.send(.patch, "/assets/\(percentEncoded(id))/visibility", json: jsonObject(["visibility": String.encode("public")]))
+  if id != sourceId {
+    _ = await account.send(.patch, "/assets/\(percentEncoded(id))/visibility", json: jsonObject(["visibility": String.encode("public")]))
+  }
   return id
 }
