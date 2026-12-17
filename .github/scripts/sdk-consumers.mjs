@@ -28,7 +28,9 @@
 // cause, and the platform moves back into `platforms`.
 // `bloomPin` (optional) is the file in this repository naming the Bloom commit the SDK is written against (Allo's
 // `packages/frontend/pins/Bloom.pin`). With it every consumer is checked with the compiler, BloomUI and BloomSocial of that Bloom
-// commit (built from source, `BLOOM_SDK_ROOT`), not the consumer's published toolchain: an SDK that adopts a new Bloom piece passes
+// commit, or of the consumer's own Bloom (its Bloom pin, or the release its toolchain installs) when that one is newer, so a
+// lagging SDK pin never checks an app against an older Bloom than it uses (built from source, `BLOOM_SDK_ROOT`), not the
+// consumer's published toolchain: an SDK that adopts a new Bloom piece passes
 // before a Bloom release carries it. Whether the consumer's own toolchain carries that Bloom yet is a warning, not a failure: the
 // consumer adopts this SDK through its pin bump (dep-pin.yml), which moves its toolchain in the same change.
 
@@ -351,14 +353,10 @@ export async function layout({ config, index, root, log = () => {} }) {
     sha: (await git(['-C', sdkDir, 'rev-parse', 'HEAD'])).trim(),
     from: 'this change',
   });
-  // The Bloom this SDK is written against, laid first so every repository that reads Bloom by path reads that commit too.
+  // The Bloom this SDK is written against (laid below, once the consumer is, so every repository that reads Bloom by path
+  // reads that commit too).
   const sdkBloom = config.bloomPin ? readPin(path.join(sdkDir, config.bloomPin)) : null;
   if (config.bloomPin && !sdkBloom) throw new Error(`${sdk} has no ${config.bloomPin}`);
-  if (sdkBloom && sdk !== 'Bloom') {
-    log(`Bloom: ${sdk}'s ${config.bloomPin} (${sdkBloom.slice(0, 12)})`);
-    const sha = await checkout('Bloom', sdkBloom, path.join(root, treeDir('Bloom')));
-    laid.set('Bloom', { sha, from: `${sdk}'s ${config.bloomPin} (this change)` });
-  }
   const links = (repo) => {
     for (const [link, target] of LINKS[repo] ?? []) {
       const at = path.join(root, link);
@@ -392,6 +390,23 @@ export async function layout({ config, index, root, log = () => {} }) {
   }
   links(c.repo);
   links(sdk);
+  // The SDK's Bloom, unless the consumer's own is newer (its Bloom pin, or the release its toolchain installs): an SDK whose pin
+  // lags must not check an app that already uses a newer Bloom against an older one. The newer is the one the other is an ancestor of.
+  let checkBloom = null;
+  if (sdkBloom && sdk !== 'Bloom') {
+    checkBloom = { sha: sdkBloom, from: `${sdk}'s ${config.bloomPin} (this change)` };
+    const own = await consumerBloom(app, pinOf, log);
+    if (own && own.sha !== sdkBloom && (await bloomNewer(own.sha, sdkBloom, log))) {
+      checkBloom = {
+        sha: own.sha,
+        own: true,
+        from: `${c.repo}'s ${own.from}, newer than ${sdk}'s ${config.bloomPin} (${sdkBloom.slice(0, 12)})`,
+      };
+    }
+    log(`Bloom: ${checkBloom.from} (${checkBloom.sha.slice(0, 12)})`);
+    const sha = await checkout('Bloom', checkBloom.sha, path.join(root, treeDir('Bloom')));
+    laid.set('Bloom', { sha, from: checkBloom.from });
+  }
   if (!existsSync(path.join(app, 'bloom.json')))
     throw new Error(`${c.repo}@${c.line} has no ${c.app}/bloom.json`);
 
@@ -421,10 +436,11 @@ export async function layout({ config, index, root, log = () => {} }) {
 
   const hasToolchain = existsSync(path.join(app, 'toolchain', 'package.json'));
   // With the SDK's Bloom, the compiler is that commit's, whatever the consumer installs; otherwise its toolchain, else its Bloom pin.
-  const toolchain = hasToolchain && !sdkBloom;
+  const toolchain = hasToolchain && !checkBloom;
   if (!toolchain) await ensure('Bloom');
   const bloomDir = path.join(root, treeDir('Bloom'));
-  const lag = sdkBloom && hasToolchain ? toolchainLag(app, bloomDir) : null;
+  // The consumer's own Bloom carries itself: no lag to report.
+  const lag = checkBloom && !checkBloom.own && hasToolchain ? toolchainLag(app, bloomDir) : null;
   const engine = reached.some(
     (r) =>
       r.repo === 'Allo' && (r.sub === 'packages/engine' || r.sub.startsWith('packages/engine/')),
@@ -460,7 +476,7 @@ export async function layout({ config, index, root, log = () => {} }) {
       bloom_sha: toolchain ? '' : laid.get('Bloom').sha,
       bloom_dir: toolchain ? '' : relRoot(bloomDir),
       // BloomUI and BloomSocial from that Bloom too (a consumer with a toolchain reads them from its installed package).
-      bloom_sdk_root: sdkBloom ? path.resolve(bloomDir) : '',
+      bloom_sdk_root: checkBloom ? path.resolve(bloomDir) : '',
       toolchain_lag: lag ?? '',
       allo_engine: engine ? relRoot(path.join(root, treeDir('Allo'), 'packages/engine')) : '',
       platforms: c.platforms.join(','),
@@ -511,6 +527,51 @@ function pendingFragments(bloomDir) {
   const dir = path.join(bloomDir, 'changes');
   if (!existsSync(dir)) return 0;
   return readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md').length;
+}
+
+/** The consumer's own Bloom: its Bloom pin, else the commit of the compiler release its toolchain installs (the release's tag). */
+async function consumerBloom(app, pinOf, log) {
+  const pin = pinOf('Bloom');
+  if (pin) return { sha: pin.sha, from: pin.file };
+  const manifest = path.join(app, 'toolchain', 'package.json');
+  if (!existsSync(manifest)) return null;
+  const version = JSON.parse(readFileSync(manifest, 'utf8')).dependencies?.[
+    '@oxy.so/bloom-language-compiler'
+  ];
+  if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) return null;
+  const tag = `refs/tags/@oxy.so/bloom-language-compiler@${version}`;
+  try {
+    const out = await git(['ls-remote', url('Bloom'), tag, `${tag}^{}`]);
+    const lines = out.trim().split('\n').filter(Boolean);
+    const peeled = lines.find((l) => l.endsWith('^{}')) ?? lines[0];
+    const sha = peeled?.split(/\s+/)[0];
+    return sha ? { sha, from: `toolchain (Bloom ${version})` } : null;
+  } catch (error) {
+    log(`Bloom: cannot read the tag of ${version}: ${error.message}`);
+    return null;
+  }
+}
+
+/** Whether Bloom commit `a` is newer than `b` (b is an ancestor of a), from GitHub's compare; false when it cannot tell. */
+async function bloomNewer(a, b, log) {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${ORG}/Bloom/compare/${b}...${a}`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        ...(process.env.GITHUB_TOKEN
+          ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+          : {}),
+      },
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const { status } = await r.json();
+    return status === 'ahead';
+  } catch (error) {
+    log(
+      `Bloom: cannot compare ${a.slice(0, 12)} with ${b.slice(0, 12)} (${error.message}); the SDK's is used`,
+    );
+    return false;
+  }
 }
 
 // --- the honesty check's scan ---
