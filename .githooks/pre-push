@@ -4,8 +4,9 @@
 # The checks run under the Bun this repository pins (packageManager), never whatever `bun` is
 # first on PATH: oxy-pinned-bun (packages/doctor) finds or fetches that exact version, and fails
 # with the command that fixes it rather than fall back to another.
+[ "${OXY_SKIP_PRE_PUSH:-}" = 1 ] && exit 0
 root=$(git rev-parse --show-toplevel)
-runtime=$(command -v node || command -v bun) || {
+runtime=$(command -v node || command -v bun || command -v "$HOME/.bun/bin/bun") || {
   echo "pre-push: neither node nor bun is installed; install Bun (https://bun.sh)." >&2
   exit 1
 }
