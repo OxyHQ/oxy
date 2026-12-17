@@ -1,0 +1,72 @@
+// Oxy's live events for a Bloom app (the Bloom twin of `useOxyEvent` and core's `userEventSocket.ts`): ONE Socket.IO connection to
+// Oxy's API per app, Bloom's `SocketIOClient.shared(apiURL)`, on which every screen listens to the server's events for the signed-in
+// account (`email:new`, `email:changed`, `email:unread_count`…). The handshake's `auth` is `{ token }`, the account's bearer read anew
+// on every connection, as the React SDK sends it, so a token refreshed since is the one sent; another account in front connects
+// again with its own. The connection pauses in the background, comes back at once and waits out an offline device: Bloom's client
+// does all of it. Never open a second socket to Oxy: listen here.
+//
+//     let stop = OxyEvents.shared(account).on("email:new") { data in … }   // in a view's `.task(id: accountId)`, stopped with it
+//
+// With nobody signed in nothing is listened to (`on` hears nothing and returns a stop that does nothing).
+
+import OxyCore
+
+/// The handshake's `auth` for a bearer (`{ token }`, the `Bearer ` prefix taken off); `{}` with none.
+public func oxyEventAuth(_ authorization: String?) -> JSONValue {
+  guard let header = authorization, !header.isEmpty else { return jsonObject([:]) }
+  let token = header.hasPrefix("Bearer ") ? String(header.dropFirst(7)) : header
+  return jsonObject(["token": String.encode(token)])
+}
+
+/// The events of Oxy's API for an app's account, over the app's one connection to it.
+@MainActor
+public final class OxyEvents {
+  /// Each account's events, by its API: the app's one.
+  private static var made: [String: OxyEvents] = [:]
+
+  /// The account's events: the same object for the same account and API.
+  public static func shared(_ account: OxyAccount) -> OxyEvents {
+    let key = "\(account.apiURL)|\(account.clientId)"
+    if let held = OxyEvents.made[key] { return held }
+    let events = OxyEvents(account)
+    OxyEvents.made = OxyEvents.made.setting(key, events)
+    return events
+  }
+
+  public let account: OxyAccount
+  /// The app's one connection to Oxy's API.
+  public let socket: SocketIOClient
+  /// The account the connection was opened for: another in front connects again, with its own bearer.
+  private var connectedFor: String? = none
+
+  public init(_ account: OxyAccount) {
+    self.account = account
+    self.socket = SocketIOClient.shared(account.apiURL)
+    let held = account
+    self.socket.auth = { oxyEventAuth(await held.authorization()) }
+  }
+
+  /// Hears `event` for the signed-in account until the call it returns; nothing while nobody is signed in.
+  public func on(_ event: String, _ listener: (JSONValue) -> Void) -> () -> Void {
+    guard let userId = account.session.userId else { return {} }
+    if let held = connectedFor, held != userId { socket.reconnect() }
+    connectedFor = userId
+    let current = account
+    return socket.on(event) { data in
+      // An event that arrives after another account came in front is not this one's.
+      if current.session.userId == userId { listener(data) }
+    }
+  }
+
+  /// Hears the connection come back (each reconnection, after a drop or a pause): what was missed meanwhile is read again.
+  public func onReconnect(_ action: () -> Void) -> () -> Void {
+    var first = true
+    return socket.onConnection(connected: { _ in
+      if first {
+        first = false
+        return
+      }
+      action()
+    })
+  }
+}

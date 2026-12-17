@@ -9,10 +9,13 @@ Android it is Commons over the ContentProviders, and the credential is the Keyst
 
 A Bloom app with no React Native and no JavaScript imports it and gets the whole session: the cold boot (its
 own credential, else on Android the one the device already holds), "Sign in with Oxy", the calls to the Oxy
-API with the 401 refresh, and the sign-out every official app shares.
+API with the 401 refresh, and the sign-out every official app shares. Its live events are `OxyEvents.shared(account).on(event)`:
+the server's events for the signed-in account over the app's ONE connection to Oxy (`SocketIOClient.shared(apiURL)`, `auth: { token }`),
+as the React SDK's `useOxyEvent` hears them; an app never opens a second socket to Oxy.
 
 ```
 OxyAccount.bloom                 the account, one observable for every app
+OxyEvents.bloom                  Oxy's live events for the account (`useOxyEvent`), on the app's one Socket.IO connection
 AccountBackend.bloom             the web's backend (`OxyWebHost`); what `bloom test` runs
 AccountBackend.native.bloom      Android's backend (`OxyNativeHost`)
 *.web.bloom                      the web: OxyWebHost, its credential store, the browser bridge's run
