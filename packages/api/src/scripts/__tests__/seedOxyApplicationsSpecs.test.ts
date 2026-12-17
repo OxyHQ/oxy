@@ -753,6 +753,20 @@ describe('the canonical official-application registry', () => {
       expect(INBOX_APPLICATION_ID).toBe('6a37b3e61ddfd195b656819b');
     });
 
+    it('admits inbo.sh, the old host it redirects from, and the Bloom web app’s beta host', () => {
+      // beta.inbo.sh is TEMPORARY: it leaves both lists at the cutover to inbo.sh.
+      expect(specNamed('Oxy Inbox').webOrigins).toEqual([
+        'https://inbox.oxy.so',
+        'https://inbo.sh',
+        'https://beta.inbo.sh',
+      ]);
+      expect(specNamed('Oxy Inbox').redirectUris).toEqual([
+        'https://inbox.oxy.so',
+        'https://inbo.sh',
+        'https://beta.inbo.sh',
+      ]);
+    });
+
     it('cannot register a catalog outside the Inbox namespace', () => {
       expect(specNamed('Oxy Inbox').capabilities).toEqual([catalogApplicationCapability('inbox')]);
     });
