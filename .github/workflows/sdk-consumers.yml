@@ -195,7 +195,8 @@ jobs:
         env:
           CONSUMER: ${{ matrix.name }}
           LAG: ${{ steps.tree.outputs.toolchain_lag }}
-        run: echo "::warning::$CONSUMER: $LAG"
+        run: |
+          echo "::warning::$CONSUMER: $LAG"
       # Allo's chat engine as wasm, which the web build of a consumer that reaches it bundles (Mention's ci.yml, Allo's app job).
       - name: Restore the chat engine's cargo cache
         if: steps.tree.outputs.allo_engine != ''
