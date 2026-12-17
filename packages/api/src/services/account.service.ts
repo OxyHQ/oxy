@@ -84,8 +84,11 @@ import { logger } from '../utils/logger';
 import userCache from '../utils/userCache';
 import { liveAgentSessionOwns } from './agentKeyAuthority.service';
 import { invalidateAccountGraphCaches, writeAccountFollows } from './followCommand.service';
+import { declaredOfficialBot } from '../scripts/officialBotSpecs';
 import {
+  canonicalOfficialBotUsername,
   canonicalUsername,
+  type CanonicalUsername,
   insertAccount,
   insertAncestors,
   insertOrganizationProfiles,
@@ -540,6 +543,21 @@ async function isCommunityPreviewAccount(userId: string): Promise<boolean> {
   return handle !== undefined && COMMUNITY_PREVIEW_HANDLES.includes(handle);
 }
 
+/**
+ * The handle of a declared official bot (`createChildAccount`'s `officialBot`):
+ * a `bot` the registry names, under exactly that name. Anything else is refused
+ * as a bad request, never minted under the ordinary policy instead.
+ */
+function officialBotUsername(input: CreateChildAccountInput): CanonicalUsername {
+  const username = canonicalOfficialBotUsername(input.username);
+  if (input.kind !== 'bot' || declaredOfficialBot(username) === null) {
+    throw new BadRequestError(`"${username}" is not an official bot the registry declares`, {
+      field: 'username',
+    });
+  }
+  return username;
+}
+
 export class AccountService {
   // -------------------------------------------------------------------------
   // Tree maintenance
@@ -565,7 +583,16 @@ export class AccountService {
     parentAccountId: string,
     creatorUserId: string,
     input: CreateChildAccountInput,
-    options: { authorize?: { sessionId?: string } } = {},
+    options: {
+      authorize?: { sessionId?: string };
+      /**
+       * The caller mints an application's declared official bot
+       * (`scripts/seed-official-bots.ts`, `officialBots` in the registry): the handle
+       * is judged by its shape alone, without the `bot` suffix or the reserved
+       * names, and only when it is a bot the registry declares. No route passes it.
+       */
+      officialBot?: boolean;
+    } = {},
   ): Promise<{ account: AccountRow; membership: AccountMemberRow }> {
     // The preview gate answers exactly like an unknown kind (and before any
     // parent is read), so the refusal does not reveal that communities exist. The
@@ -592,7 +619,9 @@ export class AccountService {
     }
     assertValidAccountName(input.name, input.kind);
 
-    const username = canonicalUsername(input.username, input.kind);
+    const username = options.officialBot
+      ? officialBotUsername(input)
+      : canonicalUsername(input.username, input.kind);
 
     // After `canonicalUsername`, so the reserved-color gate weighs the handle the
     // account will actually carry. `null` for the id: the row does not exist

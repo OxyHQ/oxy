@@ -12,6 +12,7 @@
  * Data only. No database, no env access, no side effects.
  */
 
+import type { AvatarCharacter } from '@oxy.so/contracts';
 import type { ApplicationCapability } from '../utils/applicationCapabilities';
 import {
   AGENCY_COORDINATE_CAPABILITY,
@@ -195,6 +196,29 @@ export interface SeedAppSpec {
    * can. An account id of another environment matches nothing there.
    */
   contentAccountIds?: readonly string[];
+  /**
+   * The official agents this application runs as its own, the same one for
+   * everybody (Gemies' Alia, OxyHQ/Gemies ADR 0034): each a `bot` account under
+   * the application's owner account (`ownerAccountUsername`), minted by
+   * `scripts/seed-official-bots.ts` and nothing else. Its username is the one
+   * kind of bot handle Oxy admits without the `bot` suffix, and that seed is the
+   * one path that may create it (`AccountService.createChildAccount`'s
+   * `officialBot`); a reserved name stays refused to everybody else. Seeded, never
+   * read at runtime.
+   */
+  officialBots?: readonly FirstPartyOfficialBot[];
+}
+
+/** An application's official agent: who its `bot` account is born as. */
+export interface FirstPartyOfficialBot {
+  /** The handle, as people write it after `@`; no `bot` suffix. */
+  readonly username: string;
+  readonly displayName: string;
+  readonly bio: string;
+  /** A named colour preset (`USER_PROFILE_COLORS`). */
+  readonly color: string;
+  /** The bot's 3D look, as the application draws it. */
+  readonly character: AvatarCharacter;
 }
 
 /** The caller workflow every Oxy app repository publishes its OTA updates from. */
@@ -996,6 +1020,19 @@ export const SEED_APPS: SeedAppSpec[] = [
     actsForPeople: GEMIES_ACTS_FOR_PEOPLE.filter(
       (declaration) => declaration.on === platformReceiver('product-credits'),
     ),
+    // Alia, the official gemie everybody uses (Gemies ADR 0034 §2): `@alia`, the
+    // account Gemies' `agents` row for her points at. Her look is the row's
+    // (`blue_beret`, Gemies' `ALIA_AVATAR`); `purple` is the profile preset
+    // nearest the orchid Gemies draws her in, which is no Oxy preset.
+    officialBots: [
+      {
+        username: 'alia',
+        displayName: 'Alia',
+        bio: "Oxy's assistant, the same one for everybody.",
+        color: 'purple',
+        character: { preset: 'blue_beret', accessory: 'none' },
+      },
+    ],
   },
   {
     id: SYRA_APPLICATION_ID,
