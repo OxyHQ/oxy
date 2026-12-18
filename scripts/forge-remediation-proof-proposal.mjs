@@ -1097,7 +1097,22 @@ const COLLECTED = new WeakSet();
 const HOME = userInfo().homedir;
 const BINARIES = { git: '/usr/bin/git', gh: '/usr/bin/gh' };
 const BUN_LOCATIONS = ['/usr/local/bin/bun', '/usr/bin/bun', `${HOME}/.bun/bin/bun`];
-export const TRUSTED_BUN_VERSION = '1.4.3';
+/**
+ * The reviewed Bun is oxy's one Bun pin, the root package.json `packageManager`
+ * of this script's own checkout (docs/engineering/standards.md), so it moves with
+ * that pin instead of being a second literal. null when the pin is not an exact
+ * `bun@x.y.z`; collect() then refuses to run.
+ */
+export const TRUSTED_BUN_VERSION = (() => {
+  try {
+    const pin = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ).packageManager;
+    return /^bun@(\d+\.\d+\.\d+)$/.exec(pin ?? '')?.[1] ?? null;
+  } catch {
+    return null;
+  }
+})();
 function toolEnv() {
   const env = { ...process.env, HOME };
   for (const key of Object.keys(env))
@@ -1202,6 +1217,7 @@ export function collect(options = {}) {
     .toString()
     .trim();
   if (
+    !TRUSTED_BUN_VERSION ||
     bunVersion !== TRUSTED_BUN_VERSION ||
     JSON.parse(git('show', 'HEAD:package.json')).packageManager !== `bun@${TRUSTED_BUN_VERSION}`
   )

@@ -2,7 +2,7 @@
 # Boot the built oxy-api image the way ECS runs it, against a throwaway Postgres
 # and Redis, and fail unless its runtime (Bun, PID 1, the image's own entrypoint
 # and user) can:
-#   1. run as Bun 1.4.3 — and run Bun when a command still says `node` (a
+#   1. run as the Bun of package.json `packageManager` (oxy's one pin) — and run Bun when a command still says `node` (a
 #      worker revision registered before the switch, or a stale override);
 #   2. apply the migrations, then run the deploy's exact pre and post migrator
 #      commands to exit 0, and reject an unknown --phase;
@@ -58,11 +58,14 @@ common_env=(
 )
 
 # ── 1. Runtime ───────────────────────────────────────────────────────────────
+# The expected Bun is oxy's one pin, package.json `packageManager` (bun@x.y.z).
+pinned_bun="$(sed -n 's/^  "packageManager": "bun@\([0-9][0-9.]*\)",*$/\1/p' "$(git rev-parse --show-toplevel)/package.json")"
+[[ "$pinned_bun" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "package.json packageManager is not an exact bun@x.y.z"
 bun_version="$(docker run --rm "$IMAGE" bun --version)"
-[[ "$bun_version" == "1.4.3" ]] || fail "image runs bun '$bun_version', expected 1.4.3"
+[[ "$bun_version" == "$pinned_bun" ]] || fail "image runs bun '$bun_version', expected $pinned_bun (packageManager)"
 node_runs="$(docker run --rm "$IMAGE" node -e 'process.stdout.write(String(process.versions.bun))')"
-[[ "$node_runs" == "1.4.3" ]] ||
-  fail "\`node\` in the image is not Bun 1.4.3 (got '$node_runs'); a revision still naming node would break"
+[[ "$node_runs" == "$pinned_bun" ]] ||
+  fail "\`node\` in the image is not Bun $pinned_bun (got '$node_runs'); a revision still naming node would break"
 
 # ── 2. Migrator ──────────────────────────────────────────────────────────────
 if docker run --rm --network host "$IMAGE" bun packages/api/dist/db/migrate.js --phase=nonsense \
@@ -181,4 +184,4 @@ grep -q '@opentelemetry/instrumentation-http GET /health' <<<"$scopes" ||
 grep -q '@opentelemetry/instrumentation-express request handler - /health' <<<"$scopes" ||
   fail "no express span for the /health handler"
 
-echo "API image smoke passed: Bun 1.4.3 (and \`node\` is Bun), migrator phases, failed boot exits $broken_exit, /health 200 with Postgres + Redis, PID 1 = Bun, http + express spans, worker start/stop, graceful SIGTERM exit 0"
+echo "API image smoke passed: Bun $pinned_bun (and \`node\` is Bun), migrator phases, failed boot exits $broken_exit, /health 200 with Postgres + Redis, PID 1 = Bun, http + express spans, worker start/stop, graceful SIGTERM exit 0"
