@@ -65,6 +65,9 @@ name: Android release
 # `promote-version-code` builds nothing: it releases a versionCode Play already
 # holds (an upload to a testing track) on `play-track`, for every user, with the
 # "What's new" it had there.
+# On `production` it also marks that build's GitHub release a production one
+# (no longer a prerelease), the state an app's plan reads when it sets
+# AUTOMATIC_AFTER_PRODUCTION (.github/scripts/plan-android-beta.mjs).
 #
 # `version` releases a `bloom.json` app at a version its caller computed (Mention's and Allo's automatic betas:
 # the last `<tag-prefix>-v*` release's patch plus one): the job writes it, and its derived build, into the checked-out
@@ -1326,3 +1329,29 @@ jobs:
             process.exit(1);
           });
           EOF
+      # A build promoted to production is the app's release: its GitHub release (made as a prerelease when it went to a testing
+      # track) is marked a production one. That is the state an app's `plan` reads with AUTOMATIC_AFTER_PRODUCTION
+      # (.github/scripts/plan-android-beta.mjs): the first promotion turns its automatic releases on, with nothing to flip.
+      - name: Mark the promoted build the app's release
+        if: ${{ inputs.play-track == 'production' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_PREFIX: ${{ inputs.tag-prefix }}
+          CODE: ${{ inputs.promote-version-code }}
+          TV: ${{ inputs.tv }}
+        run: |
+          set -euo pipefail
+          # The release's notes name its build: "Android build <version> (versionCode <code>)"; a TV bundle's code is the phone's
+          # plus 1,000,000,000.
+          code="$CODE"
+          [ "$TV" != true ] || code=$((CODE + 1000000000))
+          for tag in $(gh release list --limit 200 --json tagName --jq ".[].tagName | select(startswith(\"$TAG_PREFIX-v\"))"); do
+            body="$(gh release view "$tag" --json body --jq .body)"
+            if grep -qF "(versionCode $code)" <<<"$body"; then
+              gh release edit "$tag" --prerelease=false --latest
+              echo "::notice::$tag (versionCode $code) is the app's production release."
+              exit 0
+            fi
+          done
+          echo "::warning::no $TAG_PREFIX-v* release names versionCode $code; Play has it on production, the GitHub release is not marked."
