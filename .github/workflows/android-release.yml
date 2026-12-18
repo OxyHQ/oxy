@@ -76,9 +76,11 @@ name: Android release
 # (Gemies' `bloom`) on Play's internal testing track, so its owner tests the signed build from Play before the line reaches
 # main. It is guarded, before anything of the caller's is checked out: the branch must be in ALLOWED_REFS (never a commit or
 # any other ref), `play-track` must be `internal` or `none`, the caller still runs from its default branch, the branch must
-# carry an active required-status-checks rule (so its head passed them to land: GitHub refuses any other push), and its head
-# must be `ref-head` (the commit the caller read the branch's pins at). Signing, upload and release are the same as main's;
-# the release tag points at the commit built. `halt` and `promote-version-code` build nothing and ignore it.
+# carry an active required-status-checks rule (so every commit on it passed them to land: GitHub refuses any other push), and
+# `ref-head`, the commit the caller verified and read the branch's pins at, must be on the branch's history (its head or an
+# ancestor of it). That commit is what is built, so a merge that lands after the caller read it changes nothing: no race. The
+# caller checks that commit's own pull request passed the required checks (it can read check runs; this job reads only
+# contents). Signing, upload and release are the same as main's; the release tag points at the commit built. `halt` and `promote-version-code` build nothing and ignore it.
 #
 # `tv` releases a `bloom.json` app's TV bundle (`bloom build android --store --tv`, Bloom's docs/tv.mdx): the same package
 # and version as the phone's, its versionCode the phone's plus 1,000,000,000 (so the two lines never meet), uploaded to the
@@ -180,8 +182,8 @@ on:
         default: ''
       ref-head:
         description: >-
-          With `ref`: the commit its head must be when the run starts (40 hex digits), the one the caller read the branch's
-          pins at, so a branch that moved in between is refused rather than built with another commit's pins.
+          With `ref`: the commit to build (40 hex digits), which must be on the branch's history (its head or an ancestor): the
+          one the caller verified and read the branch's pins at, so a merge that lands meanwhile does not change what is built.
         type: string
         default: ''
       bloom-toolchain:
@@ -271,13 +273,18 @@ jobs:
             internal | none) ;;
             *) echo "::error::ref builds only for play-track internal or none, not '$PLAY_TRACK'."; exit 1 ;;
           esac
-          [[ "$REF_HEAD" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref needs ref-head, the commit its head must be."; exit 1; }
+          [[ "$REF_HEAD" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref needs ref-head, the commit of $REF to build."; exit 1; }
           head="$(gh api "repos/$GH_REPO/branches/$REF" --jq .commit.sha)"
-          [ "$head" = "$REF_HEAD" ] || { echo "::error::$REF's head is $head, not $REF_HEAD (ref-head): it moved; dispatch again."; exit 1; }
+          # `identical` or `ahead`: the head is ref-head or descends from it, so ref-head is on the branch's history.
+          relation="$(gh api "repos/$GH_REPO/compare/$REF_HEAD...$head" --jq .status)"
+          case "$relation" in
+            identical | ahead) ;;
+            *) echo "::error::$REF_HEAD (ref-head) is not on $REF's history (its head $head is $relation of it)."; exit 1 ;;
+          esac
           contexts="$(gh api "repos/$GH_REPO/rules/branches/$REF" --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | length')"
           [ "$contexts" -gt 0 ] || { echo "::error::$REF has no active required-status-checks rule: its head may not have passed CI."; exit 1; }
-          echo "::notice::Building $REF at $head (its $contexts required check(s) passed for it to land) for Play's $PLAY_TRACK track."
-          echo "sha=$head" >> "$GITHUB_OUTPUT"
+          echo "::notice::Building $REF at $REF_HEAD (on its history; its $contexts required check(s) passed for it to land) for Play's $PLAY_TRACK track."
+          echo "sha=$REF_HEAD" >> "$GITHUB_OUTPUT"
       # A self-hosted runner keeps its workspace: what an earlier release laid out beside the caller goes first.
       - name: A clean workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
