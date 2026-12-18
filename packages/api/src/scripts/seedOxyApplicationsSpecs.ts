@@ -26,6 +26,7 @@ import type { AccountRole } from '../utils/accountRoles';
 import type { DeclaredTrustedPublisher } from '../services/githubTrustedPublishing.service';
 import type { ApplicationScope } from '../utils/applicationScopes';
 import { platformReceiver, type FirstPartyDelegation } from '../utils/firstPartyDelegation';
+import type { FirstPartyCommerce } from '../utils/firstPartyCommerce';
 import {
   CLARITY_APPLICATION_ID,
   CLARITY_BACKEND_APPLICATION_ID,
@@ -185,6 +186,17 @@ export interface SeedAppSpec {
    * they use OAuth scopes and the person's consent.
    */
   actsForPeople?: readonly FirstPartyDelegation[];
+  /**
+   * What this application may do on Peable as itself (ADR 0076, Peable ADR
+   * 0027 D3): it sells on the one Peable merchant `oxy`, inside its own app
+   * scope `app` (its products, prices, credit types, webhook endpoint and
+   * events). Read by Peable through Oxy introspection, never seeded, and no
+   * Peable key exists for it. Only a `first_party` entry with its exact `id`
+   * declares; app scopes are lowercase slugs, unique across the registry
+   * (`commerceDeclarationProblems`). What it does on Peable FOR A PERSON is an
+   * `actsForPeople` entry on `PEABLE_APPLICATION_ID`, not this.
+   */
+  commerce?: FirstPartyCommerce;
   /**
    * The accounts this Oxy application keeps its own content in: organizations
    * the application runs whose files are the product's (Mention Watch's film
