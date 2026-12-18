@@ -2,7 +2,7 @@ name: Oxy autobump
 
 # Keeps a repository on the newest release of the Oxy packages it consumes
 # (`@oxy.so/bloom`, `services`, `core`, `contracts`, `protocol`, `app-preset`,
-# `bloom-editor`), called by each repository's own thin
+# `bloom-editor`, `bloom-data`), called by each repository's own thin
 # `.github/workflows/oxy-autobump.yml` on a daily cron (OxyHQ/oxy calls
 # nothing: it publishes these packages). Dependabot cannot do this alone: it
 # does not read a Bun workspace's root `catalog` or `overrides`, which is where
@@ -46,7 +46,7 @@ on:
       packages:
         description: Space-separated npm packages to keep on their newest release
         type: string
-        default: "@oxy.so/bloom @oxy.so/bloom-editor @oxy.so/services @oxy.so/core @oxy.so/contracts @oxy.so/protocol @oxy.so/app-preset"
+        default: "@oxy.so/bloom @oxy.so/bloom-editor @oxy.so/bloom-data @oxy.so/services @oxy.so/core @oxy.so/contracts @oxy.so/protocol @oxy.so/app-preset"
       ci_workflow:
         description: The caller's CI workflow file; must have workflow_dispatch
         type: string
