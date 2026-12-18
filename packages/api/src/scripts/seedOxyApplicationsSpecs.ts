@@ -577,6 +577,13 @@ export const VIBBR_APPLICATION_ID = '01a1fab5-34d0-7822-8f7f-3badac2cbbb7';
 
 /** Peable's application, the receiving audience of its payments API (`oxy-service:<id>`). */
 export const PEABLE_APPLICATION_ID = '6a2f851751b784a86fd0e958';
+/**
+ * Oxy Accounts (`accounts.oxy.so`), the production row's id, read back by the
+ * dry-run `seed-oxy-applications.yml` run 50400225046 (ONLY_APPS "Oxy Accounts").
+ * Pinned so the entry can declare `commerce` (ADR 0076): Oxy One is sold here
+ * with the person's own session (Peable ADR 0028), in phase 3.
+ */
+export const OXY_ACCOUNTS_APPLICATION_ID = '6a2f851651b784a86fd0e8d1';
 
 /**
  * The official Oxy ecosystem apps that integrate Oxy auth.
@@ -635,6 +642,7 @@ export const SEED_APPS: SeedAppSpec[] = [
   },
   // ── OxyHQServices first-party web apps (CF Pages) ──
   {
+    id: OXY_ACCOUNTS_APPLICATION_ID,
     name: 'Oxy Accounts',
     trustedPublishers: [otaPublisher('OxyHQ/oxy', '973881060')],
     description: 'Official Oxy account management app (My Account).',
