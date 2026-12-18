@@ -2325,6 +2325,13 @@
       "when": 1797492317993,
       "tag": "0332_push_token_service",
       "breakpoints": true
+    },
+    {
+      "idx": 333,
+      "version": "7",
+      "when": 1797625166327,
+      "tag": "0333_credit_pack_currency",
+      "breakpoints": true
     }
   ]
 }

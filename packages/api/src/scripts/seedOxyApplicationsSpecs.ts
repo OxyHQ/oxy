@@ -865,7 +865,12 @@ export const SEED_APPS: SeedAppSpec[] = [
       {
         on: platformReceiver('product-access'),
         effect: 'read',
-        purpose: 'Checks whether your Oxy One plan includes Homiio Plus.',
+        purpose: 'Checks whether you have Homiio+, on its own or in your Oxy One plan.',
+      },
+      {
+        on: platformReceiver('credit-packs'),
+        effect: 'write',
+        purpose: 'Starts the file purchase you ask for and checks that it was paid.',
       },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Homiio', '950615787')],

@@ -8,7 +8,12 @@ import { z } from 'zod';
 
 /** The pack id of an amount the payer chooses, priced by `customAmount`. */
 export const CUSTOM_CREDIT_PACK_ID = 'custom';
-/** The smallest charge either side of the catalogue may quote, in euro cents. */
+/** The currencies a product's credit packs may be sold in: one per product, in the catalogue. */
+export const CREDIT_PACK_CURRENCIES = ['EUR', 'USD'] as const;
+export type CreditPackCurrency = (typeof CREDIT_PACK_CURRENCIES)[number];
+const currency = z.enum(CREDIT_PACK_CURRENCIES);
+
+/** The smallest charge either side of the catalogue may quote, in minor units of its currency. */
 const MINIMUM_MINOR_UNITS = 50;
 const MAXIMUM_MINOR_UNITS = 100_000;
 
@@ -35,7 +40,8 @@ const customAmountSchema = z
     version: positiveInteger,
     minCredits: positiveInteger,
     maxCredits: positiveInteger,
-    /** Tax-inclusive euro cents per 1,000 credits; a total rounds up to a cent. */
+    /** Tax-inclusive minor units of the product's currency per 1,000 credits; a total rounds up
+     * to one minor unit. */
     amountMinorUnitsPerThousandCredits: positiveInteger,
   })
   .strict();
@@ -51,7 +57,8 @@ export const creditPackProductSchema = z
   .object({
     /** A `products[]` entry of the same catalogue. */
     productId,
-    currency: z.literal('EUR'),
+    /** What every pack and the custom amount of this product are priced and charged in. */
+    currency,
     taxCode: z.string().regex(/^txcd_[0-9]{8}$/),
     returnUrl: z
       .string()
@@ -89,7 +96,7 @@ export const creditPackPublicationSchema = z
     productId: z.string(),
     purchase: availability,
     euPurchase: availability.describe('Whether an EU consumer may buy.'),
-    currency: z.literal('EUR'),
+    currency,
     taxTreatment: z.literal('inclusive'),
     termsVersion: termsVersion.nullable(),
     packs: z.array(creditPackSchema),
@@ -115,7 +122,7 @@ export const creditPackCheckoutRequestSchema = z
         immediateStart: z.literal(true),
         termsVersion,
         amountMinorUnits,
-        currency: z.literal('EUR'),
+        currency,
       })
       .strict(),
   })
@@ -138,7 +145,7 @@ export const creditPackOrderStatusSchema = z
     packVersion: positiveInteger,
     credits: positiveInteger,
     amountMinorUnits: positiveInteger,
-    currency: z.literal('EUR'),
+    currency,
     paidAt: z.string().check(isoDateTime()).optional(),
   })
   .strict();

@@ -29,7 +29,7 @@ export const creditPackCheckoutIntents = pgTable(
     packVersion: integer().notNull(),
     credits: integer().notNull(),
     amountMinorUnits: integer().notNull(),
-    currency: text({ enum: ['EUR'] }).notNull(),
+    currency: text({ enum: ['EUR', 'USD'] }).notNull(),
     /** The billing country the payer declared before the order. */
     declaredCountry: text().notNull(),
     euConsumerChargesEnabled: boolean().notNull(),
@@ -61,7 +61,7 @@ export const creditPackCheckoutIntents = pgTable(
     index('credit_pack_checkout_pending').on(t.id).where(sql`${t.state} = 'pending'`),
     check(
       'credit_pack_checkout_amount',
-      sql`${t.currency} = 'EUR' and ${t.amountMinorUnits} > 0 and ${t.credits} > 0 and ${t.packVersion} > 0`,
+      sql`${t.currency} in ('EUR', 'USD') and ${t.amountMinorUnits} > 0 and ${t.credits} > 0 and ${t.packVersion} > 0`,
     ),
     check(
       'credit_pack_checkout_binding',
