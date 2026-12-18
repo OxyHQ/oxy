@@ -8,6 +8,10 @@
 - **A public profile by username in Bloom (`OxyClient`, `OxyHost`):** `OxyAccount.userByUsername(_:)` (`users.byUsername`, the Expo SDK's `getProfileByUsername`: `GET /profiles/username/<handle>`, anonymous when no one is signed in) answers `ProfileByUsername`: the profile, `notFound` (a 404 or 400) or `failed` (ask again); `@Ana` and `ana` are one handle (`profileHandle`). `userByUsernameQuery(_:)` is its keyed read for a @handle page: the profile, none for nobody, and a failed read throws so it is retried. Additive.
 - **The per-app data store in Bloom (`OxyClient`, `OxyHost`):** `OxyAccount.appDataGet`, `appDataSet`, `appDataDelete` and `appDataList` (`appData`, `/users/me/app-data/<namespace>/<key>`). A namespace or key outside `[a-z0-9_-]{1,64}` throws `AppDataIdentifierInvalid` before any request. Additive.
 
+### Fixed
+
+- **One `@noble/hashes` in an app that installs core.** `@noble/curves` and `@scure/bip39` each pin `@noble/hashes` exactly, and core's ranges (`@noble/hashes ^2.5.0`, `@noble/curves ^2.5.0`, `@scure/bip39 ^2.4.0`) resolved to two families, so Homiio's web export bundled `@noble/hashes` twice (~8 KB gzip). Core now pins the three exactly from one family (`2.5.0`), and `nobleHashesOneCopy.test.ts` fails when a bump moves one without the others. An app drops any override it carried for it.
+
 ## 7.93.0
 
 Same `@oxy.so/contracts`.
