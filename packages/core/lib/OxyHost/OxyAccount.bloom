@@ -864,6 +864,55 @@ public final class OxyAccount {
     }
   }
 
+  /// A person's public profile by username (`users.byUsername`): `GET /profiles/username/<handle>` as this account, or anonymously
+  /// when no one is signed in; `@Ana` and `ana` are one handle. The profile, `notFound` or `failed` (`ProfileByUsername`). It never
+  /// throws.
+  public func userByUsername(_ username: String) async -> ProfileByUsername {
+    await profileByUsernameWith(username) { path in await self.send(.get, path) }
+  }
+
+  /// The keyed read of `userByUsername(username)` (`profileByUsernameKey`), for a @handle page and every view showing the same
+  /// handle: its value is the profile, none when the handle names nobody; a failed read throws `ProfileByUsernameFailed`, so it is
+  /// tried again. Disabled with no handle.
+  public func userByUsernameQuery(_ username: String, staleTime: Duration? = .minutes(5)) -> QuerySpec<OxyUser?> {
+    QuerySpec(key: profileByUsernameKey(username), enabled: profileHandle(username) != none, staleTime: staleTime) { _ in
+      let answer = await self.userByUsername(username)
+      if case .found(let user) = answer {
+        return user
+      }
+      if answer == ProfileByUsername.failed {
+        throw ProfileByUsernameFailed(username: username)
+      }
+      return none
+    }
+  }
+
+  /// The signed-in person's value under `(namespace, key)` in this app's data (`appData.get`), none when nothing is stored. A
+  /// namespace or a key that is not `[a-z0-9_-]{1,64}` throws `AppDataIdentifierInvalid` before any request; a refusal throws its
+  /// `SignInFailure`.
+  public func appDataGet(_ namespace: String, _ key: String) async throws -> JSONValue? {
+    let path = try appDataPath(namespace, key)
+    return try appDataValue(await self.send(.get, path))
+  }
+
+  /// Stores `value` under `(namespace, key)` (`appData.set`, `PUT`) and answers what the server stored.
+  public func appDataSet(_ namespace: String, _ key: String, _ value: JSONValue) async throws -> JSONValue {
+    let path = try appDataPath(namespace, key)
+    return try appDataValue(await self.send(.put, path, json: appDataBody(value))) ?? value
+  }
+
+  /// Deletes `(namespace, key)` (`appData.delete`); deleting what is not there succeeds.
+  public func appDataDelete(_ namespace: String, _ key: String) async throws {
+    let path = try appDataPath(namespace, key)
+    _ = try authPayload(await self.send(.delete, path))
+  }
+
+  /// Every entry of `namespace` (`appData.list`), empty when there are none.
+  public func appDataList(_ namespace: String) async throws -> [String: JSONValue] {
+    let path = try appDataNamespacePath(namespace)
+    return try appDataEntries(await self.send(.get, path))
+  }
+
   /// `PUT /users/me` (`users.updateMe`) through Bloom's `Mutation`: the account shows the edit from the moment it is sent
   /// (`editedUserRecord`), so every screen reading it (the app's profile, the account menu, the editor's rows) changes at once; the
   /// account as the server now holds it takes its place (`reconcile:`), and a refusal puts back the account as it was before

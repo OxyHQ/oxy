@@ -1,0 +1,57 @@
+// The person's small per-app key/value store (`oxy.appData` of `api/appData.ts`, as the Expo SDK had it):
+// `/users/me/app-data/<namespace>/<key>`, for state that follows the person across devices (progress, a "last viewed" marker,
+// a dismissed banner), never blobs or anything to query. A namespace and a key are `[a-z0-9_-]{1,64}`, checked here before any
+// request; the server caps a value at 64 KB and writes at 100 a minute.
+//
+// The pure parts are here; `OxyAccount.appDataGet`, `appDataSet`, `appDataDelete` and `appDataList` send them as the account.
+
+import OxyCore
+
+/// A namespace or a key that is not `[a-z0-9_-]{1,64}`.
+public struct AppDataIdentifierInvalid: Error, Equatable {
+  /// `"namespace"` or `"key"`.
+  public let field: String
+  public let value: String
+}
+
+let APP_DATA_IDENTIFIER = try! Regex("^[a-z0-9_-]{1,64}$")
+
+/// Whether `value` is a namespace or a key: one to 64 of lowercase letters, digits, `-` and `_`.
+public func appDataIdentifierValid(_ value: String) -> Bool {
+  value.contains(APP_DATA_IDENTIFIER)
+}
+
+func appDataChecked(_ field: String, _ value: String) throws -> String {
+  if !appDataIdentifierValid(value) {
+    throw AppDataIdentifierInvalid(field: field, value: value)
+  }
+  return value
+}
+
+/// The path of `namespace`'s entries.
+public func appDataNamespacePath(_ namespace: String) throws -> String {
+  let checked = try appDataChecked("namespace", namespace)
+  return "/users/me/app-data/\(checked)"
+}
+
+/// The path of `(namespace, key)`.
+public func appDataPath(_ namespace: String, _ key: String) throws -> String {
+  let entries = try appDataNamespacePath(namespace)
+  let checked = try appDataChecked("key", key)
+  return "\(entries)/\(checked)"
+}
+
+/// A write's body: `{ value }`.
+public func appDataBody(_ value: JSONValue) -> JSONValue {
+  jsonObject(["value": value])
+}
+
+/// The value a read or a write answered (`{ value }`): none when nothing is stored (`null`). A refusal throws its `SignInFailure`.
+public func appDataValue(_ reply: AuthReply) throws -> JSONValue? {
+  try authPayload(reply)?["value"]
+}
+
+/// The entries a namespace read answered (`{ entries }`): empty when there are none. A refusal throws its `SignInFailure`.
+public func appDataEntries(_ reply: AuthReply) throws -> [String: JSONValue] {
+  try authPayload(reply)?.object?["entries"]?.object ?? [:]
+}
