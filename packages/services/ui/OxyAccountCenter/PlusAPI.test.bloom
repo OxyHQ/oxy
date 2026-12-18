@@ -24,7 +24,7 @@ func catalogue(_ product: PlusProduct = MENTION_PLUS, annual: Int = 4790, purcha
   )
 }
 
-test("the products are Oxy's: Mention Plus and Allo Plus, product, capability and offers") {
+test("the products are Oxy's: Mention Plus, Allo Plus and Homiio+, product, capability and offers") {
   #expect(MENTION_PLUS.productId == "mention")
   #expect(MENTION_PLUS.capabilityKey == "plus")
   #expect(MENTION_PLUS.monthlyOfferId == "mention_plus_monthly")
@@ -36,6 +36,13 @@ test("the products are Oxy's: Mention Plus and Allo Plus, product, capability an
   #expect(ALLO_PLUS.monthlyOfferId == "allo_plus_monthly")
   #expect(ALLO_PLUS.annualOfferId == "allo_plus_annual")
   #expect(ALLO_PLUS.offerVersion == 1)
+  #expect(HOMIIO_PLUS.productId == "homiio")
+  #expect(HOMIIO_PLUS.capabilityKey == "plus")
+  #expect(HOMIIO_PLUS.name == "Homiio+")
+  #expect(HOMIIO_PLUS.monthlyOfferId == "homiio_plus_monthly")
+  #expect(HOMIIO_PLUS.annualOfferId == "homiio_plus_annual")
+  #expect(HOMIIO_PLUS.offerVersion == 1)
+  #expect(HOMIIO_PLUS.checkoutStore == "homiio.plus.checkout")
 }
 
 test("Peable's hosted checkout: only its own /c/<session>#cs=<secret> is opened, the secret naming that session") {
@@ -68,6 +75,7 @@ test("the public catalogue is read from Oxy and only the product's bound offers 
   #expect(read.method == HTTPMethod.get)
   #expect(read.path == "/billing/product-plans/mention")
   #expect(plusCatalogueRequest(ALLO_PLUS).path == "/billing/product-plans/allo")
+  #expect(plusCatalogueRequest(HOMIIO_PLUS).path == "/billing/product-plans/homiio")
   guard let all = catalogue() else {
     #expect(false)
     return
@@ -108,6 +116,7 @@ test("Allo Plus: no plan published is Coming soon, never a price; published, its
 test("the checkout review and the checkout go to Oxy's billing for the product and the account, with what the payer accepted") {
   #expect(plusReviewRequest(MENTION_PLUS).path == "/billing/product-plans/mention/checkout")
   #expect(plusReviewRequest(ALLO_PLUS).path == "/billing/product-plans/allo/checkout")
+  #expect(plusReviewRequest(HOMIIO_PLUS).path == "/billing/product-plans/homiio/checkout")
   #expect(
     plusCheckoutReview(
       plusPayload(ok("{\"termsVersion\":\"\",\"renewalDates\":{\"month\":\"2027-01-10T00:00:00Z\",\"year\":\"2027-12-10T00:00:00Z\"}}")),
