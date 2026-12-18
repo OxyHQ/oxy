@@ -282,4 +282,5 @@ bun run ship --no-wait       # only open it with auto-merge on
 ```
 
 A repository declares `"ship": "oxy-queue"` in its root `package.json` and depends on `@oxy.so/doctor`. The full
-behaviour, exit codes and retries are in the script's header (`src/ship.sh`, `bun run ship --help`).
+behaviour, exit codes and retries are in the script's header (`src/ship.sh`, `bun run ship --help`). A pull request already in the
+queue is never pushed to: at the same head the run waits on it, at another it stops and says so.
