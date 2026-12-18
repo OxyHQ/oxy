@@ -36,11 +36,12 @@ describe('LEGACY_FILE_LINK_APPLICATIONS', () => {
         expect(spec?.type).not.toBe('third_party');
         return;
       }
+      // A spec may pin its id after migration 0171 recorded the alias by name (Oxy Accounts, for `commerce`, ADR
+      // 0076): 0171 is shipped and immutable, and resolving by the spec's current name stays exact either way.
       const [current, ...legacy] = entry.names;
       const spec = SEED_APPS.find((candidate) => candidate.name === current);
       expect(spec).toBeDefined();
       expect(spec?.type).not.toBe('third_party');
-      expect(spec?.id).toBeUndefined();
       expect(legacy).toEqual(spec?.legacyNames ?? []);
     },
   );
