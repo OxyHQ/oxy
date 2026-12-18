@@ -251,6 +251,8 @@ describe('GET /profiles/username/:username — wire shape', () => {
       kind: 'personal',
       isFederated: false,
       fediverseSharing: true,
+      // The account's lock, public like `fediverseSharing` (people see it on the profile).
+      isPrivateAccount: false,
       externalIdentities: [],
       redirectedUserIds: [],
       // Linked-account aliases (`docs/identity/linked-accounts.md`); none here.
@@ -259,6 +261,19 @@ describe('GET /profiles/username/:username — wire shape', () => {
       ethosTotal: 42,
       reputationTotal: 42,
     });
+    expect(safeParseContract(userResponseSchema, res.body.data)).not.toBeNull();
+  });
+
+  it("emits a private account's lock, and none of its other privacy settings", async () => {
+    const username = handle('locked');
+    await account({ username, privacyIsPrivateAccount: true, privacyHideLastSeen: true });
+
+    const res = await lookup(username);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data?.isPrivateAccount).toBe(true);
+    expect(res.body.data).not.toHaveProperty('privacySettings');
+    expect(res.body.data).not.toHaveProperty('hideLastSeen');
     expect(safeParseContract(userResponseSchema, res.body.data)).not.toBeNull();
   });
 
