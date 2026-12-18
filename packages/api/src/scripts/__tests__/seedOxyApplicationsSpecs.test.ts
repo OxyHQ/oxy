@@ -40,8 +40,11 @@ import {
 import { isTrustedApplication } from '@oxy.so/contracts';
 import {
   DELEGATION_PURPOSE_MAX_LENGTH,
+  declaredDelegation,
   isPlatformReceiver,
+  type DelegatingApplication,
 } from '../../utils/firstPartyDelegation';
+import { commerceDeclarationProblems } from '../../utils/firstPartyCommerce';
 import { isAccountRole } from '../../utils/accountRoles';
 import {
   GITHUB_REPOSITORY_PATTERN,
@@ -77,6 +80,7 @@ import {
   NILO_APPLICATION_ID,
   GOWAY_APPLICATION_ID,
   MEDIA_WORKER_APPLICATION_ID,
+  PEABLE_APPLICATION_ID,
   SEED_APPS,
   OTA_PUBLISH_WORKFLOW,
   otaPublisher,
@@ -1272,17 +1276,18 @@ describe('trusted publishers (ADR 0057)', () => {
 
 describe('what Oxy services do for people (ADR 0066)', () => {
   const declaring = SEED_APPS.filter((spec) => spec.actsForPeople !== undefined);
+  const ids = new Set(SEED_APPS.flatMap((spec) => (spec.id ? [spec.id] : [])));
+  /** A receiver is an Oxy area, or another registered application's exact id. */
+  const isDeclarableReceiver = (on: string, declaringId: string | undefined) =>
+    isPlatformReceiver(on) || (ids.has(on) && on !== declaringId);
 
   it('only an entry with its exact id declares, each receiver is real, each purpose readable', () => {
-    const ids = new Set(SEED_APPS.flatMap((spec) => (spec.id ? [spec.id] : [])));
     for (const spec of declaring) {
       expect(spec.id).toBeDefined();
       const receivers = (spec.actsForPeople ?? []).map((entry) => entry.on);
       expect(new Set(receivers).size).toBe(receivers.length);
       for (const entry of spec.actsForPeople ?? []) {
-        expect(isPlatformReceiver(entry.on) || (ids.has(entry.on) && entry.on !== spec.id)).toBe(
-          true,
-        );
+        expect(isDeclarableReceiver(entry.on, spec.id)).toBe(true);
         expect(['read', 'write']).toContain(entry.effect);
         expect(entry.purpose.trim().length).toBeGreaterThan(0);
         expect(entry.purpose.length).toBeLessThanOrEqual(DELEGATION_PURPOSE_MAX_LENGTH);
@@ -1326,5 +1331,44 @@ describe('what Oxy services do for people (ADR 0066)', () => {
       CrowdSource: ['oxy:civic read'],
       'Clarity Backend': ['oxy:product-access read'],
     });
+  });
+
+  it('accepts Peable as a receiver: a service buying for a person on Peable declares `on: PEABLE_APPLICATION_ID` (ADR 0076)', () => {
+    const peable = SEED_APPS.find((spec) => spec.id === PEABLE_APPLICATION_ID);
+    expect(peable?.type).toBe('first_party');
+    const buyer = {
+      id: 'fixture-seller-application',
+      name: 'Fixture seller',
+      actsForPeople: [
+        {
+          on: PEABLE_APPLICATION_ID,
+          effect: 'write',
+          purpose: 'Buys what you choose and spends your credits.',
+        },
+      ],
+    } satisfies DelegatingApplication;
+    for (const entry of buyer.actsForPeople) {
+      expect(isDeclarableReceiver(entry.on, buyer.id)).toBe(true);
+    }
+    expect(declaredDelegation([buyer], buyer.id, PEABLE_APPLICATION_ID, 'write')).toBeDefined();
+    expect(declaredDelegation([buyer], buyer.id, PEABLE_APPLICATION_ID, 'read')).toBeDefined();
+    // Peable itself never acts for a person on Peable.
+    expect(isDeclarableReceiver(PEABLE_APPLICATION_ID, PEABLE_APPLICATION_ID)).toBe(false);
+  });
+});
+
+describe('what Oxy applications sell on Peable (ADR 0076)', () => {
+  it('every commerce declaration is valid: first_party, exact id, merchant oxy, a unique lowercase app scope', () => {
+    expect(commerceDeclarationProblems(SEED_APPS)).toEqual([]);
+  });
+
+  it('declares exactly the applications that sell on the Oxy merchant, and their scopes', () => {
+    // None yet: each consumer declares its scope in the migration phase that
+    // moves it (Peable ADR 0027).
+    expect(
+      Object.fromEntries(
+        SEED_APPS.flatMap((spec) => (spec.commerce ? [[spec.name, spec.commerce.app]] : [])),
+      ),
+    ).toEqual({});
   });
 });
