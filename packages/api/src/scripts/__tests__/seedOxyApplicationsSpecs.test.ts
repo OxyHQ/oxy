@@ -767,6 +767,10 @@ describe('the canonical official-application registry', () => {
       ]);
     });
 
+    it('carries the description production holds, so a seed run leaves it as it is', () => {
+      expect(specNamed('Inbosh').description).toBe('Official Oxy email app.');
+    });
+
     it('cannot register a catalog outside the Inbox namespace', () => {
       expect(specNamed('Inbosh').capabilities).toEqual([catalogApplicationCapability('inbox')]);
     });

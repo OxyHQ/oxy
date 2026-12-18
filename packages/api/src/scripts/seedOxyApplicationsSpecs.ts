@@ -671,7 +671,7 @@ export const SEED_APPS: SeedAppSpec[] = [
       },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Inbox', '1329784826')],
-    description: 'Official Oxy email/inbox app.',
+    description: 'Official Oxy email app.',
     websiteUrl: 'https://inbo.sh',
     // Inbosh moves to inbo.sh; inbox.oxy.so stays registered while it redirects there.
     // TEMPORARY: beta.inbo.sh is the beta host of the new Bloom web app (OxyHQ/Inbox `bloom`,
