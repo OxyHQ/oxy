@@ -5,6 +5,8 @@
 ### Added
 
 - **The account's colour in Bloom (`OxyClient`, `OxyHost`):** `accountColor(user)` (the account's `color`, else its portable `themePreference.colorPreset`, a preset's name only), `entitledAccountColors(user)` (the presets the account may wear: the free ones, its own handle's, and `mono` while its `personalization.mentionMono` grant holds: what services 15.x's `useAccountColorSave().colors` offered), `accountColorUpdate(name, user:, mode:)` (the `PUT /users/me` body) and `OxyAccount.saveAccountColor(_:mode:)` (refuses a preset the account may not wear before any request). Bloom apps' colour pickers read these instead of an app-local rule, so a Plus account sees `mono` in every app. Additive.
+- **A public profile by username in Bloom (`OxyClient`, `OxyHost`):** `OxyAccount.userByUsername(_:)` (`users.byUsername`, the Expo SDK's `getProfileByUsername`: `GET /profiles/username/<handle>`, anonymous when no one is signed in) answers `ProfileByUsername`: the profile, `notFound` (a 404 or 400) or `failed` (ask again); `@Ana` and `ana` are one handle (`profileHandle`). `userByUsernameQuery(_:)` is its keyed read for a @handle page: the profile, none for nobody, and a failed read throws so it is retried. Additive.
+- **The per-app data store in Bloom (`OxyClient`, `OxyHost`):** `OxyAccount.appDataGet`, `appDataSet`, `appDataDelete` and `appDataList` (`appData`, `/users/me/app-data/<namespace>/<key>`). A namespace or key outside `[a-z0-9_-]{1,64}` throws `AppDataIdentifierInvalid` before any request. Additive.
 
 ## 7.93.0
 

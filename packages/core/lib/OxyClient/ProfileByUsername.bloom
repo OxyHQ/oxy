@@ -1,0 +1,78 @@
+// A person's public profile by username (`users.byUsername` of `api/users.ts`, the Expo SDK's `getProfileByUsername` and
+// `useUserByUsername`): `GET /profiles/username/<handle>`, which answers the same public profile to a signed-in and an anonymous
+// caller. An app's @handle page reads it. The handle is written as the address bar or a mention has it (`@ana`, `Ana`,
+// `ana@mastodon.social`) and asked for in its one form: no `@` in front, lowercase (ADR 0074: the server redirects any other).
+// The answer is the profile, `notFound` (the server's word that the handle names nobody, safe to show as such) or `failed` (the
+// network, a timeout, a 5xx, a 429: unknown, ask again, never "nobody").
+//
+// The pure parts are here; `OxyAccount.userByUsername(_:)` sends it as the account, and `userByUsernameQuery` keys it, so every
+// view showing the same handle reads it once.
+
+import OxyCore
+
+/// What a profile read by username answered.
+public enum ProfileByUsername: Equatable {
+  /// The person's public profile.
+  case found(OxyUser)
+  /// The handle names nobody (or is not one: blank, malformed).
+  case notFound
+  /// The read failed; ask again.
+  case failed
+}
+
+/// The handle as it is asked for: trimmed, without the `@` in front, lowercase; none when nothing is left.
+public func profileHandle(_ username: String) -> String? {
+  var handle = username.trimmed()
+  if handle.hasPrefix("@") {
+    handle = handle.dropFirst()
+  }
+  if handle.isEmpty {
+    return none
+  }
+  return handle.lowercased()
+}
+
+/// The request's path for `username`; none when it is no handle.
+public func profileByUsernamePath(_ username: String) -> String? {
+  guard let handle = profileHandle(username) else {
+    return none
+  }
+  return "/profiles/username/\(percentEncoded(handle))"
+}
+
+/// What the reply says: the profile on a 2xx with one, `notFound` on a 404 or a 400 (a malformed handle names nobody), else `failed`.
+public func profileByUsernameResult(_ reply: AuthReply) -> ProfileByUsername {
+  if case .answered(let status, _, _) = reply {
+    if status == 404 || status == 400 {
+      return .notFound
+    }
+  }
+  var payload: JSONValue? = none
+  do {
+    payload = try authPayload(reply)
+  } catch {
+    return .failed
+  }
+  guard let user = readUser(payload) else {
+    return .failed
+  }
+  return .found(user)
+}
+
+/// The profile of `username`, sent by `send` with its path; a handle that is none is `notFound` without a request.
+public func profileByUsernameWith(_ username: String, send: (String) async -> AuthReply) async -> ProfileByUsername {
+  guard let path = profileByUsernamePath(username) else {
+    return .notFound
+  }
+  return profileByUsernameResult(await send(path))
+}
+
+/// A read that failed: what a keyed read reports as its error, so it is tried again.
+public struct ProfileByUsernameFailed: Error, Equatable {
+  public let username: String
+}
+
+/// The key a profile by username is held under: the handle as asked for, so `@Ana` and `ana` are one read.
+public func profileByUsernameKey(_ username: String) -> QueryKey {
+  ["oxy-profile-by-username", String.encode(profileHandle(username) ?? "")]
+}
