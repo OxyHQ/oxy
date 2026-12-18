@@ -585,7 +585,7 @@
     },
     "packages/db": {
       "name": "@oxy.so/db",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "bin": {
         "oxy-db-check-migration-locks": "dist/cjs/bin/check-migration-locks.js",
         "oxy-db-rebase-migrations": "dist/cjs/bin/rebase-migrations.js",
