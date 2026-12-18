@@ -100,7 +100,8 @@ export function creditPackPublication(
     purchase,
     euPurchase:
       purchase === 'available' && entry?.euConsumerChargesEnabled ? 'available' : 'unavailable',
-    currency: 'EUR',
+    // The product's own currency; a product with no entry lists no pack, in EUR as it always has.
+    currency: entry?.currency ?? 'EUR',
     taxTreatment: 'inclusive',
     termsVersion: entry?.termsVersion ?? null,
     packs: entry?.packs ?? [],
@@ -148,7 +149,7 @@ function quote(entry: CreditPackProduct, request: CreditPackCheckoutRequest) {
 }
 
 function itemName(credits: number) {
-  return `${credits.toLocaleString('en-US')} credits`;
+  return `${credits.toLocaleString('en-US')} ${credits === 1 ? 'credit' : 'credits'}`;
 }
 
 export function createCreditPackCheckout(
@@ -352,13 +353,14 @@ export function createCreditPackCheckout(
           success_url: intent.returnUrl,
           cancel_url: intent.returnUrl,
           expires_at: expiresAt,
+          // Each product's credits are their own Peable product tag (`gemies_credits`, `homiio_credits`).
           metadata: {
-            oxy_product_id: 'gemies_credits',
+            oxy_product_id: `${intent.productId}_credits`,
             oxy_offer_id: intent.packId,
           },
           payment_intent_data: {
             metadata: {
-              oxy_product_id: 'gemies_credits',
+              oxy_product_id: `${intent.productId}_credits`,
               oxy_offer_id: intent.packId,
             },
           },
@@ -458,7 +460,8 @@ export function createCreditPackCheckout(
         const order = quote(entry, request);
         if (
           request.review.termsVersion !== entry.termsVersion ||
-          request.review.amountMinorUnits !== order.amountMinorUnits
+          request.review.amountMinorUnits !== order.amountMinorUnits ||
+          request.review.currency !== entry.currency
         )
           throw new ApiError(409, 'Credit checkout review changed', 'CHECKOUT_REVIEW_CHANGED');
         const created = await getDb().transaction(async (tx) => {
@@ -510,6 +513,7 @@ export function createCreditPackCheckout(
         intent.packVersion !== request.packVersion ||
         intent.credits !== request.credits ||
         intent.amountMinorUnits !== request.review.amountMinorUnits ||
+        intent.currency !== request.review.currency ||
         intent.declaredCountry !== request.country
       )
         throw new ApiError(409, 'Credit checkout terms differ', 'IDEMPOTENCY_CONFLICT');

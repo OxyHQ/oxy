@@ -54,8 +54,25 @@ async function fixture(switches: Switches = {}) {
           ownerAccountId: switches.ownerAccountId ?? owner.id,
           applicationId: application.id,
         },
+        {
+          schemaVersion: 1,
+          id: 'homiio',
+          ownerAccountId: switches.ownerAccountId ?? owner.id,
+          applicationId: application.id,
+        },
       ],
       creditPacks: [
+        // Homiio sells in USD beside Gemies, which stays in EUR.
+        {
+          productId: 'homiio',
+          currency: 'USD',
+          taxCode: 'txcd_10000000',
+          returnUrl: 'https://homiio.com/files',
+          termsVersion,
+          ...state,
+          packs: [{ packId: 'file_1', version: 1, credits: 1, amountMinorUnits: 499 }],
+          customAmount: null,
+        },
         {
           productId: 'gemies',
           currency: 'EUR',
@@ -115,7 +132,21 @@ async function fixture(switches: Switches = {}) {
     const [sessionId] = peable.raw.sessions.keys();
     return sessionId;
   };
-  return { payer, peable, runtime, state, time, order, start, status, onlySession };
+  const homiio = (overrides: Partial<CreditPackCheckoutRequest> = {}) =>
+    runtime.creditPacks.start(
+      payer.id,
+      'homiio',
+      creditPackCheckoutRequestSchema.parse({
+        packId: 'file_1',
+        packVersion: 1,
+        credits: 1,
+        idempotencyKey: randomUUID(),
+        country: 'US',
+        review: { immediateStart: true, termsVersion, amountMinorUnits: 499, currency: 'USD' },
+        ...overrides,
+      }),
+    );
+  return { payer, peable, runtime, state, time, order, start, status, onlySession, homiio };
 }
 
 test('order routes require a workload bearer', async () => {
@@ -386,4 +417,61 @@ test('closes an expired order unpaid and rejects an altered total', async () => 
     state: 'closed',
     closedReason: 'unpaid',
   });
+});
+
+test('each product sells in its own currency: Gemies in EUR, Homiio in USD', async () => {
+  const f = await fixture();
+  expect(await f.runtime.creditPacks.publication('gemies')).toMatchObject({
+    purchase: 'available',
+    currency: 'EUR',
+    packs: [{ packId: 'credits_1000', amountMinorUnits: 499 }],
+  });
+  expect(await f.runtime.creditPacks.publication('homiio')).toMatchObject({
+    purchase: 'available',
+    currency: 'USD',
+    packs: [{ packId: 'file_1', credits: 1, amountMinorUnits: 499 }],
+    customAmount: null,
+  });
+  // A review in the other product's currency is a changed review, either way round.
+  await expect(
+    f.homiio({
+      review: { immediateStart: true, termsVersion, amountMinorUnits: 499, currency: 'EUR' },
+    }),
+  ).rejects.toMatchObject({ code: 'CHECKOUT_REVIEW_CHANGED' });
+  await expect(
+    f.start(
+      f.order({
+        review: { immediateStart: true, termsVersion, amountMinorUnits: 499, currency: 'USD' },
+      }),
+    ),
+  ).rejects.toMatchObject({ code: 'CHECKOUT_REVIEW_CHANGED' });
+  expect(f.peable.raw.sessions.size).toBe(0);
+
+  const create = jest.spyOn(f.peable.client.checkout.sessions, 'create');
+  expect(await f.homiio()).toMatchObject({
+    state: 'pending',
+    productId: 'homiio',
+    credits: 1,
+    amountMinorUnits: 499,
+    currency: 'USD',
+  });
+  expect(await f.start()).toMatchObject({ state: 'pending', currency: 'EUR' });
+  expect(create.mock.calls.map(([session]) => session.line_items)).toEqual([
+    [
+      {
+        quantity: 1,
+        price_data: {
+          currency: 'USD',
+          unit_amount: '499',
+          tax_behavior: 'inclusive',
+          product_data: { name: '1 credit', tax_code: 'txcd_10000000' },
+        },
+      },
+    ],
+    [expect.objectContaining({ price_data: expect.objectContaining({ currency: 'EUR' }) })],
+  ]);
+  expect(create.mock.calls.map(([session]) => session.metadata?.oxy_product_id)).toEqual([
+    'homiio_credits',
+    'gemies_credits',
+  ]);
 });

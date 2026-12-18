@@ -21143,7 +21143,8 @@
                     "currency": {
                       "type": "string",
                       "enum": [
-                        "EUR"
+                        "EUR",
+                        "USD"
                       ]
                     },
                     "taxTreatment": {
@@ -21361,7 +21362,8 @@
                     "currency": {
                       "type": "string",
                       "enum": [
-                        "EUR"
+                        "EUR",
+                        "USD"
                       ]
                     },
                     "paidAt": {
@@ -21526,7 +21528,8 @@
                       "currency": {
                         "type": "string",
                         "enum": [
-                          "EUR"
+                          "EUR",
+                          "USD"
                         ]
                       }
                     },
@@ -21643,7 +21646,8 @@
                     "currency": {
                       "type": "string",
                       "enum": [
-                        "EUR"
+                        "EUR",
+                        "USD"
                       ]
                     },
                     "paidAt": {
