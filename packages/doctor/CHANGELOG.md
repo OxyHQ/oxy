@@ -1,5 +1,13 @@
 # Changelog: `@oxy.so/doctor`
 
+## 1.13.1
+
+### Fixed
+
+- `oxy-queue` never pushes to a pull request that is already in the merge queue: GitHub refuses that push ("protected
+  branch hook declined", Bloom #2268) and the run failed after the pre-push hook. At the queued head it now only waits on
+  it (exit 0 without `--wait`, the merge with it); at another head it stops before rebasing or pushing, saying so (exit 1).
+
 ## 1.13.0
 
 ### Added
