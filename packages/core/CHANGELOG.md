@@ -6,6 +6,10 @@
 
 - **The account's colour in Bloom (`OxyClient`, `OxyHost`):** `accountColor(user)` (the account's `color`, else its portable `themePreference.colorPreset`, a preset's name only), `entitledAccountColors(user)` (the presets the account may wear: the free ones, its own handle's, and `mono` while its `personalization.mentionMono` grant holds: what services 15.x's `useAccountColorSave().colors` offered), `accountColorUpdate(name, user:, mode:)` (the `PUT /users/me` body) and `OxyAccount.saveAccountColor(_:mode:)` (refuses a preset the account may not wear before any request). Bloom apps' colour pickers read these instead of an app-local rule, so a Plus account sees `mono` in every app. Additive.
 
+### Fixed
+
+- **One `@noble/hashes` in an app that installs core.** `@noble/curves` and `@scure/bip39` each pin `@noble/hashes` exactly, and core's ranges (`@noble/hashes ^2.5.0`, `@noble/curves ^2.5.0`, `@scure/bip39 ^2.4.0`) resolved to two families, so Homiio's web export bundled `@noble/hashes` twice (~8 KB gzip). Core now pins the three exactly from one family (`2.5.0`), and `nobleHashesOneCopy.test.ts` fails when a bump moves one without the others. An app drops any override it carried for it.
+
 ## 7.93.0
 
 Same `@oxy.so/contracts`.

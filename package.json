@@ -41,7 +41,7 @@
       "@gemies/sdk": "10.20.0",
       "@hugeicons/core-free-icons": "^4.4.0",
       "@lottiefiles/dotlottie-react": "^0.22.3",
-      "@noble/curves": "^2.5.0",
+      "@noble/curves": "2.5.0",
       "@expo/app-integrity": "~58.0.2",
       "babel-preset-expo": "58.0.24",
       "@oxy.so/bloom": "24.5.0",
