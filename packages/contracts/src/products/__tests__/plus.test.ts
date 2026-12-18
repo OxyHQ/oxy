@@ -43,6 +43,21 @@ describe('standalone Plus products', () => {
     expect(standalonePlusProductOfOffer('allo_plus_annual')?.productId).toBe('allo');
   });
 
+  test('Homiio+ is the homiio product and its plus capability, monthly and annual', () => {
+    expect(standalonePlusProduct('homiio')).toEqual({
+      productId: 'homiio',
+      capabilityKey: 'plus',
+      displayName: 'Homiio+',
+      offers: {
+        month: { offerId: 'homiio_plus_monthly', offerVersion: 1 },
+        year: { offerId: 'homiio_plus_annual', offerVersion: 1 },
+      },
+    });
+    expect(standalonePlusProductOfOffer('homiio_plus_monthly')?.productId).toBe('homiio');
+    expect(isStandalonePlusOffer(offer('homiio_plus_annual', 'homiio'))).toBe(true);
+    expect(isStandalonePlusOffer(offer('homiio_plus_annual', 'allo'))).toBe(false);
+  });
+
   test('a product without a standalone Plus, or an inherited key, is none', () => {
     expect(standalonePlusProduct('oxy_one')).toBeUndefined();
     expect(standalonePlusProduct('toString')).toBeUndefined();
@@ -58,6 +73,8 @@ describe('standalone Plus products', () => {
         'mention_plus_annual',
         'allo_plus_monthly',
         'allo_plus_annual',
+        'homiio_plus_monthly',
+        'homiio_plus_annual',
       ]),
     );
   });
@@ -78,5 +95,18 @@ describe('standalone Plus products', () => {
   test('Allo Plus is sold on its own: no Oxy One plan grants it', () => {
     for (const benefits of Object.values(OXY_ONE_PERSONAL_BENEFITS))
       expect(benefits.some((benefit) => benefit.productId === 'allo')).toBe(false);
+  });
+
+  test('Homiio+ is sold on its own and the paid Oxy One plans grant the same capability', () => {
+    const homiio = STANDALONE_PLUS_PRODUCTS.homiio;
+    for (const [tier, benefits] of Object.entries(OXY_ONE_PERSONAL_BENEFITS))
+      expect(
+        benefits.some(
+          (benefit) =>
+            benefit.kind === 'capability' &&
+            benefit.productId === homiio.productId &&
+            benefit.key === homiio.capabilityKey,
+        ),
+      ).toBe(tier !== 'free');
   });
 });
