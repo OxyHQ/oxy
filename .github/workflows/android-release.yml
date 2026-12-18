@@ -629,6 +629,9 @@ jobs:
             process.env.BLOOM_REFS.split(/\s+/).filter(Boolean).map((pair) => pair.split('=')),
           );
           const caller = process.env.GITHUB_REPOSITORY.split('/')[1];
+          // The caller is always a repository of its own tree, checked out at `checkout-path` (never cloned): a path into it
+          // (Gemies' `../sdk/bloom`) resolves there whether or not `bloom-refs` names it.
+          refs[caller] ??= 'checkout';
           const published = Boolean(process.env.BLOOM_TOOLCHAIN);
           if (published) delete refs.Bloom;
           const jsonc = (file) => {
