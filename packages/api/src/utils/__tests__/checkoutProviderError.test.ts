@@ -128,6 +128,15 @@ describe('sendCheckoutFailure', () => {
     expect(included.state).toEqual({ status: 409, body: includedError.toJSON() });
   });
 
+  it('answers every other standalone Plus refusal with its full body too', () => {
+    for (const code of ['PLUS_SWITCH_UNAVAILABLE', 'PLUS_INCLUDED_IN_OXY_ONE']) {
+      const refused = fakeResponse();
+      const error = new ApiError(409, 'Homiio+ is already included in Oxy One', code);
+      sendCheckoutFailure(refused.res, error, '/test');
+      expect(refused.state).toEqual({ status: 409, body: error.toJSON() });
+    }
+  });
+
   it('keeps a domain ApiError and every other error as before', () => {
     const domain = fakeResponse();
     sendCheckoutFailure(domain.res, new ApiError(409, 'x', 'SUBJECT_CHANGED'), '/test');

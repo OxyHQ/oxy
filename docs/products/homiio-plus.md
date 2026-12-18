@@ -44,13 +44,20 @@ the `mention_plus_withdrawals` table and the 16-language acknowledgement, which 
 
 ## With Oxy One
 
-- A person whose Oxy One plan already grants Homiio+ cannot buy it again: the checkout refuses
-  with a 409 (`Homiio+ access already exists`). Mention Plus answers the same case with its own
-  code, `MENTION_PLUS_INCLUDED_IN_OXY_ONE`; that check is still Mention's only.
-- A person who pays for Homiio+ on its own and then buys Oxy One is not switched yet: the
-  switch that credits the remaining Plus period and cancels it (`peableMentionPlusSwitch`) handles
-  Mention Plus only, so both subscriptions would keep billing. Generalise that switch to every
-  standalone Plus an Oxy One plan includes before Homiio+ goes on sale.
+The same rules as Mention Plus, for every standalone Plus an Oxy One plan includes
+(`standalonePlusIncludedIn`, `mentionPlusCheckoutPolicy.ts`):
+
+- A person whose Oxy One plan already grants Homiio+, or is still settling, cannot buy it again:
+  `409 PLUS_INCLUDED_IN_OXY_ONE` ("Homiio+ is already included in Oxy One"). Mention keeps its
+  own code, `MENTION_PLUS_INCLUDED_IN_OXY_ONE`.
+- A person who pays for Homiio+ on its own and buys Oxy One is switched by that checkout
+  (`peableMentionPlusSwitch.service.ts`): once Oxy One is paid and grants Homiio+, the standalone
+  subscription is cancelled and its unused time credited to the Peable balance, so it is never
+  billed beside Oxy One. If that unused time cannot be verified, the checkout refuses with
+  `409 PLUS_SWITCH_UNAVAILABLE` (Mention: `MENTION_PLUS_SWITCH_UNAVAILABLE`).
+- One Oxy One checkout replaces one standalone Plus. A person paying separately for both Mention
+  Plus and Homiio+ is refused with `PLUS_SWITCH_UNAVAILABLE` rather than billed twice.
+- Allo Plus is not in Oxy One: buying Oxy One leaves it as it is.
 
 ## Price
 

@@ -6,7 +6,8 @@ import {
   mentionPlusWithdrawals,
   personalPlanCheckoutIntents,
 } from '../db/schema';
-import { isMentionPlusOffer, mentionPlusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
+import { type StandalonePlusProduct, standalonePlusProductOfOffer } from '@oxy.so/contracts';
+import { plusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
 import {
   peableAmountSchema,
   peableReference,
@@ -44,13 +45,12 @@ export function withMentionPlusSettlement<T>(
   });
 }
 
+/** The standalone Plus (any product's) a switch replaces, owned by the person switching. */
 function assertStandalone(context: PeablePersonalPaidContext, accountId: string) {
-  if (
-    context.accountId !== accountId ||
-    context.origin !== 'individual' ||
-    !isMentionPlusOffer(context.offerId)
-  )
-    throw new Error('Peable Mention Plus switch ownership differs');
+  const product = standalonePlusProductOfOffer(context.offerId);
+  if (context.accountId !== accountId || context.origin !== 'individual' || !product)
+    throw new Error('Peable Plus switch ownership differs');
+  return product;
 }
 
 async function currentPaidPeriod(
@@ -122,10 +122,10 @@ export async function verifyPeableMentionPlusSwitch(
   accountId: string,
   now: Date,
 ) {
-  assertStandalone(context, accountId);
+  const product = assertStandalone(context, accountId);
   const old = await readOwnedPeableSubscription(client, context);
   if (old.status !== 'active' || old.currentPeriodEnd * 1000 <= now.getTime())
-    throw mentionPlusSwitchUnavailable();
+    throw plusSwitchUnavailable([product]);
   const invoice = await currentPaidPeriod(client, context, old, now);
   await assertNoPendingRefund(client, invoice.paymentIntentId);
   const { refunded } = await readPeableInvoiceRefund(client, context, invoice);
@@ -135,7 +135,7 @@ export async function verifyPeableMentionPlusSwitch(
     .select({ sourceId: mentionPlusWithdrawals.sourceId })
     .from(mentionPlusWithdrawals)
     .where(eq(mentionPlusWithdrawals.sourceId, sourceId));
-  if (withdrawal) throw mentionPlusSwitchUnavailable();
+  if (withdrawal) throw plusSwitchUnavailable([product]);
 }
 
 async function assertNoPendingRefund(client: SwitchClient, paymentIntentId: string | null) {
@@ -194,7 +194,7 @@ export async function settlePeableMentionPlusSwitch(
   if (!sourceId || !fulfilledSourceId || !initialInvoiceId || intent.switchCompletedAt) return;
 
   const old = await contextFor(sourceId);
-  assertStandalone(old, intent.subjectAccountId);
+  const product = assertStandalone(old, intent.subjectAccountId);
   if (old.customerId !== one.customerId || old.subscriptionId === one.subscriptionId)
     throw new Error('Peable Mention Plus switch customer differs');
 
@@ -241,12 +241,14 @@ export async function settlePeableMentionPlusSwitch(
       if (refunded > BigInt(0) || currentOne.status === 'canceled') return finish();
       const { grants } = await readSubjectProductGrantSnapshot(
         one.accountId,
-        'mention',
+        product.productId,
         clock(),
         tx,
       );
       const plusSegmentIds = grants
-        .filter(({ benefit }) => benefit.kind === 'capability' && benefit.key === 'plus')
+        .filter(
+          ({ benefit }) => benefit.kind === 'capability' && benefit.key === product.capabilityKey,
+        )
         .map(({ sourceSegmentId }) => sourceSegmentId);
       const [plus] = await tx
         .select({ id: accessOfferSegments.id })
@@ -259,7 +261,7 @@ export async function settlePeableMentionPlusSwitch(
         )
         .limit(1);
       if (currentOne.status !== 'active' || !plus)
-        throw new Error('Peable Oxy One has no active Mention Plus grant');
+        throw new Error(`Peable Oxy One has no active ${product.displayName} grant`);
 
       const invoice = await currentPaidPeriod(client, old, subscription, clock());
       await assertNoPendingRefund(client, invoice.paymentIntentId);
@@ -300,15 +302,16 @@ export async function settlePeableMentionPlusSwitch(
       }
     }
     for (const paid of overlapping)
-      await creditUnusedMentionPlusTime(client, old, paid, intent.id, sourceId, switchAt);
+      await creditUnusedPlusTime(client, old, product, paid, intent.id, sourceId, switchAt);
     return finish();
   });
   if (completed) await reconcilePeablePersonalSubscriptionState(client, old, sourceId, clock);
 }
 
-async function creditUnusedMentionPlusTime(
+async function creditUnusedPlusTime(
   client: SwitchClient,
   context: PeablePersonalPaidContext,
+  product: StandalonePlusProduct,
   invoice: PeablePaidInvoiceEvidence,
   intentId: string,
   sourceId: string,
@@ -333,7 +336,7 @@ async function creditUnusedMentionPlusTime(
       invoice: invoice.invoiceId,
       amount: String(credit),
       credit_amount: String(credit),
-      memo: 'Unused Mention Plus time after switching to Oxy One',
+      memo: `Unused ${product.displayName} time after switching to Oxy One`,
       metadata: { [INTENT]: intentId, [SOURCE]: sourceId },
     },
     { idempotencyKey: `oxy-one-switch:${intentId}:${invoice.invoiceId}` },

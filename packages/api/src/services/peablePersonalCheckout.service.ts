@@ -61,7 +61,7 @@ export function createPeablePersonalCheckoutProvider(
   clock: () => Date = () => new Date(),
   dependencies: {
     purchasesEnabled?: boolean;
-    verifyMentionPlusSwitch?: PersonalCheckoutProvider['verifyMentionPlusSwitch'];
+    verifyPlusSwitch?: PersonalCheckoutProvider['verifyPlusSwitch'];
   } = {},
 ): PersonalCheckoutProvider {
   const configuration = peablePersonalCheckoutConfigurationSchema.parse(rawConfiguration);
@@ -129,7 +129,7 @@ export function createPeablePersonalCheckoutProvider(
   });
   return {
     kind: 'peable',
-    verifyMentionPlusSwitch: dependencies.verifyMentionPlusSwitch,
+    verifyPlusSwitch: dependencies.verifyPlusSwitch,
     async validateExistingCheckout(snapshot, sessionId) {
       await assertMerchant();
       if (

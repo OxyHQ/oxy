@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { uuidv7 } from '@oxy.so/db';
-import { and, eq, gt, inArray } from '@oxy.so/db/drizzle';
+import { and, eq, gt, inArray, or } from '@oxy.so/db/drizzle';
 import {
   personalPlanCheckoutRequestSchema,
   productPlanCheckoutRequestSchema,
@@ -8,6 +8,7 @@ import {
   personalPlanCheckoutResultSchema,
   type PersonalPlanCheckoutRequest,
   type PersonalPlanCheckoutResult,
+  type StandalonePlusProduct,
   standalonePlusProduct,
 } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
@@ -31,8 +32,10 @@ import {
 import {
   isStandalonePlusOffer,
   mentionPlusFirstRenewal,
-  mentionPlusSwitchUnavailable,
   mentionPlusTermsVersion,
+  plusIncludedInOxyOne,
+  plusSwitchUnavailable,
+  standalonePlusIncludedIn,
 } from './mentionPlusCheckoutPolicy';
 import { isOneOfferPurchasable } from './oxyOneAudienceGate';
 import type { MentionPlusCheckoutReview } from '../schemas/billing.schemas';
@@ -71,7 +74,12 @@ export interface PersonalCheckoutInput {
 }
 export interface PersonalCheckoutProvider {
   kind: 'synthetic' | 'peable';
-  verifyMentionPlusSwitch?(sourceId: string, subjectAccountId: string): Promise<void>;
+  /** Verify Oxy One can switch the person from `product`'s standalone Plus source. */
+  verifyPlusSwitch?(
+    sourceId: string,
+    subjectAccountId: string,
+    product: StandalonePlusProduct,
+  ): Promise<void>;
   prepare?(input: PersonalCheckoutInput): Promise<PersonalCheckoutSnapshot>;
   /** Re-read the owning provider before exposing a saved payment URL. */
   validateExistingCheckout?(snapshot: PersonalCheckoutSnapshot, sessionId: string): Promise<void>;
@@ -103,14 +111,18 @@ function frozenPrice(intent: typeof personalPlanCheckoutIntents.$inferSelect) {
     kind: intent.priceKind,
   });
 }
-function mentionPlusSources(
+/** The person's live sources of `origin` that grant one of these products' standalone Plus: at
+ * most two, enough to tell one from several. */
+async function plusSources(
   db: DatabaseOrTransaction,
   subjectAccountId: string,
   namespace: { mode: string; environment: string },
   origin: 'individual' | 'bundle',
+  products: readonly StandalonePlusProduct[],
 ) {
+  if (!products.length) return [];
   return db
-    .selectDistinct({ id: accessSubscriptionSources.id })
+    .selectDistinct({ id: accessSubscriptionSources.id, productId: accessOfferBenefits.productId })
     .from(accessSubscriptionSources)
     .innerJoin(
       accessOfferSegments,
@@ -129,9 +141,15 @@ function mentionPlusSources(
         eq(accessSubscriptionSources.mode, namespace.mode),
         eq(accessSubscriptionSources.environment, namespace.environment),
         eq(accessOfferSegments.origin, origin),
-        eq(accessOfferBenefits.productId, 'mention'),
         eq(accessOfferBenefits.kind, 'capability'),
-        eq(accessOfferBenefits.key, 'plus'),
+        or(
+          ...products.map((product) =>
+            and(
+              eq(accessOfferBenefits.productId, product.productId),
+              eq(accessOfferBenefits.key, product.capabilityKey),
+            ),
+          ),
+        ),
         inArray(accessSubscriptionSources.status, [
           'active',
           'trialing',
@@ -285,20 +303,38 @@ export async function startPersonalPlanCheckout(
       ...(review ? { immediateStartTermsVersion: review.termsVersion } : {}),
     }),
   );
+  // A bundle replaces each standalone Plus it includes that the person pays for on their own: the
+  // one checkout switches from that subscription, crediting its unused time, so it is never billed
+  // beside Oxy One. A Plus the bundle does not include (Allo's) is left alone.
+  const includedPlus =
+    offerKind === 'bundle'
+      ? standalonePlusIncludedIn(
+          catalogue.offers.find(
+            (offer) => offer.id === request.offerId && offer.version === request.offerVersion,
+          )?.benefits ?? [],
+        )
+      : [];
+  const switchedPlus = (sources: { productId: string }[]) =>
+    includedPlus.filter((product) =>
+      sources.some(({ productId }) => productId === product.productId),
+    );
   let switchFromSourceId: string | undefined;
+  let switchFrom: StandalonePlusProduct | undefined;
   if (offerKind === 'bundle' && !prior) {
-    const sources = await mentionPlusSources(getDb(), subjectAccountId, namespace, 'individual');
+    const sources = await plusSources(
+      getDb(),
+      subjectAccountId,
+      namespace,
+      'individual',
+      includedPlus,
+    );
     if (sources.length) {
-      const includesPlus = catalogue.offers
-        .find((offer) => offer.id === request.offerId && offer.version === request.offerVersion)
-        ?.benefits.some(
-          ({ productId, kind, key }) =>
-            productId === 'mention' && kind === 'capability' && key === 'plus',
-        );
-      if (sources.length !== 1 || !includesPlus || !dependencies.provider.verifyMentionPlusSwitch)
-        throw mentionPlusSwitchUnavailable();
-      await dependencies.provider.verifyMentionPlusSwitch(sources[0].id, subjectAccountId);
+      const [product] = switchedPlus(sources);
+      if (sources.length !== 1 || !product || !dependencies.provider.verifyPlusSwitch)
+        throw plusSwitchUnavailable(switchedPlus(sources));
+      await dependencies.provider.verifyPlusSwitch(sources[0].id, subjectAccountId, product);
       switchFromSourceId = sources[0].id;
+      switchFrom = product;
     }
   }
   const intent = await getDb().transaction(async (tx) => {
@@ -344,17 +380,13 @@ export async function startPersonalPlanCheckout(
       const plusGrants = grants.filter(
         ({ benefit }) => benefit.kind === 'capability' && benefit.key === plus.capabilityKey,
       );
-      // Only Mention Plus is part of an Oxy One plan; no bundle grants another product's Plus.
+      // Oxy One includes Mention Plus and Homiio+: a plan that already grants it, or is still
+      // settling, is never sold a second time.
       if (
-        dependencies.productId === 'mention' &&
-        (plusGrants.some(({ origin }) => origin === 'bundle') ||
-          (await mentionPlusSources(tx, subjectAccountId, namespace, 'bundle')).length)
+        plusGrants.some(({ origin }) => origin === 'bundle') ||
+        (await plusSources(tx, subjectAccountId, namespace, 'bundle', [plus])).length
       )
-        throw new ApiError(
-          409,
-          'Mention Plus is already included in Oxy One',
-          'MENTION_PLUS_INCLUDED_IN_OXY_ONE',
-        );
+        throw plusIncludedInOxyOne(plus);
       if (plusGrants.length) throw new ConflictError(`${plus.displayName} access already exists`);
     }
     const [pending] = await tx
@@ -402,9 +434,19 @@ export async function startPersonalPlanCheckout(
       );
     if (held) throw new ConflictError('A personal bundle subscription already exists');
     if (offerKind === 'bundle') {
-      const sources = await mentionPlusSources(tx, subjectAccountId, namespace, 'individual');
+      const sources = await plusSources(
+        tx,
+        subjectAccountId,
+        namespace,
+        'individual',
+        includedPlus,
+      );
       if (sources.length !== (switchFromSourceId ? 1 : 0) || sources[0]?.id !== switchFromSourceId)
-        throw mentionPlusSwitchUnavailable();
+        throw plusSwitchUnavailable(
+          includedPlus.filter(
+            (product) => product === switchFrom || switchedPlus(sources).includes(product),
+          ),
+        );
     }
     const [created] = await tx
       .insert(personalPlanCheckoutIntents)

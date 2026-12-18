@@ -1,10 +1,11 @@
-import { STANDALONE_PLUS_PRODUCTS, standalonePlusProductOfOffer } from '@oxy.so/contracts';
+import {
+  type ProductBenefit,
+  STANDALONE_PLUS_PRODUCTS,
+  type StandalonePlusProduct,
+  standalonePlusProductOfOffer,
+} from '@oxy.so/contracts';
 
-export function isMentionPlusOffer(offerId: string): boolean {
-  return standalonePlusProductOfOffer(offerId) === STANDALONE_PLUS_PRODUCTS.mention;
-}
-
-/** Any product's standalone Plus offer (`@oxy.so/contracts` products/plus): Mention's or Allo's. */
+/** Any product's standalone Plus offer (`@oxy.so/contracts` products/plus): Mention's, Allo's, Homiio's. */
 export function isStandalonePlusOffer(offerId: string): boolean {
   return standalonePlusProductOfOffer(offerId) !== undefined;
 }
@@ -36,10 +37,59 @@ export function mentionPlusFirstRenewal(now: Date, interval: 'month' | 'year'): 
 }
 import { ApiError } from '../utils/error';
 
-export function mentionPlusSwitchUnavailable() {
+/**
+ * The standalone Plus products a bundle's benefits include (Oxy One includes Mention Plus and
+ * Homiio+, never Allo Plus): the ones a person paying for them on their own is switched from.
+ */
+export function standalonePlusIncludedIn(
+  benefits: readonly ProductBenefit[],
+): StandalonePlusProduct[] {
+  return Object.values(STANDALONE_PLUS_PRODUCTS).filter((product) =>
+    benefits.some(
+      (benefit) =>
+        benefit.kind === 'capability' &&
+        benefit.productId === product.productId &&
+        benefit.key === product.capabilityKey,
+    ),
+  );
+}
+
+/**
+ * Oxy One cannot switch the person from the standalone Plus they pay for. Mention keeps its own
+ * code and wording, which its client localizes; every other Plus answers `PLUS_SWITCH_UNAVAILABLE`.
+ */
+export function plusSwitchUnavailable(products: readonly StandalonePlusProduct[]) {
+  if (products.length === 1 && products[0] === STANDALONE_PLUS_PRODUCTS.mention)
+    return new ApiError(
+      409,
+      'We could not verify the unused time on your Mention Plus subscription. Try again before purchasing Oxy One.',
+      'MENTION_PLUS_SWITCH_UNAVAILABLE',
+    );
+  if (products.length === 1)
+    return new ApiError(
+      409,
+      `We could not verify the unused time on your ${products[0].displayName} subscription. Try again before purchasing Oxy One.`,
+      'PLUS_SWITCH_UNAVAILABLE',
+    );
+  // One Oxy One checkout replaces one standalone Plus.
   return new ApiError(
     409,
-    'We could not verify the unused time on your Mention Plus subscription. Try again before purchasing Oxy One.',
-    'MENTION_PLUS_SWITCH_UNAVAILABLE',
+    `Oxy One includes ${products.map((product) => product.displayName).join(' and ')}, which you pay for separately. Oxy One can replace only one of them at a time.`,
+    'PLUS_SWITCH_UNAVAILABLE',
   );
+}
+
+/** A standalone Plus the person's Oxy One already includes. Mention keeps its own code. */
+export function plusIncludedInOxyOne(product: StandalonePlusProduct) {
+  return product === STANDALONE_PLUS_PRODUCTS.mention
+    ? new ApiError(
+        409,
+        'Mention Plus is already included in Oxy One',
+        'MENTION_PLUS_INCLUDED_IN_OXY_ONE',
+      )
+    : new ApiError(
+        409,
+        `${product.displayName} is already included in Oxy One`,
+        'PLUS_INCLUDED_IN_OXY_ONE',
+      );
 }

@@ -48,7 +48,7 @@ import {
 import { createMentionBoostWithdrawals } from './mentionBoostWithdrawal.service';
 import { createCreditPackCheckout } from './creditPackCheckout.service';
 import { processMentionPlusWithdrawals } from './mentionPlusWithdrawal.service';
-import { mentionPlusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
+import { plusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
 import {
   settlePeableMentionPlusSwitch,
   verifyPeableMentionPlusSwitch,
@@ -179,9 +179,9 @@ export function createPeablePersonalRuntime(
       clock,
       {
         purchasesEnabled: true,
-        async verifyMentionPlusSwitch(sourceId, accountId) {
+        async verifyPlusSwitch(sourceId, accountId, product) {
           if (!configuration.recoveryEnabled || !configuration.eventsEnabled)
-            throw mentionPlusSwitchUnavailable();
+            throw plusSwitchUnavailable([product]);
           try {
             await verifyPeableMentionPlusSwitch(
               client,
@@ -191,7 +191,7 @@ export function createPeablePersonalRuntime(
               clock(),
             );
           } catch {
-            throw mentionPlusSwitchUnavailable();
+            throw plusSwitchUnavailable([product]);
           }
         },
       },

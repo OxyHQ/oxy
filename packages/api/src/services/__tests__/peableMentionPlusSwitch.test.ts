@@ -3,7 +3,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq } from '@oxy.so/db/drizzle';
-import { OXY_ONE_PERSONAL_BENEFITS, OXY_ONE_PERSONAL_PLANS } from '@oxy.so/contracts';
+import {
+  OXY_ONE_PERSONAL_BENEFITS,
+  OXY_ONE_PERSONAL_PLANS,
+  STANDALONE_PLUS_PRODUCTS,
+  type StandalonePlusProduct,
+} from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import {
   applications,
@@ -74,7 +79,11 @@ afterAll(async () => {
   if (temporary) await rm(temporary, { recursive: true, force: true });
 }, 20_000);
 
-async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
+async function fixture(
+  interval: 'month' | 'year' = 'month',
+  elapsedDays = 15,
+  product: StandalonePlusProduct = STANDALONE_PLUS_PRODUCTS.mention,
+) {
   const payer = await accessAccount();
   await getDb().update(users).set({ email: 'payer@example.test' }).where(eq(users.id, payer));
   let timestamp = Math.floor(Date.now() / 1000);
@@ -84,29 +93,53 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
   const monthly = 599;
   const annual = 5750;
   const amount = interval === 'month' ? monthly : annual;
-  const plusOfferId = interval === 'month' ? 'mention_plus_monthly' : 'mention_plus_annual';
+  const plusOfferId = product.offers[interval].offerId;
+  // A frozen offer keeps its benefits: each product's fixture bundle is its own offer.
+  const bundleOfferId =
+    product === STANDALONE_PLUS_PRODUCTS.mention
+      ? oneOfferId
+      : `${oneOfferId}_${product.productId}`;
+  const plusBenefit = {
+    kind: 'capability',
+    productId: product.productId,
+    key: product.capabilityKey,
+  } as const;
   const plusPrice = peable.price({ unitAmount: amount, interval });
   const onePrice = peable.price({ unitAmount: oneMonthlyAmount, interval: 'month' });
-  const onePlus = OXY_ONE_PERSONAL_BENEFITS.pro.find(
-    (benefit) => benefit.productId === mention.productId && benefit.key === mention.key,
+  // Oxy One Pro's own Plus benefits: Mention Plus and Homiio+, never Allo Plus.
+  const onePlus = OXY_ONE_PERSONAL_BENEFITS.pro.filter(
+    (benefit) =>
+      benefit.kind === 'capability' &&
+      benefit.key === 'plus' &&
+      (benefit.productId === mention.productId || benefit.productId === product.productId),
   );
-  if (!onePlus) throw new Error('Oxy One Pro must include Mention Plus');
-  const { displayName: plusBenefitName, ...onePlusBenefit } = onePlus;
+  const oneBenefits = onePlus.map(({ displayName: _, ...benefit }) => benefit);
   const catalogue = productBillingCatalogueSchema.parse({
     ...EMPTY_PRODUCT_BILLING_CATALOGUE,
-    products: [{ schemaVersion: 1, id: 'mention', ownerAccountId: owner, applicationId: app.id }],
+    products: [...new Set(['mention', product.productId])].map((id) => ({
+      schemaVersion: 1,
+      id,
+      ownerAccountId: owner,
+      applicationId: app.id,
+    })),
     offers: [
-      { schemaVersion: 1, id: plusOfferId, version: 1, kind: 'individual', benefits: [mention] },
-      { schemaVersion: 1, id: oneOfferId, version: 1, kind: 'bundle', benefits: [onePlusBenefit] },
+      {
+        schemaVersion: 1,
+        id: plusOfferId,
+        version: 1,
+        kind: 'individual',
+        benefits: [plusBenefit],
+      },
+      { schemaVersion: 1, id: bundleOfferId, version: 1, kind: 'bundle', benefits: oneBenefits },
     ],
     personalPlans: [
       {
-        offerId: oneOfferId,
+        offerId: bundleOfferId,
         offerVersion: 1,
         kind: 'oxy_one',
         audience: 'personal',
         displayName: 'Oxy One fixture',
-        benefitNames: [plusBenefitName],
+        benefitNames: onePlus.map(({ displayName }) => displayName),
         price: {
           currency: 'USD',
           amountMinorUnits: oneMonthlyAmount,
@@ -119,10 +152,10 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
     ],
     productPlans: [
       {
-        productId: 'mention',
+        productId: product.productId,
         offerId: plusOfferId,
         offerVersion: 1,
-        displayName: 'Mention Plus',
+        displayName: product.displayName,
         price: {
           currency: 'USD',
           amountMinorUnits: amount,
@@ -144,7 +177,7 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
       },
       {
         priceId: onePrice.id,
-        offerId: oneOfferId,
+        offerId: bundleOfferId,
         amountMinorUnits: oneMonthlyAmount,
         offerKind: 'bundle',
         kind: 'oxy_one',
@@ -181,7 +214,7 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
           interval,
         },
         {
-          offerId: oneOfferId,
+          offerId: bundleOfferId,
           offerVersion: 1,
           providerPriceId: onePrice.id,
           kind: 'oxy_one',
@@ -209,7 +242,7 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
   const buyPlus = () =>
     startProductPlanCheckout(
       payer,
-      { ...request(plusOfferId), productId: 'mention' },
+      { ...request(plusOfferId), productId: product.productId },
       {
         catalogue,
         provider: runtime.checkoutProvider,
@@ -224,7 +257,7 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
       },
     );
   const buyOne = () =>
-    startPersonalPlanCheckout(payer, request(oneOfferId), {
+    startPersonalPlanCheckout(payer, request(bundleOfferId), {
       catalogue,
       provider: runtime.oxyOneCheckoutProvider,
       now: clock(),
@@ -241,7 +274,7 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
       );
     return intent;
   };
-  const grants = () => readSubjectProductGrantSnapshot(payer, 'mention', clock());
+  const grants = () => readSubjectProductGrantSnapshot(payer, product.productId, clock());
   const complete = async (offerId: string, start: number, end: number) => {
     const intent = await loadIntent(offerId);
     if (!intent?.providerSessionId) throw new Error('Checkout session missing');
@@ -268,8 +301,9 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
   timestamp -= 1;
   await plus.wake();
   timestamp += 1;
-  const newOne = () => complete(oneOfferId, timestamp, timestamp + 30 * day);
+  const newOne = () => complete(bundleOfferId, timestamp, timestamp + 30 * day);
   return {
+    bundleOfferId,
     payer,
     clock,
     peable,
@@ -472,4 +506,58 @@ it('replaces a switch credit when a statutory cash withdrawal settles for the sa
   expect((await f.grants()).grants.map((grant) => grant.origin)).toEqual(['bundle']);
   await one.wake();
   expect(f.peable.raw.creditNotes.size).toBe(1);
+});
+
+it('switches a Homiio+ subscriber to Oxy One: one credit, one cancellation, never billed twice', async () => {
+  const f = await fixture('month', 15, STANDALONE_PLUS_PRODUCTS.homiio);
+  const cancel = jest.spyOn(f.peable.client.subscriptions, 'cancel');
+  const credit = jest.spyOn(f.peable.client.creditNotes, 'create');
+  expect(await f.buyOne()).toMatchObject({ state: 'pending' });
+  expect((await f.loadIntent(f.bundleOfferId)).switchFromSourceId).toBe(
+    (await f.loadIntent('homiio_plus_monthly')).fulfilledSourceId,
+  );
+  const one = await f.newOne();
+  await one.wake();
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(f.peable.raw.subscriptions.get(String(f.plus.subscription.id))?.status).toBe('canceled');
+  expect([...f.peable.raw.creditNotes.values()]).toEqual([
+    expect.objectContaining({
+      invoice: f.plus.invoice.id,
+      credit_amount: String(f.expectedCredit),
+      refund_amount: '0',
+    }),
+  ]);
+  expect(credit).toHaveBeenCalledWith(
+    expect.objectContaining({ memo: 'Unused Homiio+ time after switching to Oxy One' }),
+    expect.anything(),
+  );
+  expect((await f.grants()).grants.map((grant) => grant.origin)).toEqual(['bundle']);
+  expect((await f.loadIntent(f.bundleOfferId)).switchCompletedAt).toBeInstanceOf(Date);
+  await expect(f.buyPlus()).rejects.toMatchObject({
+    statusCode: 409,
+    code: 'PLUS_INCLUDED_IN_OXY_ONE',
+    message: 'Homiio+ is already included in Oxy One',
+  });
+});
+
+it('refuses Oxy One while the unused Homiio+ value cannot be verified', async () => {
+  const f = await fixture('month', 15, STANDALONE_PLUS_PRODUCTS.homiio);
+  const invoice = f.peable.raw.invoices.get(String(f.plus.invoice.id));
+  if (!invoice) throw new Error('Plus invoice missing');
+  invoice.amount_paid = '598';
+  await expect(f.buyOne()).rejects.toMatchObject({ code: 'PLUS_SWITCH_UNAVAILABLE' });
+  expect(await f.loadIntent(f.bundleOfferId)).toBeUndefined();
+});
+
+it('leaves Allo Plus alone when its subscriber buys Oxy One, which does not include it', async () => {
+  const f = await fixture('month', 15, STANDALONE_PLUS_PRODUCTS.allo);
+  const cancel = jest.spyOn(f.peable.client.subscriptions, 'cancel');
+  expect(await f.buyOne()).toMatchObject({ state: 'pending' });
+  expect((await f.loadIntent(f.bundleOfferId)).switchFromSourceId).toBeNull();
+  const one = await f.newOne();
+  await one.wake();
+  expect(cancel).not.toHaveBeenCalled();
+  expect(f.peable.raw.creditNotes.size).toBe(0);
+  expect(f.peable.raw.subscriptions.get(String(f.plus.subscription.id))?.status).toBe('active');
+  expect((await f.grants()).grants.map((grant) => grant.origin)).toEqual(['individual']);
 });
