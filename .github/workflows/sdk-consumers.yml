@@ -270,7 +270,7 @@ jobs:
         env:
           GRADLE_OPTS: -Dorg.gradle.caching=true
         # A dependency download Maven Central refused (429) is tried again; a Kotlin error fails at once.
-        run: bash .sdk-consumers-tools/.github/scripts/retry-downloads.sh "$BLOOM" build android --check-only
+        run: bash "$GITHUB_WORKSPACE/.sdk-consumers-tools/.github/scripts/retry-downloads.sh" "$BLOOM" build android --check-only
       # consumers.json's one tracked exception: a platform the consumer targets but does not build yet (`pendingPlatforms`, with the
       # issue that fixes it). It is tried on every run and does not fail the guard while it still fails, but the guard fails once it
       # builds, so the exception cannot outlive its cause: move the platform into `platforms` and remove the exception.
@@ -289,7 +289,7 @@ jobs:
             ok=true
             "$BLOOM" check --platform "$platform" || ok=false
             if $ok && [ "$platform" = android ]; then
-              bash .sdk-consumers-tools/.github/scripts/retry-downloads.sh "$BLOOM" build android --check-only || ok=false
+              bash "$GITHUB_WORKSPACE/.sdk-consumers-tools/.github/scripts/retry-downloads.sh" "$BLOOM" build android --check-only || ok=false
             fi
             if $ok; then
               built="$built $platform"
