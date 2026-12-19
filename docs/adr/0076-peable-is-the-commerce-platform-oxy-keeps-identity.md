@@ -48,6 +48,14 @@ contracts between Oxy products, so they are decided here.
    introspection; never from a header. Like `actsForPeople`, it is read at runtime, never seeded,
    and changed only in a reviewed diff.
 
+   How a receiver reads it: Oxy's live introspection of a FIRST-PARTY workload's service token
+   (`routes/resourceIntrospection.ts`) answers `commerce` when the application's registry entry
+   declares one (`declaredCommerce`), and `@oxy.so/core`'s `middleware.service()` puts it on
+   `req.serviceApp.commerce` (`firstPartyCommerceSchema`, `@oxy.so/contracts`). It is never a
+   token claim and never on an external credential, a key or a session: a malformed one, or one
+   on anything but a live first-party principal, refuses the request rather than admitting it
+   without the declaration.
+
    The rules (`commerceDeclarationProblems`, `utils/firstPartyCommerce.ts`; the registry test
    fails on any of them):
    - only a `first_party` application declares it, and only an entry with its exact `id`;
