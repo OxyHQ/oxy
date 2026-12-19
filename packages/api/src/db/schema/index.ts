@@ -198,6 +198,7 @@ export * from './transparencyCheckpoints';
 export * from './updateAssets';
 export * from './updateChannelRollbacks';
 export * from './updateChannels';
+export * from './updateCheckCounts';
 export * from './usageReceipts';
 export * from './usageRefunds';
 export * from './usageReservations';

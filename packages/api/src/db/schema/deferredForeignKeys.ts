@@ -84,6 +84,7 @@ import type { DeferredForeignKey } from '@oxy.so/db/assert';
 import { appAffinitySeenEvents } from './appAffinitySeenEvents';
 import { appEndorsementEdges } from './appEndorsementEdges';
 import { appUpdates } from './appUpdates';
+import { updateCheckCounts } from './updateCheckCounts';
 import { githubTrustedPublishers } from './githubTrustedPublishers';
 import { authCodes } from './authCodes';
 import { authSessions } from './authSessions';
@@ -176,6 +177,12 @@ const PRICE_VERSION_LABEL_REASON =
   'table that resolves Kaana’s; the entries charged are copied beside it.';
 
 export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[] = [
+  {
+    table: updateCheckCounts,
+    column: updateCheckCounts.updateId,
+    reason:
+      'The update a device says it runs (`expo-current-update-id`), counted as it was sent: an embedded update has no `app_updates` row, and a count must outlive a deleted update. `unknown` when absent or not a UUID.',
+  },
   {
     table: aidReviews,
     column: aidReviews.remoteReviewId,
