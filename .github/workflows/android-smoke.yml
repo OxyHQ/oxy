@@ -49,9 +49,8 @@ on:
         description: The password of Oxy's test account `test` (an org secret).
         required: true
 
-permissions:
-  contents: read
-  actions: read
+# No `permissions` of its own: a called workflow can only lower its caller's, so it takes them from the calling job, which
+# grants `contents: read`, plus `actions: read` when the artifact is another run's (`run-id`).
 
 jobs:
   smoke:
@@ -82,8 +81,9 @@ jobs:
         with:
           name: ${{ inputs.artifact }}
           path: build
+          # Another run's artifact is read through the API; this run's needs no token.
           run-id: ${{ inputs.run-id || github.run_id }}
-          github-token: ${{ github.token }}
+          github-token: ${{ inputs.run-id != '' && github.token || '' }}
       - name: The APK for the emulator
         id: apk
         run: |
