@@ -24,6 +24,9 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** The 1-minute load under which the device counts as quiet (the runner has 4 cores). */
+const QUIET_LOAD = 3;
+
 const OPS = new Set(['open', 'tap', 'see', 'back', 'wait', 'shot']);
 
 /** The steps of a list, each `{ op, arg, line }`; an unknown step or a missing argument is an error before anything runs. */
@@ -431,6 +434,19 @@ function main() {
   let failure;
   let signedIn = false;
   try {
+    // A device just booted is still compiling and starting its own services: an app launched into that load can miss Android's
+    // 5 s input deadline on a frame that takes 1 s on a phone. The launch waits for a quiet device, as a person's phone is.
+    const quietBy = Date.now() + 240_000;
+    for (;;) {
+      const load = Number(adb(['shell', 'cat', '/proc/loadavg']).split(/\s+/)[0]);
+      if (load < QUIET_LOAD || Date.now() > quietBy) {
+        note(
+          `Device load ${load}${load < QUIET_LOAD ? '' : ' (still busy after 4 minutes; launching anyway)'}`,
+        );
+        break;
+      }
+      sleep(10_000);
+    }
     note(`Installing ${apk} on ${serial}`);
     adb(['install', '-r', apk]);
     adb(['logcat', '-b', 'all', '-c']);
@@ -461,6 +477,24 @@ function main() {
   try {
     if (failure) shot('failure');
   } catch {}
+
+  // A crash or ANR of the app: its threads' stacks (Android's ANR traces, a native crash's tombstone) beside logcat, which names
+  // only the reason. Reading them needs the device's debug bridge as root, which the Google APIs image allows; that restarts it,
+  // so it comes last.
+  if (failure && /crashed/.test(failure.message)) {
+    try {
+      execFileSync('adb', ['-s', serial, 'root'], { encoding: 'utf8', timeout: 60_000 });
+      execFileSync('adb', ['-s', serial, 'wait-for-device'], { timeout: 60_000 });
+      const traces = adb([
+        'shell',
+        'for f in /data/anr/* /data/tombstones/tombstone_*; do [ -f "$f" ] && echo "===== $f" && cat "$f"; done; true',
+      ]);
+      writeFileSync(join(out, 'crash-traces.txt'), redact(traces, password));
+      note('  crash-traces.txt: the ANR traces and tombstones');
+    } catch (error) {
+      note(`  no crash traces: ${redact(String(error.message).split('\n')[0], password)}`);
+    }
+  }
 
   // Logcat for the artifact, the password taken out; then every text file written is checked for it once more.
   try {
