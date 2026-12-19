@@ -211,6 +211,10 @@ on:
           docs/engineering/build-and-deploy.md#the-bloom-pin).
         type: string
         default: 'Bloom=main oxy=main Gemies=bloom Allo=main Clarity=main Mention=main'
+    secrets:
+      OXY_TEST_ACCOUNT_PASSWORD:
+        description: The password of Oxy's test account `test` (an org secret), for the signed-in smoke (android-smoke.yml).
+        required: false
 
 permissions:
   contents: write
