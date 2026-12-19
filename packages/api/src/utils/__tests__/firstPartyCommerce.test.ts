@@ -6,6 +6,7 @@
 
 import {
   commerceDeclarationProblems,
+  declaredCommerce,
   type CommerceDeclaringApplication,
   type FirstPartyCommerce,
 } from '../firstPartyCommerce';
@@ -99,5 +100,32 @@ describe('commerceDeclarationProblems (ADR 0076)', () => {
     expect(
       commerceDeclarationProblems([{ name: 'Everything wrong', type: 'internal', commerce }]),
     ).toHaveLength(4);
+  });
+});
+
+describe('declaredCommerce: what introspection answers for a caller (ADR 0076)', () => {
+  it('answers the declaration of the entry with that exact id, and only its two fields', () => {
+    const registry = [
+      seller('gemies'),
+      { ...seller('mention'), purpose: 'not part of the answer' } as CommerceDeclaringApplication,
+    ];
+    expect(declaredCommerce(registry, 'id-gemies')).toEqual({ merchant: 'oxy', app: 'gemies' });
+    expect(declaredCommerce(registry, 'id-mention')).toEqual({ merchant: 'oxy', app: 'mention' });
+  });
+
+  it('answers nothing for an entry that declares none, an unknown id or a name', () => {
+    const registry = [seller('gemies'), { id: 'quiet', name: 'Quiet', type: 'first_party' }];
+    expect(declaredCommerce(registry, 'quiet')).toBeUndefined();
+    expect(declaredCommerce(registry, 'id-unknown')).toBeUndefined();
+    expect(declaredCommerce(registry, 'Seller gemies')).toBeUndefined();
+  });
+
+  it('answers nothing for a declaration that breaks a rule', () => {
+    const peable = { merchant: 'peable', app: 'gemies' } as unknown as FirstPartyCommerce;
+    expect(
+      declaredCommerce([seller('billing', { type: 'internal' })], 'id-billing'),
+    ).toBeUndefined();
+    expect(declaredCommerce([seller('gemies', { commerce: peable })], 'id-gemies')).toBeUndefined();
+    expect(declaredCommerce([seller('Gemies')], 'id-Gemies')).toBeUndefined();
   });
 });

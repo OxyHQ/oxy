@@ -14,21 +14,26 @@
  * application may sell is reviewed in the diff that changes it.
  */
 
-/** The one Peable merchant Oxy's own products sell on. */
-export const OXY_COMMERCE_MERCHANT = 'oxy';
+import {
+  COMMERCE_APP_SCOPE_PATTERN,
+  OXY_COMMERCE_MERCHANT,
+  type FirstPartyCommerce as FirstPartyCommerceContract,
+} from '@oxy.so/contracts';
+
+/**
+ * The merchant and the app-scope rule are the contract Peable reads
+ * (`firstPartyCommerceSchema`, `@oxy.so/contracts`); one definition for both.
+ */
+export { COMMERCE_APP_SCOPE_PATTERN, OXY_COMMERCE_MERCHANT };
 
 export type CommerceMerchant = typeof OXY_COMMERCE_MERCHANT;
 
-/** An app scope: a lowercase slug, 2 to 32 characters, starting with a letter. */
-export const COMMERCE_APP_SCOPE_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
-
-/** One application's place on the Oxy merchant. */
-export interface FirstPartyCommerce {
-  /** Always the Oxy merchant; a third party has its own merchant and no declaration. */
-  readonly merchant: CommerceMerchant;
-  /** The app scope Peable confines the application to (`gemies`, `mention`, `oxy_one`). */
-  readonly app: string;
-}
+/**
+ * One application's place on the Oxy merchant: `merchant` is always `oxy` (a
+ * third party has its own merchant and no declaration); `app` is the app scope
+ * Peable confines the application to (`gemies`, `mention`, `oxy_one`).
+ */
+export type FirstPartyCommerce = Readonly<FirstPartyCommerceContract>;
 
 /** The registry entry fields this module reads; kept structural so it never imports the registry. */
 export interface CommerceDeclaringApplication {
@@ -80,4 +85,23 @@ export function commerceDeclarationProblems(
     }
   }
   return problems;
+}
+
+/**
+ * The `commerce` declaration Oxy answers for a live first-party workload of
+ * `applicationId` on introspection, or `undefined`. Only a `first_party` entry
+ * with that exact `id` declares (a name is a label, never an authority), and a
+ * declaration that breaks a rule answers nothing rather than a guess: the
+ * registry test fails on it before it ships.
+ */
+export function declaredCommerce(
+  applications: readonly CommerceDeclaringApplication[],
+  applicationId: string,
+): FirstPartyCommerce | undefined {
+  const application = applications.find(
+    (entry) => entry.id !== undefined && entry.id === applicationId,
+  );
+  if (application?.commerce === undefined) return undefined;
+  if (commerceDeclarationProblems([application]).length > 0) return undefined;
+  return { merchant: application.commerce.merchant, app: application.commerce.app };
 }

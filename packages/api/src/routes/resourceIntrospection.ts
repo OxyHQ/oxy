@@ -19,6 +19,8 @@ import { resolveMachineCredential } from '../middleware/machineCredential';
 import { verifyServiceToken, type ServiceTier } from '../middleware/serviceToken';
 import { validate } from '../middleware/validate';
 import { CLARITY_BACKEND_APPLICATION_ID } from '../config/firstPartyApplications';
+import { SEED_APPS } from '../scripts/seedOxyApplicationsSpecs';
+import { declaredCommerce } from '../utils/firstPartyCommerce';
 import { getDb } from '../config/postgres';
 import { userVerifiedDomains } from '../db/schema/userVerifiedDomains';
 
@@ -93,6 +95,9 @@ router.post(
           return response.json(inactive());
         const principal = await resolveLiveAgencyServicePrincipal(ownService.payload);
         if (principal?.authority !== 'first_party') return response.json(inactive());
+        // ADR 0076: the caller's place on Peable comes from its registry entry,
+        // read here for the live workload, never from a header or a token claim.
+        const commerce = declaredCommerce(SEED_APPS, principal.applicationId);
         return response.json({
           active: true,
           kind: 'service',
@@ -104,6 +109,7 @@ router.post(
           environment: ownService.payload.environment,
           permissions: [],
           expiresAt: new Date((ownService.payload.exp as number) * 1000).toISOString(),
+          ...(commerce ? { commerce } : {}),
         } satisfies Introspection);
       }
       // External customer service JWTs may still use the historical oxy-api audience.

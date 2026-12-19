@@ -29,7 +29,9 @@ import {
 import type { CallerAccessOptions, OxyAccountAccess, OxyApplicationAccess } from './callerAccess';
 import {
   accountActorChainSchema,
+  firstPartyCommerceSchema,
   type AccountActorChain,
+  type FirstPartyCommerce,
   type SupervisedAction,
   type ServiceIntrospection,
 } from '@oxy.so/contracts';
@@ -263,7 +265,35 @@ interface ServiceAppIdentity {
 }
 
 export type ServiceApp = ServiceAppIdentity &
-  ({ authority: 'first_party'; scopes?: never } | { authority?: 'external'; scopes: string[] });
+  (
+    | {
+        authority: 'first_party';
+        scopes?: never;
+        /**
+         * Where this application sells on Peable (oxy ADR 0076): its registry
+         * `commerce` declaration, `{ merchant: 'oxy', app: '<scope>' }`, as Oxy's
+         * live introspection of THIS request's workload answered it. Never read
+         * from a header or a token claim. Absent when the application declares
+         * none.
+         */
+        commerce?: FirstPartyCommerce;
+      }
+    | { authority?: 'external'; scopes: string[]; commerce?: never }
+  );
+
+/**
+ * The commerce declaration in a live introspection answer: absent, a valid
+ * first-party one, or `false` when it is malformed or rides on anything but a
+ * live first-party principal (the request is then refused, never admitted
+ * without it).
+ */
+function liveCommerce(live: ServiceIntrospection): FirstPartyCommerce | undefined | false {
+  const value = (live as { commerce?: unknown }).commerce;
+  if (value === undefined) return undefined;
+  if (!live.active || live.authority !== 'first_party') return false;
+  const parsed = firstPartyCommerceSchema.safeParse(value);
+  return parsed.success ? parsed.data : false;
+}
 
 /**
  * Why a request's credential was refused, recorded on the request itself.
@@ -888,6 +918,7 @@ export function createOxyMiddleware(host: OxyMiddlewareHost) {
           }
 
           let effectiveScopes = decoded.scopes as string[];
+          let commerce: FirstPartyCommerce | undefined;
           if (firstParty || expectedAudience.startsWith('oxy-service:')) {
             let live: ServiceIntrospection | undefined;
             try {
@@ -899,6 +930,18 @@ export function createOxyMiddleware(host: OxyMiddlewareHost) {
               });
             }
             if (!live) return res.status(503).json({ code: 'SERVICE_AUTHORITY_UNAVAILABLE' });
+            const declared = liveCommerce(live);
+            if (declared === false) {
+              recordRefusal(req, {
+                code: 'INVALID_SERVICE_TOKEN',
+                stage: 'service-token',
+                reason: 'Live service identity carries a malformed commerce declaration',
+                status: 401,
+              });
+              return res
+                .status(401)
+                .json({ code: 'INVALID_SERVICE_TOKEN', message: 'Service identity is inactive' });
+            }
             if (
               !live.active ||
               (firstParty && live.authority !== 'first_party') ||
@@ -916,6 +959,7 @@ export function createOxyMiddleware(host: OxyMiddlewareHost) {
                 .json({ code: 'INVALID_SERVICE_TOKEN', message: 'Service identity is inactive' });
             }
             firstParty = live.authority === 'first_party';
+            commerce = declared;
             if (live.authority === 'external')
               effectiveScopes = effectiveScopes.filter((scope) => live.scopes.includes(scope));
           }
@@ -1031,7 +1075,7 @@ export function createOxyMiddleware(host: OxyMiddlewareHost) {
             credentialId,
             ownerAccountId,
             ...(firstParty
-              ? { authority: 'first_party' as const }
+              ? { authority: 'first_party' as const, ...(commerce ? { commerce } : {}) }
               : {
                   ...(decoded.authority === 'external' ? { authority: 'external' as const } : {}),
                   scopes: effectiveScopes,

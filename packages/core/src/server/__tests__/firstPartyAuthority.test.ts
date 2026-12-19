@@ -223,3 +223,115 @@ describe('OxyServerConfig.expectedAudience', () => {
     expect(res.statusCode).toBe(401);
   });
 });
+
+describe('req.serviceApp.commerce (oxy ADR 0076)', () => {
+  const commerce = { merchant: 'oxy' as const, app: 'gemies' };
+
+  it('is the live answer for a first-party workload, never a claim the token carries', async () => {
+    jest.spyOn(oxy, 'introspectServiceToken').mockResolvedValue({ ...active, commerce });
+    const req = request(
+      signEdDSA({ ...claims, commerce: { merchant: 'oxy', app: 'forged' } }, key),
+    );
+    const next = jest.fn();
+    await oxy.middleware.service({ expectedAudience: audience })(req, response(), next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect((req as { serviceApp?: { commerce?: unknown } }).serviceApp?.commerce).toEqual(commerce);
+  });
+
+  it('is absent when the application declares none, whatever the token claims', async () => {
+    jest.spyOn(oxy, 'introspectServiceToken').mockResolvedValue(active);
+    const req = request(signEdDSA({ ...claims, commerce }, key));
+    const next = jest.fn();
+    await oxy.middleware.service({ expectedAudience: audience })(req, response(), next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect((req as { serviceApp?: object }).serviceApp).not.toHaveProperty('commerce');
+  });
+
+  it.each([
+    ['another merchant', { merchant: 'peable', app: 'gemies' }],
+    ['a capital in the scope', { merchant: 'oxy', app: 'Gemies' }],
+    ['an extra field', { merchant: 'oxy', app: 'gemies', all: true }],
+    ['a string', 'oxy:gemies'],
+  ])(
+    'refuses the request when the live answer carries a malformed one: %s',
+    async (_label, bad) => {
+      jest
+        .spyOn(oxy, 'introspectServiceToken')
+        .mockResolvedValue({ ...active, commerce: bad } as unknown as typeof active);
+      const req = request();
+      const res = response();
+      const next = jest.fn();
+      await oxy.middleware.service({ expectedAudience: audience })(req, res, next);
+      expect(res.statusCode).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+      expect(req).not.toHaveProperty('serviceApp');
+    },
+  );
+
+  it('refuses an external credential whose live answer carries one', async () => {
+    const token = signEdDSA(
+      {
+        ...claims,
+        credentialId: 'customer-credential',
+        authority: 'external',
+        scopes: ['payments:read'],
+      },
+      key,
+    );
+    jest.spyOn(oxy, 'introspectServiceToken').mockResolvedValue({
+      ...active,
+      credentialId: 'customer-credential',
+      authority: 'external',
+      scopes: ['payments:read'],
+      commerce,
+    } as unknown as typeof active);
+    const req = request(token);
+    const res = response();
+    const next = jest.fn();
+    await oxy.middleware.service({ expectedAudience: audience })(req, res, next);
+    expect(res.statusCode).toBe(401);
+    expect(next).not.toHaveBeenCalled();
+    expect(req).not.toHaveProperty('serviceApp');
+  });
+
+  it('is never set for an external credential', async () => {
+    const token = signEdDSA(
+      {
+        ...claims,
+        credentialId: 'customer-credential',
+        authority: 'external',
+        scopes: ['payments:read'],
+        commerce,
+      },
+      key,
+    );
+    jest.spyOn(oxy, 'introspectServiceToken').mockResolvedValue({
+      ...active,
+      credentialId: 'customer-credential',
+      authority: 'external',
+      scopes: ['payments:read'],
+    });
+    const req = request(token);
+    const next = jest.fn();
+    await oxy.middleware.service({ expectedAudience: audience })(req, response(), next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req).toMatchObject({ serviceApp: { authority: 'external' } });
+    expect((req as { serviceApp?: object }).serviceApp).not.toHaveProperty('commerce');
+  });
+
+  it('refuses through the real introspection client when Oxy answers a malformed one', async () => {
+    jest
+      .spyOn(oxy as unknown as { platformServiceToken(): Promise<string> }, 'platformServiceToken')
+      .mockResolvedValue('receiver-token');
+    jest
+      .spyOn(oxy as unknown as { request(): Promise<unknown> }, 'request')
+      .mockResolvedValue({ ...active, commerce: { merchant: 'peable', app: 'gemies' } });
+    const req = request();
+    const res = response();
+    const next = jest.fn();
+    await oxy.middleware.service({ expectedAudience: audience })(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(503);
+    expect(req).not.toHaveProperty('serviceApp');
+  });
+});
