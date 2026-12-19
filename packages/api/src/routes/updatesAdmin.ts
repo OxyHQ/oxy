@@ -15,7 +15,7 @@ import { hasServiceAuthority } from '../utils/serviceAuthority';
  */
 
 import express from 'express';
-import { and, eq, ne } from '@oxy.so/db/drizzle';
+import { and, eq, inArray, ne } from '@oxy.so/db/drizzle';
 import { z } from 'zod';
 import {
   assetInitRequestSchema,
@@ -41,6 +41,7 @@ import { appPermissionsForAccountAccess } from '../utils/accountRoles';
 import { resolveOperatorId } from '../middleware/operator';
 import * as publishService from '../services/updates/publish.service';
 import { listUpdateCheckCounts } from '../services/updates/checkCounts.service';
+import { SEED_APPS } from '../scripts/seedOxyApplicationsSpecs';
 
 const router = express.Router();
 
@@ -295,17 +296,46 @@ const checkCountsQuerySchema = z.object({
 });
 
 /**
+ * Whether a service token may read `applicationId`'s check counts as a sibling:
+ * its own application is one of Oxy's (the registry, `SEED_APPS`) and both
+ * applications are owned by the same account, read live. One product split
+ * across two applications (Gemies' backend and the Alia and Gemies apps) can
+ * then tell how many of its devices still run an old update. Counts only: every
+ * other route here still takes the app's own token.
+ */
+async function isSiblingCountsReader(
+  serviceApp: ServiceTokenPayload,
+  applicationId: string,
+): Promise<boolean> {
+  const reader = serviceApp.appId;
+  if (!reader || reader === applicationId) return false;
+  if (!SEED_APPS.some((spec) => spec.id === reader)) return false;
+  if (!hasServiceAuthority(serviceApp, 'updates:publish')) return false;
+  const rows = await getDb()
+    .select({ id: applications.id, ownerAccountId: applications.ownerAccountId })
+    .from(applications)
+    .where(
+      and(inArray(applications.id, [reader, applicationId]), ne(applications.status, 'deleted')),
+    );
+  const owner = (id: string) => rows.find((row) => row.id === id)?.ownerAccountId;
+  return owner(reader) !== undefined && owner(reader) === owner(applicationId);
+}
+
+/**
  * How many manifest checks the application's devices made per day, by runtime
  * version and the update they run (`update_check_counts`): whether an old update
  * is still out there. Counts only, never a device. Gated like every read here:
- * the owning account's roles (`updates:manage`), or the app's own service token.
+ * the owning account's roles (`updates:manage`), or the app's own service token;
+ * and, for these counts alone, a first-party sibling's ({@link isSiblingCountsReader}).
  */
 router.get(
   '/check-counts',
   readLimiter,
   asyncHandler(async (req: UpdatesAdminRequest, res) => {
     const query = parseBody(checkCountsQuerySchema, req.query);
-    await authorizeForApp(req, query.applicationId);
+    if (!(req.serviceApp && (await isSiblingCountsReader(req.serviceApp, query.applicationId)))) {
+      await authorizeForApp(req, query.applicationId);
+    }
     const counts = await listUpdateCheckCounts(query.applicationId, query.days ?? 14);
     sendSuccess(res, { counts });
   }),

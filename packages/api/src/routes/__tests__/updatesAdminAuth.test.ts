@@ -67,6 +67,7 @@ import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { users } from '../../db/schema/users';
 import adminRouter from '../updatesAdmin';
+import { GEMIES_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
 import { recordUpdateCheck } from '../../services/updates/checkCounts.service';
 import { errorHandler } from '../../middleware/errorHandler';
 import {
@@ -376,6 +377,74 @@ describe('the check counts (GET /check-counts)', () => {
     mockResolveAccess.mockResolvedValue(null);
     const { status } = await get(`/updates/v1/check-counts?applicationId=${appId}`);
     expect(status).toBe(403);
+  });
+});
+
+describe('a first-party sibling reading the check counts', () => {
+  /** A registry application (Gemies'), owned by `ownerId`. */
+  async function registryApp(ownerId: string): Promise<string> {
+    await getDb()
+      .insert(applications)
+      .values({
+        id: GEMIES_APPLICATION_ID,
+        name: `Sibling ${randomUUID()}`,
+        ownerAccountId: ownerId,
+      })
+      .onConflictDoUpdate({
+        target: applications.id,
+        set: { ownerAccountId: ownerId, status: 'active' },
+      });
+    return GEMIES_APPLICATION_ID;
+  }
+
+  function tokenOf(readerAppId: string): void {
+    mockVerify.mockReturnValue({
+      ok: true,
+      payload: {
+        type: 'service',
+        appId: readerAppId,
+        appName: 'x',
+        credentialId: 'c',
+        scopes: ['updates:publish'],
+      },
+    });
+  }
+
+  async function read(applicationId: string): Promise<number> {
+    const address = server.address() as AddressInfo;
+    const res = await fetch(
+      `http://127.0.0.1:${address.port}/updates/v1/check-counts?applicationId=${applicationId}`,
+      { headers: { authorization: 'Bearer token' } },
+    );
+    return res.status;
+  }
+
+  test('reads an application its own owner also owns', async () => {
+    tokenOf(await registryApp(ownerAccountId));
+    expect(await read(appId)).toBe(200);
+    expect(mockResolveAccess).not.toHaveBeenCalled();
+  });
+
+  test('an application another account owns → 403', async () => {
+    const other = await application();
+    tokenOf(await registryApp(other.ownerAccountId));
+    expect(await read(appId)).toBe(403);
+  });
+
+  test('an application outside the registry, even with the same owner → 403', async () => {
+    const [outsider] = await getDb()
+      .insert(applications)
+      .values({ name: `Outsider ${randomUUID()}`, ownerAccountId })
+      .returning({ id: applications.id });
+    tokenOf(outsider.id);
+    expect(await read(appId)).toBe(403);
+  });
+
+  test('the sibling still cannot publish to it', async () => {
+    tokenOf(await registryApp(ownerAccountId));
+    const { status } = await post(server, '/updates/v1/updates', createBody(appId));
+    expect(status).toBe(403);
+    expect(mockCreateUpdate).not.toHaveBeenCalled();
   });
 });
 
