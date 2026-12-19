@@ -345,7 +345,7 @@ function main() {
       if (step.op === 'open') {
         adb([
           'shell',
-          `am start -W -a android.intent.action.VIEW -d ${shellWord(step.arg)} ${pkg}`,
+          `am start -W -a android.intent.action.VIEW -d ${shellWord(step.arg)} -p ${pkg}`,
         ]);
         settle();
       } else if (step.op === 'tap') {
