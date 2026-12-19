@@ -33,9 +33,10 @@ on:
       steps:
         description: >-
           The app's steps file, relative to the caller's root (Inbox `packages/frontend/android-smoke.steps`): how its first screen
-          reaches Oxy's sign-in (`sign-in-from:`), its main screens once signed in (`screens:`) and its sign-out (`sign-out:`).
+          reaches Oxy's sign-in (`sign-in-from:`), its main screens once signed in (`screens:`) and its sign-out (`sign-out:`). Empty: the app is
+          launched and signed in (`tap /^Sign in/` reaches the sign-in), and nothing more.
         type: string
-        required: true
+        default: ''
       ref:
         description: The caller's commit the steps file is read at; empty for the run's own.
         type: string
@@ -70,7 +71,8 @@ jobs:
           path: .oxy
           sparse-checkout: .github/scripts
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: inputs.steps != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           path: app
@@ -112,7 +114,7 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
           APK: ${{ steps.apk.outputs.path }}
-          STEPS_FILE: app/${{ inputs.steps }}
+          STEPS_FILE: ${{ inputs.steps != '' && format('app/{0}', inputs.steps) || '' }}
           OXY_TEST_USERNAME: test
           OXY_TEST_PASSWORD: ${{ secrets.OXY_TEST_ACCOUNT_PASSWORD }}
           OUT: ${{ runner.temp }}/android-smoke

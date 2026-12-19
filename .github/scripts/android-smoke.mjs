@@ -17,7 +17,7 @@
 //   wait <s>       waits that many seconds (at most 60)
 //   shot <name>    keeps a screenshot named <name>
 //
-// The environment: PACKAGE (the application id), APK (its path), STEPS_FILE (the app's steps), OXY_TEST_USERNAME (default
+// The environment: PACKAGE (the application id), APK (its path), STEPS_FILE (the app's steps; none: sign in only), OXY_TEST_USERNAME (default
 // `test`), OXY_TEST_PASSWORD (the secret: only ever typed into the device, never printed or written), OUT (the artifact folder).
 
 import { execFileSync } from 'node:child_process';
@@ -230,7 +230,8 @@ function main() {
       'The test account password is empty: the caller passes the org secret OXY_TEST_ACCOUNT_PASSWORD.',
     );
   const username = env.OXY_TEST_USERNAME || 'test';
-  const { signInFrom, screens, signOut } = parseStepsFile(readFileSync(need('STEPS_FILE'), 'utf8'));
+  // No file: launch, `tap /^Sign in/`, sign in, and nothing more (an app that has not declared its steps yet).
+  const { signInFrom, screens, signOut } = parseStepsFile(env.STEPS_FILE ? readFileSync(env.STEPS_FILE, 'utf8') : '');
   mkdirSync(out, { recursive: true });
 
   // The one emulator the workflow started, by serial; a physical device or a second device is refused.
