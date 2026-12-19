@@ -40,6 +40,7 @@ import { accountService } from '../services/account.service';
 import { appPermissionsForAccountAccess } from '../utils/accountRoles';
 import { resolveOperatorId } from '../middleware/operator';
 import * as publishService from '../services/updates/publish.service';
+import { listUpdateCheckCounts } from '../services/updates/checkCounts.service';
 
 const router = express.Router();
 
@@ -285,6 +286,28 @@ router.get(
       query.limit,
     );
     sendSuccess(res, { updates });
+  }),
+);
+
+const checkCountsQuerySchema = z.object({
+  applicationId: z.string().check(utf16MinLength(1)),
+  days: z.coerce.number().check(integerCheck()).positive().max(90).optional(),
+});
+
+/**
+ * How many manifest checks the application's devices made per day, by runtime
+ * version and the update they run (`update_check_counts`): whether an old update
+ * is still out there. Counts only, never a device. Gated like every read here:
+ * the owning account's roles (`updates:manage`), or the app's own service token.
+ */
+router.get(
+  '/check-counts',
+  readLimiter,
+  asyncHandler(async (req: UpdatesAdminRequest, res) => {
+    const query = parseBody(checkCountsQuerySchema, req.query);
+    await authorizeForApp(req, query.applicationId);
+    const counts = await listUpdateCheckCounts(query.applicationId, query.days ?? 14);
+    sendSuccess(res, { counts });
   }),
 );
 
