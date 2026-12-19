@@ -231,7 +231,9 @@ function main() {
     );
   const username = env.OXY_TEST_USERNAME || 'test';
   // No file: launch, `tap /^Sign in/`, sign in, and nothing more (an app that has not declared its steps yet).
-  const { signInFrom, screens, signOut } = parseStepsFile(env.STEPS_FILE ? readFileSync(env.STEPS_FILE, 'utf8') : '');
+  const { signInFrom, screens, signOut } = parseStepsFile(
+    env.STEPS_FILE ? readFileSync(env.STEPS_FILE, 'utf8') : '',
+  );
   mkdirSync(out, { recursive: true });
 
   // The one emulator the workflow started, by serial; a physical device or a second device is refused.
