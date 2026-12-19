@@ -145,7 +145,9 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .sdk-consumers-tools
-          sparse-checkout: .github/scripts/sdk-consumers.mjs
+          sparse-checkout: |
+            .github/scripts/sdk-consumers.mjs
+            .github/scripts/retry-downloads.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Lay out the owner's tree, this change in place of the consumer's pin
@@ -246,13 +248,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # Gradle on PATH (what `bloom build android` runs) and its dependency and build cache, read on pull requests and written
-      # otherwise, as Mention's android-kotlin-bloom.yml does.
+      # Gradle on PATH (what `bloom build android` runs) and its dependency and build cache: read on pull requests and merge-queue
+      # entries, written by the scheduled run on the default branch (a merge-queue entry's cache is its own branch's, which no pull
+      # request can read), so a pull request starts with the consumers' dependencies (livekit-android, Maven Central's 429s).
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: steps.tree.outputs.android_toolchain == 'true'
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
       - name: The Android SDK packages
         if: steps.tree.outputs.android_toolchain == 'true'
         run: |
@@ -268,7 +271,8 @@ jobs:
         working-directory: ${{ steps.tree.outputs.app }}
         env:
           GRADLE_OPTS: -Dorg.gradle.caching=true
-        run: '"$BLOOM" build android --check-only'
+        # A dependency download Maven Central refused (429) is tried again; a Kotlin error fails at once.
+        run: bash "$GITHUB_WORKSPACE/.sdk-consumers-tools/.github/scripts/retry-downloads.sh" "$BLOOM" build android --check-only
       # consumers.json's one tracked exception: a platform the consumer targets but does not build yet (`pendingPlatforms`, with the
       # issue that fixes it). It is tried on every run and does not fail the guard while it still fails, but the guard fails once it
       # builds, so the exception cannot outlive its cause: move the platform into `platforms` and remove the exception.
@@ -286,7 +290,9 @@ jobs:
           for platform in "${platforms[@]}"; do
             ok=true
             "$BLOOM" check --platform "$platform" || ok=false
-            if $ok && [ "$platform" = android ]; then "$BLOOM" build android --check-only || ok=false; fi
+            if $ok && [ "$platform" = android ]; then
+              bash "$GITHUB_WORKSPACE/.sdk-consumers-tools/.github/scripts/retry-downloads.sh" "$BLOOM" build android --check-only || ok=false
+            fi
             if $ok; then
               built="$built $platform"
             else
