@@ -47,6 +47,9 @@ name: Android release
 # engine, `liballo_engine.so` per ABI, which Mention and Allo both pack). Then
 # `bloom build android --store`, for the ABIs those libraries are built for.
 #
+# `artifact-check` names a script of the caller's run on the AAB and every APK right after the build, before anything is
+# archived or uploaded (Gemies' native-purity gate, scripts/check-apk-purity.sh): a build it refuses fails the release.
+#
 # `upload-artifacts` also keeps the AAB and the APKs as the run's artifact for
 # three days, to check a build (`play-track: none`) before it goes to Play. In a
 # public repository any signed-in GitHub user can download it.
@@ -146,6 +149,13 @@ on:
           build before it goes to Play. Any signed-in GitHub user can download a public repository's.
         type: boolean
         default: false
+      artifact-check:
+        description: >-
+          A script of the caller's, relative to its checkout's root, run on the AAB and on every APK of a build before anything
+          is archived, kept or uploaded (Gemies: `scripts/check-apk-purity.sh`, its native-purity gate). A non-zero exit fails
+          the release. Empty: none.
+        type: string
+        default: ''
       release-notes:
         description: >-
           The release's "What's new" on Play, as a JSON list of `{ "language": "en-US", "text": "…" }`
@@ -888,6 +898,27 @@ jobs:
             exit 1
           fi
           echo "::notice::Bloom build of $VERSION, OTA runtime $runtime."
+
+      # The caller's own check of what was built (`artifact-check`), on the signed AAB and each APK, before any of them is
+      # archived, kept as the run's artifact or sent to Play: a build the app's gate refuses goes nowhere.
+      - name: The app's check of the build
+        if: steps.plan.outputs.build == 'true' && inputs.artifact-check != ''
+        working-directory: ${{ env.APP_PATH }}/android/app/build/outputs
+        env:
+          ARTIFACT_CHECK: ${{ inputs.artifact-check }}
+        run: |
+          set -euo pipefail
+          root="$(cd "$GITHUB_WORKSPACE/$CHECKOUT_PATH" && pwd)"
+          case "$ARTIFACT_CHECK" in /* | *..*) echo "::error::artifact-check '$ARTIFACT_CHECK' is not a path inside the caller's checkout."; exit 1 ;; esac
+          check="$root/$ARTIFACT_CHECK"
+          [ -f "$check" ] || { echo "::error::artifact-check: $ARTIFACT_CHECK is not a file of the caller's checkout."; exit 1; }
+          export AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          shopt -s nullglob
+          for artifact in bundle/release/app-release.aab apk/release/app-*-release.apk; do
+            echo "::group::$ARTIFACT_CHECK $artifact"
+            bash "$check" "$artifact" || { echo "::endgroup::"; echo "::error::$ARTIFACT_CHECK refused $artifact."; exit 1; }
+            echo "::endgroup::"
+          done
 
       # Every build is kept on seldon too, the AAB included: the GitHub release
       # carries only what the public installs (the per-ABI APKs and their
