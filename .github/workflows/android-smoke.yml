@@ -23,7 +23,7 @@ on:
         type: string
         required: true
       run-id:
-        description: The caller's run that kept the artifact (empty: this run).
+        description: The caller's run that kept the artifact; empty for this run.
         type: string
         default: ''
       package:
