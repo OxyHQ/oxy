@@ -52,3 +52,28 @@ test('three refusals fail, and a compile error or a missing artifact fails at on
     },
   );
 });
+
+// The consumer jobs check oxy's scripts out sparsely: a script a step runs from .sdk-consumers-tools that the checkout does not
+// list is not there, and the step fails with 127 on every consumer.
+test('every script sdk-consumers.yml runs from .sdk-consumers-tools is in its sparse checkout', () => {
+  const workflow = readFileSync(
+    join(import.meta.dirname, '../workflows/sdk-consumers.yml'),
+    'utf8',
+  );
+  const used = new Set(
+    [...workflow.matchAll(/\.sdk-consumers-tools\/(\.github\/scripts\/[\w.-]+)/g)].map((m) => m[1]),
+  );
+  const jobs = workflow
+    .split(/\n {2}(?=[\w-]+:\n)/)
+    .filter((job) => job.includes('path: .sdk-consumers-tools'));
+  assert.ok(used.has('.github/scripts/retry-downloads.sh'));
+  for (const job of jobs) {
+    const listed = job
+      .slice(job.indexOf('path: .sdk-consumers-tools'))
+      .split('sparse-checkout-cone-mode')[0];
+    const runs = job.split('path: .sdk-consumers-tools')[1];
+    for (const file of used)
+      if (runs.includes(`.sdk-consumers-tools/${file}`))
+        assert.ok(listed.includes(file), `${file} is not checked out`);
+  }
+});
