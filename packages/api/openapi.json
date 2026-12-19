@@ -74082,6 +74082,9 @@
                           },
                           "additionalProperties": false
                         },
+                        "isPrivateAccount": {
+                          "type": "boolean"
+                        },
                         "relationship": {
                           "type": "object",
                           "properties": {

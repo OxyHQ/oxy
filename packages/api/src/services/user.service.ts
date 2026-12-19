@@ -221,6 +221,7 @@ export interface UserResponseSource {
   federationActorUri?: unknown;
   federationDomain?: unknown;
   privacyFediverseSharing?: unknown;
+  privacyIsPrivateAccount?: unknown;
   themePreferenceMode?: unknown;
   themePreferenceColorPreset?: unknown;
 }
@@ -2443,6 +2444,17 @@ export class UserService {
         ? privacySettings.fediverseSharing
         : user.privacyFediverseSharing;
     response.fediverseSharing = fediverseSharing !== false;
+    // Public, derived: whether the account is private. Public because people already see a private
+    // account's lock on its profile; a consumer deciding whether a profile page may be indexed
+    // (gemies.ai's `/@<handle>`) reads it. Emitted only when the source carried the setting: absent
+    // means "not known", never "public". The rest of the privacy settings stay private.
+    const isPrivateAccount =
+      privacySettings && 'isPrivateAccount' in privacySettings
+        ? privacySettings.isPrivateAccount
+        : user.privacyIsPrivateAccount;
+    if (typeof isPrivateAccount === 'boolean') {
+      response.isPrivateAccount = isPrivateAccount;
+    }
 
     if (stats) {
       response._count = stats;
