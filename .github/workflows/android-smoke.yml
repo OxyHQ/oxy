@@ -3,8 +3,8 @@ name: Android smoke
 # THE signed-in smoke of an Oxy app's Android release build, beside the release workflow (android-release.yml), which runs it on
 # every build before the build goes to Google Play; an app also calls it on its own, on an APK a run of its already keeps. On a
 # fresh x86_64 emulator (API 36, Google APIs) of a hosted runner: install the build's APK (x86_64; else arm64-v8a, which needs the
-# image to translate ARM), launch it, reach Oxy's sign-in screen with the app's `sign-in-from` steps, sign in as Oxy's test
-# account (`test`, the org secret OXY_TEST_ACCOUNT_PASSWORD), walk the app's `screens`, sign out with its `sign-out` steps, and
+# image to translate ARM), launch it, reach Oxy's sign-in screen with the steps the app declares in its `steps` file, sign in as
+# Oxy's test account (`test`, the org secret OXY_TEST_ACCOUNT_PASSWORD), walk the app's main screens, sign out, and
 # fail on any crash or ANR of the app in logcat or on its process dying. Logcat, the window dumps and a screenshot of every step
 # are the run's artifact for 14 days, the password taken out of each. The steps are .github/scripts/android-smoke.mjs's.
 #
@@ -30,16 +30,14 @@ on:
         description: The application id (`sh.inbo.app`).
         type: string
         required: true
-      sign-in-from:
-        description: The steps from the app's first screen to Oxy's sign-in screen.
+      steps:
+        description: >-
+          The app's steps file, relative to the caller's root (Inbox `packages/frontend/android-smoke.steps`): how its first screen
+          reaches Oxy's sign-in (`sign-in-from:`), its main screens once signed in (`screens:`) and its sign-out (`sign-out:`).
         type: string
-        default: tap /^Sign in/
-      screens:
-        description: The steps once signed in, through the app's main screens (`open <link>`, `tap`, `see`, `back`, `wait`, `shot`).
-        type: string
-        default: ''
-      sign-out:
-        description: The steps that sign the test account out at the end.
+        required: true
+      ref:
+        description: The caller's commit the steps file is read at; empty for the run's own.
         type: string
         default: ''
       oxy-ref:
@@ -72,6 +70,13 @@ jobs:
           ref: ${{ inputs.oxy-ref }}
           path: .oxy
           sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: app
+          sparse-checkout: ${{ inputs.steps }}
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -107,9 +112,7 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
           APK: ${{ steps.apk.outputs.path }}
-          SIGN_IN_FROM: ${{ inputs.sign-in-from }}
-          SCREENS: ${{ inputs.screens }}
-          SIGN_OUT: ${{ inputs.sign-out }}
+          STEPS_FILE: app/${{ inputs.steps }}
           OXY_TEST_USERNAME: test
           OXY_TEST_PASSWORD: ${{ secrets.OXY_TEST_ACCOUNT_PASSWORD }}
           OUT: ${{ runner.temp }}/android-smoke

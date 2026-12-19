@@ -5,6 +5,10 @@
 // process in logcat, or on the process dying. Every step leaves a screenshot; logcat and the window dumps are kept beside
 // them, with the password taken out of anything written.
 //
+// The app declares its steps in a file of its own (STEPS_FILE), in three parts, each headed by its name on a line of its own:
+//   sign-in-from:  from the app's first screen to Oxy's sign-in screen (none given: `tap /^Sign in/`)
+//   screens:       once signed in, through the app's main screens
+//   sign-out:      what signs the test account out at the end
 // Steps, one per line (`#` starts a comment):
 //   open <uri>     opens the link in the app (`inbox://settings`) and waits for the screen to settle
 //   tap <text>     taps the last element whose text or description is <text> (any case), or matches /<regex>/
@@ -13,9 +17,8 @@
 //   wait <s>       waits that many seconds (at most 60)
 //   shot <name>    keeps a screenshot named <name>
 //
-// The environment: PACKAGE (the application id), APK (its path), SIGN_IN_FROM (steps from launch to Oxy's sign-in screen),
-// SCREENS (steps once signed in), SIGN_OUT (steps that end signed out), OXY_TEST_USERNAME (default `test`),
-// OXY_TEST_PASSWORD (the secret: only ever typed into the device, never printed or written), OUT (the artifact folder).
+// The environment: PACKAGE (the application id), APK (its path), STEPS_FILE (the app's steps), OXY_TEST_USERNAME (default
+// `test`), OXY_TEST_PASSWORD (the secret: only ever typed into the device, never printed or written), OUT (the artifact folder).
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -47,6 +50,41 @@ export function parseSteps(text, what = 'steps') {
       );
     steps.push({ op, arg, line: index + 1 });
   }
+  return steps;
+}
+
+const PARTS = { 'sign-in-from': 'signInFrom', screens: 'screens', 'sign-out': 'signOut' };
+
+/** An app's steps file: its three parts, each parsed; a line before the first part's name, or a part named twice, is an error. */
+export function parseStepsFile(text) {
+  const parts = {};
+  let current;
+  for (const [index, raw] of String(text ?? '')
+    .split('\n')
+    .entries()) {
+    const head = /^([a-z-]+):\s*(#.*)?$/.exec(raw.trim());
+    if (head) {
+      if (!(head[1] in PARTS))
+        throw new Error(
+          `line ${index + 1}: "${head[1]}" is not a part (${Object.keys(PARTS).join(', ')})`,
+        );
+      if (head[1] in parts) throw new Error(`line ${index + 1}: ${head[1]} is named twice`);
+      current = head[1];
+      parts[current] = '\n'.repeat(index + 1);
+      continue;
+    }
+    if (current) parts[current] += `${raw}\n`;
+    else if (raw.replace(/(^|\s)#.*$/, '').trim())
+      throw new Error(
+        `line ${index + 1}: a step before any part (${Object.keys(PARTS).join(', ')})`,
+      );
+  }
+  const steps = {
+    signInFrom: parseSteps('tap /^Sign in/', 'sign-in-from'),
+    screens: [],
+    signOut: [],
+  };
+  for (const [name, text] of Object.entries(parts)) steps[PARTS[name]] = parseSteps(text, name);
   return steps;
 }
 
@@ -192,9 +230,7 @@ function main() {
       'The test account password is empty: the caller passes the org secret OXY_TEST_ACCOUNT_PASSWORD.',
     );
   const username = env.OXY_TEST_USERNAME || 'test';
-  const signInFrom = parseSteps(env.SIGN_IN_FROM, 'sign-in-from');
-  const screens = parseSteps(env.SCREENS, 'screens');
-  const signOut = parseSteps(env.SIGN_OUT, 'sign-out');
+  const { signInFrom, screens, signOut } = parseStepsFile(readFileSync(need('STEPS_FILE'), 'utf8'));
   mkdirSync(out, { recursive: true });
 
   // The one emulator the workflow started, by serial; a physical device or a second device is refused.

@@ -5,6 +5,7 @@ import {
   findNodes,
   parseNodes,
   parseSteps,
+  parseStepsFile,
   redact,
   shellText,
   shellWord,
@@ -100,4 +101,29 @@ test("crashes are the app's processes' fatal exceptions, fatal signals and ANRs;
 test('the password is taken out of anything written', () => {
   assert.equal(redact('a s3cret b s3cret', 's3cret'), 'a [redacted] b [redacted]');
   assert.equal(redact('nothing', ''), 'nothing');
+});
+
+test("an app's steps file is its three parts, each with its file's line numbers; sign-in-from defaults to Sign in", () => {
+  const steps = parseStepsFile(
+    '# Inbosh\nscreens:\nopen inbox://sent\nshot sent\n\nsign-out:  # the account settings\nopen inbox://settings/account\ntap Sign out\n',
+  );
+  assert.deepEqual(steps.signInFrom, [{ op: 'tap', arg: '/^Sign in/', line: 1 }]);
+  assert.deepEqual(steps.screens, [
+    { op: 'open', arg: 'inbox://sent', line: 3 },
+    { op: 'shot', arg: 'sent', line: 4 },
+  ]);
+  assert.deepEqual(steps.signOut, [
+    { op: 'open', arg: 'inbox://settings/account', line: 7 },
+    { op: 'tap', arg: 'Sign out', line: 8 },
+  ]);
+  assert.deepEqual(parseStepsFile('sign-in-from:\ntap Get started\n').signInFrom, [
+    { op: 'tap', arg: 'Get started', line: 2 },
+  ]);
+  assert.throws(() => parseStepsFile('tap Sign in\n'), /a step before any part/);
+  assert.throws(() => parseStepsFile('walk:\n'), /"walk" is not a part/);
+  assert.throws(() => parseStepsFile('screens:\nscreens:\n'), /screens is named twice/);
+  assert.throws(
+    () => parseStepsFile('screens:\nswipe up\n'),
+    /screens, line 2: "swipe" is not a step/,
+  );
 });
