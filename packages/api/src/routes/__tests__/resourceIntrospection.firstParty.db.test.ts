@@ -1,3 +1,19 @@
+/** A registry entry that sells (ADR 0076); no real application declares `commerce` yet. */
+jest.mock('../../scripts/seedOxyApplicationsSpecs', () => {
+  const actual = jest.requireActual('../../scripts/seedOxyApplicationsSpecs');
+  return {
+    ...actual,
+    SEED_APPS: [
+      ...actual.SEED_APPS,
+      {
+        id: 'commerce-introspection-test-seller',
+        name: 'Commerce introspection test seller',
+        type: 'first_party',
+        commerce: { merchant: 'oxy', app: 'test_seller' },
+      },
+    ],
+  };
+});
 import express from 'express';
 import { OxyServer } from '@oxy.so/core/server';
 import { serviceTokenPublicJwks } from '../../config/serviceTokenSigning';
@@ -19,11 +35,13 @@ import { errorHandler } from '../../middleware/errorHandler';
 const server = express().use(express.json()).use(router).use(errorHandler);
 beforeAll(connectPostgres);
 afterAll(closePostgres);
-async function identity() {
+const SELLER_APPLICATION_ID = 'commerce-introspection-test-seller';
+async function identity(id?: string) {
   const [owner] = await getDb().insert(users).values({ color: 'teal' }).returning();
   const [app] = await getDb()
     .insert(applications)
     .values({
+      ...(id ? { id } : {}),
       name: 'Own receiver test',
       ownerAccountId: owner.id,
       status: 'active',
@@ -77,6 +95,133 @@ it('introspects exact receiver audience with live identity and no scope grants',
     ).body.active,
   ).toBe(false);
 });
+describe("the caller's commerce declaration (ADR 0076)", () => {
+  let seller: Awaited<ReturnType<typeof identity>>;
+  beforeAll(async () => {
+    seller = await identity(SELLER_APPLICATION_ID);
+  });
+
+  it('answers the registry declaration of a live first-party workload, and nothing once it is not live', async () => {
+    const receiver = await identity();
+    const token = mintServiceToken(seller.claims, `oxy-service:${receiver.app.id}`);
+    const introspect = () =>
+      request(server).post('/introspect').auth(receiver.token, { type: 'bearer' }).send({ token });
+    const result = await introspect();
+    expect(result.body).toMatchObject({
+      active: true,
+      authority: 'first_party',
+      applicationId: SELLER_APPLICATION_ID,
+      commerce: { merchant: 'oxy', app: 'test_seller' },
+    });
+    await getDb()
+      .update(applications)
+      .set({ status: 'suspended' })
+      .where(eq(applications.id, SELLER_APPLICATION_ID));
+    try {
+      const inactive = await introspect();
+      expect(inactive.body.active).toBe(false);
+      expect(inactive.body).not.toHaveProperty('commerce');
+    } finally {
+      await getDb()
+        .update(applications)
+        .set({ status: 'active' })
+        .where(eq(applications.id, SELLER_APPLICATION_ID));
+    }
+  });
+
+  it('answers none for a first-party workload whose entry declares none', async () => {
+    const caller = await identity();
+    const receiver = await identity();
+    const token = mintServiceToken(caller.claims, `oxy-service:${receiver.app.id}`);
+    const result = await request(server)
+      .post('/introspect')
+      .auth(receiver.token, { type: 'bearer' })
+      .send({ token });
+    expect(result.body).toMatchObject({ active: true, authority: 'first_party' });
+    expect(result.body).not.toHaveProperty('commerce');
+  });
+
+  it('never answers it for an external credential of the declaring application', async () => {
+    const receiver = await identity();
+    await getDb()
+      .update(applications)
+      .set({ scopes: ['payments:read'] })
+      .where(eq(applications.id, SELLER_APPLICATION_ID));
+    const [credential] = await getDb()
+      .insert(applicationCredentials)
+      .values({
+        applicationId: SELLER_APPLICATION_ID,
+        name: 'Customer key on a selling application',
+        type: 'service',
+        publicKey: randomUUID(),
+        secretHash: 'test-only',
+        environment: 'development',
+        scopes: ['payments:read'],
+      })
+      .returning();
+    const token = mintServiceToken(
+      {
+        ...seller.claims,
+        authority: 'external',
+        tier: 'external',
+        credentialId: credential.id,
+        scopes: ['payments:read'],
+      },
+      `oxy-service:${receiver.app.id}`,
+    );
+    const result = await request(server)
+      .post('/introspect')
+      .auth(receiver.token, { type: 'bearer' })
+      .send({ token });
+    expect(result.body).toMatchObject({
+      active: true,
+      authority: 'external',
+      applicationId: SELLER_APPLICATION_ID,
+      scopes: ['payments:read'],
+    });
+    expect(result.body).not.toHaveProperty('commerce');
+  });
+
+  it('reaches a receiving product as req.serviceApp.commerce through the shared middleware', async () => {
+    const receiver = await identity();
+    const audience = `oxy-service:${receiver.app.id}` as const;
+    const api = express().use(express.json());
+    api.get('/.well-known/jwks.json', (_req, res) => res.json({ keys: serviceTokenPublicJwks() }));
+    api.use('/auth/resources', router).use(errorHandler);
+    const listener = api.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => listener.once('listening', resolve));
+    const address = listener.address();
+    if (!address || typeof address === 'string') throw new Error('Missing fixture listener');
+    const oxy = new OxyServer({ baseURL: `http://127.0.0.1:${address.port}` });
+    jest
+      .spyOn(oxy as unknown as { platformServiceToken(): Promise<string> }, 'platformServiceToken')
+      .mockResolvedValue(receiver.token);
+    const product = express();
+    product.use(oxy.middleware.service({ expectedAudience: audience }));
+    product.get('/whoami', (req, res) => {
+      res.json({ commerce: (req as { serviceApp?: { commerce?: unknown } }).serviceApp?.commerce });
+    });
+    try {
+      const sells = await request(product)
+        .get('/whoami')
+        .auth(mintServiceToken(seller.claims, audience), { type: 'bearer' });
+      expect(sells.status).toBe(200);
+      expect(sells.body).toEqual({ commerce: { merchant: 'oxy', app: 'test_seller' } });
+      const other = await identity();
+      const none = await request(product)
+        .get('/whoami')
+        .auth(mintServiceToken(other.claims, audience), { type: 'bearer' });
+      expect(none.status).toBe(200);
+      expect(none.body).toEqual({});
+    } finally {
+      oxy.dispose();
+      listener.closeAllConnections();
+      await new Promise<void>((resolve) => listener.close(() => resolve()));
+      jest.restoreAllMocks();
+    }
+  });
+});
+
 it('refuses receiver substitution, wrong environment and retired scoped workload tokens', async () => {
   const caller = await identity();
   const receiver = await identity();

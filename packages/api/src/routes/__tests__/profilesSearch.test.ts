@@ -730,6 +730,7 @@ describe('GET /profiles/search — wire shape', () => {
         kind: 'personal',
         isFederated: false,
         fediverseSharing: true,
+        isPrivateAccount: false,
         _count: { followers: 0, following: 0 },
       },
     ]);

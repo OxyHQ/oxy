@@ -26,6 +26,7 @@ import type { AccountRole } from '../utils/accountRoles';
 import type { DeclaredTrustedPublisher } from '../services/githubTrustedPublishing.service';
 import type { ApplicationScope } from '../utils/applicationScopes';
 import { platformReceiver, type FirstPartyDelegation } from '../utils/firstPartyDelegation';
+import type { FirstPartyCommerce } from '../utils/firstPartyCommerce';
 import {
   CLARITY_APPLICATION_ID,
   CLARITY_BACKEND_APPLICATION_ID,
@@ -185,6 +186,17 @@ export interface SeedAppSpec {
    * they use OAuth scopes and the person's consent.
    */
   actsForPeople?: readonly FirstPartyDelegation[];
+  /**
+   * What this application may do on Peable as itself (ADR 0076, Peable ADR
+   * 0027 D3): it sells on the one Peable merchant `oxy`, inside its own app
+   * scope `app` (its products, prices, credit types, webhook endpoint and
+   * events). Read by Peable through Oxy introspection, never seeded, and no
+   * Peable key exists for it. Only a `first_party` entry with its exact `id`
+   * declares; app scopes are lowercase slugs, unique across the registry
+   * (`commerceDeclarationProblems`). What it does on Peable FOR A PERSON is an
+   * `actsForPeople` entry on `PEABLE_APPLICATION_ID`, not this.
+   */
+  commerce?: FirstPartyCommerce;
   /**
    * The accounts this Oxy application keeps its own content in: organizations
    * the application runs whose files are the product's (Mention Watch's film
@@ -577,6 +589,13 @@ export const VIBBR_APPLICATION_ID = '01a1fab5-34d0-7822-8f7f-3badac2cbbb7';
 
 /** Peable's application, the receiving audience of its payments API (`oxy-service:<id>`). */
 export const PEABLE_APPLICATION_ID = '6a2f851751b784a86fd0e958';
+/**
+ * Oxy Accounts (`accounts.oxy.so`), the production row's id, read back by the
+ * dry-run `seed-oxy-applications.yml` run 50400225046 (ONLY_APPS "Oxy Accounts").
+ * Pinned so the entry can declare `commerce` (ADR 0076): Oxy One is sold here
+ * with the person's own session (Peable ADR 0028), in phase 3.
+ */
+export const OXY_ACCOUNTS_APPLICATION_ID = '6a2f851651b784a86fd0e8d1';
 
 /**
  * The official Oxy ecosystem apps that integrate Oxy auth.
@@ -635,6 +654,7 @@ export const SEED_APPS: SeedAppSpec[] = [
   },
   // ── OxyHQServices first-party web apps (CF Pages) ──
   {
+    id: OXY_ACCOUNTS_APPLICATION_ID,
     name: 'Oxy Accounts',
     trustedPublishers: [otaPublisher('OxyHQ/oxy', '973881060')],
     description: 'Official Oxy account management app (My Account).',
@@ -671,7 +691,7 @@ export const SEED_APPS: SeedAppSpec[] = [
       },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Inbox', '1329784826')],
-    description: 'Official Oxy email/inbox app.',
+    description: 'Official Oxy email app.',
     websiteUrl: 'https://inbo.sh',
     // Inbosh moves to inbo.sh; inbox.oxy.so stays registered while it redirects there.
     // TEMPORARY: beta.inbo.sh is the beta host of the new Bloom web app (OxyHQ/Inbox `bloom`,

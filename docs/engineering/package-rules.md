@@ -177,8 +177,10 @@ refuses any that survives, and services' `verify-package.mjs` re-asserts it from
 ### Keeping consumers on the newest release
 
 `.github/workflows/oxy-autobump.yml` (`workflow_call`) keeps an app on the newest
-`@oxy.so/bloom`, `bloom-editor`, `services`, `core`, `contracts`, `protocol` and
-`app-preset`. Dependabot cannot: it does not read a Bun workspace's root `catalog` or
+`@oxy.so/bloom`, `bloom-editor`, `bloom-data`, `services`, `core`, `contracts`, `protocol`
+and `app-preset`, every package `oxy-doctor --ci` holds to a 14-day upgrade window (a
+package left off the list failed every pull request once its window closed: Homiio #882,
+2026-12-18). Dependabot cannot: it does not read a Bun workspace's root `catalog` or
 `overrides`. A daily run asks npm, rewrites every pin (`.github/scripts/oxy-autobump.mjs`,
 formatting untouched, never a downgrade, `peerDependencies` and the repo's own packages
 skipped), regenerates `bun.lock` with the repo's Bun, force-pushes one branch

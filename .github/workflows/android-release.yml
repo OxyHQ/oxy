@@ -47,6 +47,9 @@ name: Android release
 # engine, `liballo_engine.so` per ABI, which Mention and Allo both pack). Then
 # `bloom build android --store`, for the ABIs those libraries are built for.
 #
+# `artifact-check` names a script of the caller's run on the AAB and every APK right after the build, before anything is
+# archived or uploaded (Gemies' native-purity gate, scripts/check-apk-purity.sh): a build it refuses fails the release.
+#
 # `upload-artifacts` also keeps the AAB and the APKs as the run's artifact for
 # three days, to check a build (`play-track: none`) before it goes to Play. In a
 # public repository any signed-in GitHub user can download it.
@@ -65,12 +68,25 @@ name: Android release
 # `promote-version-code` builds nothing: it releases a versionCode Play already
 # holds (an upload to a testing track) on `play-track`, for every user, with the
 # "What's new" it had there.
+# On `production` it also marks that build's GitHub release a production one
+# (no longer a prerelease), the state an app's plan reads when it sets
+# AUTOMATIC_AFTER_PRODUCTION (.github/scripts/plan-android-beta.mjs).
 #
 # `version` releases a `bloom.json` app at a version its caller computed (Mention's and Allo's automatic betas:
 # the last `<tag-prefix>-v*` release's patch plus one): the job writes it, and its derived build, into the checked-out
 # bloom.json's `app` before anything reads it, so the repository never carries a bot commit per release. Empty: the
 # version bloom.json names. The release notes record the commit of every repository laid out beside the app
 # (`OxyHQ/<Repo>@<sha>`), so the next run can tell whether any of them moved since.
+#
+# `ref` builds a branch of the caller instead of its released commit, for one case only: an app's line before its cutover
+# (Gemies' `bloom`) on Play's internal testing track, so its owner tests the signed build from Play before the line reaches
+# main. It is guarded, before anything of the caller's is checked out: the branch must be in ALLOWED_REFS (never a commit or
+# any other ref), `play-track` must be `internal` or `none`, the caller still runs from its default branch, the branch must
+# carry an active required-status-checks rule (so every commit on it passed them to land: GitHub refuses any other push), and
+# `ref-head`, the commit the caller verified and read the branch's pins at, must be on the branch's history (its head or an
+# ancestor of it). That commit is what is built, so a merge that lands after the caller read it changes nothing: no race. The
+# caller checks that commit's own pull request passed the required checks (it can read check runs; this job reads only
+# contents). Signing, upload and release are the same as main's; the release tag points at the commit built. `halt` and `promote-version-code` build nothing and ignore it.
 #
 # `tv` releases a `bloom.json` app's TV bundle (`bloom build android --store --tv`, Bloom's docs/tv.mdx): the same package
 # and version as the phone's, its versionCode the phone's plus 1,000,000,000 (so the two lines never meet), uploaded to the
@@ -133,6 +149,13 @@ on:
           build before it goes to Play. Any signed-in GitHub user can download a public repository's.
         type: boolean
         default: false
+      artifact-check:
+        description: >-
+          A script of the caller's, relative to its checkout's root, run on the AAB and on every APK of a build before anything
+          is archived, kept or uploaded (Gemies: `scripts/check-apk-purity.sh`, its native-purity gate). A non-zero exit fails
+          the release. Empty: none.
+        type: string
+        default: ''
       release-notes:
         description: >-
           The release's "What's new" on Play, as a JSON list of `{ "language": "en-US", "text": "…" }`
@@ -164,6 +187,18 @@ on:
           with the "What's new" it had. Empty: build and release as usual.
         type: string
         default: ''
+      ref:
+        description: >-
+          A branch of the caller to build instead of the released commit: only one ALLOWED_REFS names (`bloom`), only on
+          `play-track` `internal` or `none`, only from a caller on its default branch. Empty: the released commit.
+        type: string
+        default: ''
+      ref-head:
+        description: >-
+          With `ref`: the commit to build (40 hex digits), which must be on the branch's history (its head or an ancestor): the
+          one the caller verified and read the branch's pins at, so a merge that lands meanwhile does not change what is built.
+        type: string
+        default: ''
       bloom-toolchain:
         description: Private Bun package with a locked Bloom compiler and BloomUI, relative to the caller's checkout
         type: string
@@ -176,6 +211,10 @@ on:
           docs/engineering/build-and-deploy.md#the-bloom-pin).
         type: string
         default: 'Bloom=main oxy=main Gemies=bloom Allo=main Clarity=main Mention=main'
+    secrets:
+      OXY_TEST_ACCOUNT_PASSWORD:
+        description: The password of Oxy's test account `test` (an org secret), for the signed-in smoke (android-smoke.yml).
+        required: false
 
 permissions:
   contents: write
@@ -207,6 +246,8 @@ jobs:
       EXPECT_PACKAGE: ${{ inputs.expect-package }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      # The only branches `ref` may name (an app's line before its cutover). Adding one is a reviewed change here.
+      ALLOWED_REFS: bloom
     steps:
       # Only the default branch is released. The seldon runner group admits this workflow at oxy's
       # main whatever ref its caller runs from, so a caller's `workflow_dispatch` from any branch
@@ -228,11 +269,45 @@ jobs:
             echo "::error::An Android release builds only $DEFAULT_BRANCH, not $GITHUB_REF."
             exit 1
           fi
+      # `ref`: a pre-cutover line, to Play's internal track only, at the head the caller expects, and only a branch whose
+      # every commit passed its required checks (an active rule with no way around it but a reviewed ruleset change).
+      - name: The commit built
+        id: source
+        env:
+          REF: ${{ inputs.ref }}
+          REF_HEAD: ${{ inputs.ref-head }}
+        run: |
+          set -euo pipefail
+          if [ -z "$REF" ]; then
+            [ -z "$REF_HEAD" ] || { echo "::error::ref-head is only for ref."; exit 1; }
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          allowed=false
+          for b in $ALLOWED_REFS; do [ "$REF" != "$b" ] || allowed=true; done
+          [ "$allowed" = true ] || { echo "::error::ref is '$REF': only $ALLOWED_REFS."; exit 1; }
+          case "$PLAY_TRACK" in
+            internal | none) ;;
+            *) echo "::error::ref builds only for play-track internal or none, not '$PLAY_TRACK'."; exit 1 ;;
+          esac
+          [[ "$REF_HEAD" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref needs ref-head, the commit of $REF to build."; exit 1; }
+          head="$(gh api "repos/$GH_REPO/branches/$REF" --jq .commit.sha)"
+          # `identical` or `ahead`: the head is ref-head or descends from it, so ref-head is on the branch's history.
+          relation="$(gh api "repos/$GH_REPO/compare/$REF_HEAD...$head" --jq .status)"
+          case "$relation" in
+            identical | ahead) ;;
+            *) echo "::error::$REF_HEAD (ref-head) is not on $REF's history (its head $head is $relation of it)."; exit 1 ;;
+          esac
+          contexts="$(gh api "repos/$GH_REPO/rules/branches/$REF" --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | length')"
+          [ "$contexts" -gt 0 ] || { echo "::error::$REF has no active required-status-checks rule: its head may not have passed CI."; exit 1; }
+          echo "::notice::Building $REF at $REF_HEAD (on its history; its $contexts required check(s) passed for it to land) for Play's $PLAY_TRACK track."
+          echo "sha=$REF_HEAD" >> "$GITHUB_OUTPUT"
       # A self-hosted runner keeps its workspace: what an earlier release laid out beside the caller goes first.
       - name: A clean workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ steps.source.outputs.sha }}
           path: ${{ inputs.checkout-path || '.' }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -568,6 +643,9 @@ jobs:
             process.env.BLOOM_REFS.split(/\s+/).filter(Boolean).map((pair) => pair.split('=')),
           );
           const caller = process.env.GITHUB_REPOSITORY.split('/')[1];
+          // The caller is always a repository of its own tree, checked out at `checkout-path` (never cloned): a path into it
+          // (Gemies' `../sdk/bloom`) resolves there whether or not `bloom-refs` names it.
+          refs[caller] ??= 'checkout';
           const published = Boolean(process.env.BLOOM_TOOLCHAIN);
           if (published) delete refs.Bloom;
           const jsonc = (file) => {
@@ -825,6 +903,27 @@ jobs:
           fi
           echo "::notice::Bloom build of $VERSION, OTA runtime $runtime."
 
+      # The caller's own check of what was built (`artifact-check`), on the signed AAB and each APK, before any of them is
+      # archived, kept as the run's artifact or sent to Play: a build the app's gate refuses goes nowhere.
+      - name: The app's check of the build
+        if: steps.plan.outputs.build == 'true' && inputs.artifact-check != ''
+        working-directory: ${{ env.APP_PATH }}/android/app/build/outputs
+        env:
+          ARTIFACT_CHECK: ${{ inputs.artifact-check }}
+        run: |
+          set -euo pipefail
+          root="$(cd "$GITHUB_WORKSPACE/$CHECKOUT_PATH" && pwd)"
+          case "$ARTIFACT_CHECK" in /* | *..*) echo "::error::artifact-check '$ARTIFACT_CHECK' is not a path inside the caller's checkout."; exit 1 ;; esac
+          check="$root/$ARTIFACT_CHECK"
+          [ -f "$check" ] || { echo "::error::artifact-check: $ARTIFACT_CHECK is not a file of the caller's checkout."; exit 1; }
+          export AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          shopt -s nullglob
+          for artifact in bundle/release/app-release.aab apk/release/app-*-release.apk; do
+            echo "::group::$ARTIFACT_CHECK $artifact"
+            bash "$check" "$artifact" || { echo "::endgroup::"; echo "::error::$ARTIFACT_CHECK refused $artifact."; exit 1; }
+            echo "::endgroup::"
+          done
+
       # Every build is kept on seldon too, the AAB included: the GitHub release
       # carries only what the public installs (the per-ABI APKs and their
       # checksums). Gradle names a split APK app-<abi>-release.apk; it is
@@ -1073,6 +1172,7 @@ jobs:
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
           TAG: ${{ steps.plan.outputs.tag }}
+          BUILT_SHA: ${{ steps.source.outputs.sha }}
           HEADS: ${{ steps.bloom-tree.outputs.heads }}${{ steps.compiler.outputs.version != '' && format(' @oxy.so/bloom-language-compiler@{0}', steps.compiler.outputs.version) || '' }}
         run: |
           set -euo pipefail
@@ -1082,7 +1182,7 @@ jobs:
           [ -z "$HEADS" ] || built_with="Built with ${HEADS// /, }."
           if [ "$PUBLIC_APKS" != true ]; then
             cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $GITHUB_SHA, on Google Play's \`$PLAY_TRACK\` track. It has no public APK: it is installed from Google Play.
+          Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $BUILT_SHA, on Google Play's \`$PLAY_TRACK\` track. It has no public APK: it is installed from Google Play.
 
           $built_with
           NOTES
@@ -1090,7 +1190,7 @@ jobs:
             prerelease=(--prerelease)
             [ "$PLAY_TRACK" != production ] || prerelease=()
             gh release create "$TAG" \
-              --target "$GITHUB_SHA" \
+              --target "$BUILT_SHA" \
               "${prerelease[@]}" \
               --title "$PACKAGE $VERSION (Android)" \
               --notes-file "$RUNNER_TEMP/notes.md"
@@ -1102,7 +1202,7 @@ jobs:
             assets+=("$apk" "$RUNNER_TEMP/$apk.sha256")
           done
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $GITHUB_SHA.
+          Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $BUILT_SHA.
 
           **Which APK?** Download one, not both:
 
@@ -1114,7 +1214,7 @@ jobs:
           $built_with
           NOTES
           gh release create "$TAG" "${assets[@]}" \
-            --target "$GITHUB_SHA" \
+            --target "$BUILT_SHA" \
             --prerelease \
             --title "$PACKAGE $VERSION (Android)" \
             --notes-file "$RUNNER_TEMP/notes.md"
@@ -1326,3 +1426,29 @@ jobs:
             process.exit(1);
           });
           EOF
+      # A build promoted to production is the app's release: its GitHub release (made as a prerelease when it went to a testing
+      # track) is marked a production one. That is the state an app's `plan` reads with AUTOMATIC_AFTER_PRODUCTION
+      # (.github/scripts/plan-android-beta.mjs): the first promotion turns its automatic releases on, with nothing to flip.
+      - name: Mark the promoted build the app's release
+        if: ${{ inputs.play-track == 'production' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_PREFIX: ${{ inputs.tag-prefix }}
+          CODE: ${{ inputs.promote-version-code }}
+          TV: ${{ inputs.tv }}
+        run: |
+          set -euo pipefail
+          # The release's notes name its build: "Android build <version> (versionCode <code>)"; a TV bundle's code is the phone's
+          # plus 1,000,000,000.
+          code="$CODE"
+          [ "$TV" != true ] || code=$((CODE + 1000000000))
+          for tag in $(gh release list --limit 200 --json tagName --jq ".[].tagName | select(startswith(\"$TAG_PREFIX-v\"))"); do
+            body="$(gh release view "$tag" --json body --jq .body)"
+            if grep -qF "(versionCode $code)" <<<"$body"; then
+              gh release edit "$tag" --prerelease=false --latest
+              echo "::notice::$tag (versionCode $code) is the app's production release."
+              exit 0
+            fi
+          done
+          echo "::warning::no $TAG_PREFIX-v* release names versionCode $code; Play has it on production, the GitHub release is not marked."

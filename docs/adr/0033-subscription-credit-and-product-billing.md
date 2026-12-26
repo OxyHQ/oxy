@@ -2,6 +2,8 @@
 
 Status: accepted for implementation under Nate's approval of the documented I06/I07 recommendations in #1519 on 2026-10-03. This decision does not invent plan prices, promotion amounts or an Oxy One sale.
 
+Superseded in part by [ADR 0076](0076-peable-is-the-commerce-platform-oxy-keeps-identity.md): oxy-held product billing and credits move to Peable (Peable ADR 0027); they stay in force until its migration phases move each reader, and are deleted in its phase 6.
+
 References: [I06](https://github.com/OxyHQ/oxy/issues/1524), [I07](https://github.com/OxyHQ/oxy/issues/1525), [period proposal](../billing/proposals/i06-period-rules.md), [product proposal](../billing/proposals/i07-product-access.md), ADR 0014.
 
 The exclusion of API credits from Oxy One is superseded as product direction by

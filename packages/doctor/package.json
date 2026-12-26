@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/doctor",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "description": "Read-only health checks for Oxy ecosystem repositories, their shared Biome base config, and oxy-queue (ship a change through the merge queue)",
   "repository": {
     "type": "git",

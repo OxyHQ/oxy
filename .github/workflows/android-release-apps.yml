@@ -36,6 +36,8 @@ jobs:
     with:
       app-dir: packages/accounts
       tag-prefix: accounts-android
+    secrets:
+      OXY_TEST_ACCOUNT_PASSWORD: ${{ secrets.OXY_TEST_ACCOUNT_PASSWORD }}
 
   commons:
     name: Commons by Oxy
@@ -45,3 +47,5 @@ jobs:
     with:
       app-dir: packages/commons
       tag-prefix: commons-android
+    secrets:
+      OXY_TEST_ACCOUNT_PASSWORD: ${{ secrets.OXY_TEST_ACCOUNT_PASSWORD }}

@@ -97,9 +97,32 @@ const UUID_BYTES = 16;
 /** Milliseconds of the v7 timestamp occupy the leading 48 bits. */
 const UUID_V7_TIMESTAMP_BYTES = 6;
 
+/** The 74 bits after the timestamp that are not the version or variant: the random part. */
+const UUID_V7_RANDOM_BITS = 74n;
+const UUID_V7_RANDOM_MAX = (1n << UUID_V7_RANDOM_BITS) - 1n;
+/** The last id's millisecond and random part: the next one in the same millisecond counts on from it. */
+let lastMilliseconds = -1;
+let lastRandom = 0n;
+
+function randomPart(bytes: Uint8Array): bigint {
+  let value = BigInt(bytes[6] & 0x0f);
+  value = (value << 8n) | BigInt(bytes[7]);
+  value = (value << 6n) | BigInt(bytes[8] & 0x3f);
+  for (let index = 9; index < UUID_BYTES; index += 1) value = (value << 8n) | BigInt(bytes[index]);
+  return value;
+}
+
 /**
  * A RFC 9562 UUID version 7 — 48 bits of big-endian Unix milliseconds followed
  * by 74 bits of randomness, with the version and variant nibbles pinned.
+ *
+ * Monotonic within this process (RFC 9562 section 6.2, method 2): an id made in
+ * the same millisecond as the one before (or after the clock stepped back) keeps
+ * that millisecond and takes the previous random part plus a random step, so
+ * every id sorts after the ones this process made before it. Why: rows written
+ * in one transaction share their `created_at` (`now()` is the transaction's), and
+ * a log read in `created_at, id` order came back in the random order of the ids
+ * (an authority order's events, `received` … `legal_notified`, in a flaky test).
  *
  * Written here rather than taken from the `uuid` package: this package ships
  * both a CommonJS and an ESM build, and `uuid@14`'s package.json exports only
@@ -115,19 +138,41 @@ export function uuidv7(): string {
   const bytes = new Uint8Array(UUID_BYTES);
   randomFillSync(bytes);
 
+  let milliseconds = Date.now();
+  let random = randomPart(bytes);
+  if (milliseconds <= lastMilliseconds) {
+    // A step of 1 to 2^32, random, so the next id is not the last plus one.
+    const step =
+      BigInt(((bytes[12] << 24) | (bytes[13] << 16) | (bytes[14] << 8) | bytes[15]) >>> 0) + 1n;
+    milliseconds = lastMilliseconds;
+    random = lastRandom + step;
+    if (random > UUID_V7_RANDOM_MAX) {
+      // The millisecond's ids are spent: borrow the next one.
+      milliseconds += 1;
+      random = randomPart(bytes);
+    }
+  }
+  lastMilliseconds = milliseconds;
+  lastRandom = random;
+
   // Big-endian 48-bit millisecond timestamp. `Number` is exact to 2^53, and a
   // 48-bit millisecond count runs to the year 10889, so no precision is lost.
-  let milliseconds = Date.now();
+  let encoded = milliseconds;
   for (let index = UUID_V7_TIMESTAMP_BYTES - 1; index >= 0; index -= 1) {
-    bytes[index] = milliseconds & 0xff;
-    milliseconds = Math.floor(milliseconds / 256);
+    bytes[index] = encoded & 0xff;
+    encoded = Math.floor(encoded / 256);
   }
-
-  // Version 7 in the high nibble of octet 6; RFC 9562 variant `10` in the top
-  // two bits of octet 8. Both overwrite random bits, which is why they are
-  // applied after the fill rather than before.
-  bytes[6] = (bytes[6] & 0x0f) | 0x70;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  // The random part, around the version nibble (octet 6) and the variant bits (octet 8).
+  let rest = random;
+  for (let index = UUID_BYTES - 1; index >= 9; index -= 1) {
+    bytes[index] = Number(rest & 0xffn);
+    rest >>= 8n;
+  }
+  bytes[8] = 0x80 | Number(rest & 0x3fn);
+  rest >>= 6n;
+  bytes[7] = Number(rest & 0xffn);
+  rest >>= 8n;
+  bytes[6] = 0x70 | Number(rest & 0x0fn);
 
   const hex = Buffer.from(bytes).toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;

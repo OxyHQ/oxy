@@ -11,12 +11,7 @@ describe('uuidv7', () => {
   });
 
   it('sorts lexicographically in generation order', () => {
-    // A real tight loop does NOT discriminate here: 50 synchronous calls
-    // typically land inside the same millisecond, where the low 74 bits are
-    // pure randomness with no monotonic counter (verified empirically — the
-    // untouched, correct implementation fails a same-millisecond tight loop
-    // on effectively every run). What the id format actually guarantees is
-    // ordering BY THE ENCODED TIMESTAMP, so the clock is mocked to hand out
+    // Ordering by the encoded timestamp: the clock is mocked to hand out
     // 50 strictly increasing, widely-spaced instants — spaced far enough
     // apart (1e8 ms, ~1.15 days) to move more than the low timestamp byte, so
     // a byte-order mistake in the encoder breaks the sort rather than
@@ -31,6 +26,30 @@ describe('uuidv7', () => {
     nowSpy.mockRestore();
 
     expect([...ids].sort()).toEqual(ids);
+  });
+
+  it('counts on within a millisecond, and when the clock steps back', () => {
+    // Rows written in one transaction share `created_at`; read in `created_at, id`
+    // order they came back in the ids' random order (an authority order's events).
+    // Ahead of every id this process made before: the counting is per process.
+    let now = Date.now() + 60_000;
+    const nowSpy = jest.spyOn(Date, 'now');
+    nowSpy.mockImplementation(() => now);
+    const same = Array.from({ length: 1000 }, () => uuidv7());
+    now -= 5_000; // an NTP step back
+    const after = Array.from({ length: 10 }, () => uuidv7());
+    now += 10_000;
+    const later = uuidv7();
+    nowSpy.mockRestore();
+
+    const ids = [...same, ...after, later];
+    expect([...ids].sort()).toEqual(ids);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids)
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    // The step back keeps the last millisecond; the clock moving on takes its own.
+    expect(after[0].slice(0, 13)).toBe(same[0].slice(0, 13));
+    expect(later.slice(0, 13)).not.toBe(same[0].slice(0, 13));
   });
 
   it('accepts its own output as a live entity id', () => {

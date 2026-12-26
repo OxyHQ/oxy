@@ -1,5 +1,16 @@
 # Changelog: `@oxy.so/db`
 
+## 1.9.1
+
+### `uuidv7()` is monotonic within a process
+
+An id made in the same millisecond as the one before (or after the clock stepped back) keeps that
+millisecond and takes the previous id's random part plus a random step (RFC 9562 section 6.2,
+method 2), so every `generatedId()` sorts after the ones its process made before. Rows written in
+one transaction share `created_at`, and a log read in `created_at, id` order came back in the ids'
+random order: oxy's authority-order events (`received`, `acknowledged`, `pending_verification`,
+`legal_notified`) failed their test now and then. Same format, same columns.
+
 ## 1.9.0
 
 ### drizzle-orm from `@oxy.so/db/drizzle`

@@ -213,6 +213,11 @@ export interface User {
   /** Allow sharing this user's content on the fediverse. Defaults to true. */
   fediverseSharing?: boolean;
   /**
+   * Whether the account is private (its lock), on another account's public profile. Absent means not
+   * known, never public.
+   */
+  isPrivateAccount?: boolean;
+  /**
    * Derived from `kind === 'bot'` (the SOLE definition), NOT from `type`.
    */
   isAgent?: boolean;

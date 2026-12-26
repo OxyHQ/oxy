@@ -295,6 +295,13 @@ export const userResponseSchema = z
      */
     character: avatarCharacterSchema.optional(),
     /**
+     * Whether the account is private (its lock). Public and derived, like `fediverseSharing`: people
+     * already see the lock on its profile. Present on public profile DTOs whose read carried the
+     * setting (`GET /profiles/username/:username` among them); ABSENT means not known, never public,
+     * so a consumer that indexes a profile reads only `false` as public.
+     */
+    isPrivateAccount: z.boolean().optional(),
+    /**
      * The authenticated viewer's relationship to this profile. Present ONLY
      * on single-profile fetches (`GET /profiles/username/:username`,
      * `GET /users/:userId`) when the request is authenticated; OMITTED for

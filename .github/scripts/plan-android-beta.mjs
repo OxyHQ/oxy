@@ -19,6 +19,10 @@
 //   UPSTREAM     the repositories beside it, space-separated `Repo@line:path,path` (no paths: the whole repository)
 //   NOTES_EN, NOTES_ES   a dispatch's own "What's new" (empty: generated)
 //   FIRST_NOTES_EN, FIRST_NOTES_ES   the "What's new" of an app's first native release (empty: generated)
+//   AUTOMATIC_AFTER_PRODUCTION   `true`: an automatic run waits until a `<TAG_PREFIX>-v*` GitHub release is a production one
+//                (not a prerelease: android-release.yml marks a production release so, and a promotion to production marks the
+//                promoted build's), so an app whose first builds go to a testing track (an owner's check before a cutover)
+//                makes no automatic release before one of them is promoted: the promotion turns them on, nothing to flip.
 //   GH_TOKEN, GITHUB_REPOSITORY, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
 
 import { execFileSync } from 'node:child_process';
@@ -72,6 +76,20 @@ export function heldByInterval({ dispatched, tag, publishedAt, now }) {
     `the last release, ${tag}, went out ${hours} h ago (${published.toISOString()}); automatic releases go out at most once every ` +
     `${RELEASE_INTERVAL_HOURS} h, so the next one can go out from ${next.toISOString()}, with everything merged until then. ` +
     'An urgent release is a dispatch (Run workflow), which releases now.'
+  );
+}
+
+/**
+ * Why an automatic run must wait for a production release, or undefined: with `wait` (AUTOMATIC_AFTER_PRODUCTION), until one of
+ * `releases` (`{ tagName, isPrerelease }`) of `prefix` is not a prerelease. A dispatch is never held.
+ */
+export function heldUntilProduction({ dispatched, wait, releases, prefix }) {
+  if (dispatched || !wait) return undefined;
+  const ours = releases.filter((release) => release.tagName.startsWith(`${prefix}-v`));
+  if (ours.some((release) => !release.isPrerelease)) return undefined;
+  return (
+    `no ${prefix}-v* release is a production one yet (${ours.length} on testing tracks); automatic releases start once one is ` +
+    'promoted to production (promote-version-code) or released there. An urgent release is a dispatch (Run workflow).'
   );
 }
 
@@ -234,6 +252,16 @@ function main() {
     return stop(
       `no ${prefix}-v* release yet; an app's first native release is dispatched by hand.`,
     );
+  const waiting = heldUntilProduction({
+    dispatched,
+    wait: env.AUTOMATIC_AFTER_PRODUCTION === 'true',
+    releases:
+      env.AUTOMATIC_AFTER_PRODUCTION === 'true' && !dispatched
+        ? gh('release', 'list', '--limit', '200', '--json', 'tagName,isPrerelease')
+        : [],
+    prefix,
+  });
+  if (waiting) return stop(waiting);
   const version = nextVersion(configured, last);
 
   let subjects = [];

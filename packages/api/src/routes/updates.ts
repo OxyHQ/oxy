@@ -21,6 +21,7 @@ import { rateLimit } from '../middleware/rateLimiter';
 import { hashedIpKey } from '../utils/ipKey';
 import { asyncHandler } from '../utils/asyncHandler';
 import { logger } from '../utils/logger';
+import { countUpdateCheck } from '../services/updates/checkCounts.service';
 import { getDb } from '../config/postgres';
 import { applicationCredentials, applications } from '../db/schema';
 import { isCredentialUsable } from '../utils/credentialUsability';
@@ -121,6 +122,13 @@ router.get(
     if (!applicationId) {
       return res.status(404).json({ error: 'Unknown application client id.' });
     }
+
+    // Counted (a counter, never a log: `checkCounts.service.ts`), without delaying the answer.
+    countUpdateCheck({
+      applicationId,
+      runtimeVersion,
+      currentUpdateId: singleHeader(req, 'expo-current-update-id'),
+    });
 
     const input: ManifestRequest = {
       applicationId,

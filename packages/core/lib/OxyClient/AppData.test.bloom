@@ -1,0 +1,36 @@
+import OxyCore
+import OxyClient
+
+test("a namespace and a key are one to 64 of a-z, 0-9, - and _, checked before any request") {
+  #expect(appDataIdentifierValid("course_progress-2"))
+  #expect(!appDataIdentifierValid(""))
+  #expect(!appDataIdentifierValid("Course"))
+  #expect(!appDataIdentifierValid("a/b"))
+  #expect(!appDataIdentifierValid(Array(repeating: "a", count: 65).joined("")))
+  #expect(try appDataPath("gemies", "last-chat") == "/users/me/app-data/gemies/last-chat")
+  #expect(try appDataNamespacePath("gemies") == "/users/me/app-data/gemies")
+  do {
+    _ = try appDataPath("gemies", "Last")
+    #expect(false)
+  } catch let invalid as AppDataIdentifierInvalid {
+    #expect(invalid == AppDataIdentifierInvalid(field: "key", value: "Last"))
+  }
+}
+
+test("a value, none when nothing is stored, the entries of a namespace, and a refusal throws") {
+  let stored = AuthReply.answered(status: 200, json: try JSON.parse("{\"value\":{\"step\":3}}"), retryAfterSeconds: none)
+  #expect(try appDataValue(stored)?["step"]?.int == 3)
+  let nothing = AuthReply.answered(status: 200, json: try JSON.parse("{\"value\":null}"), retryAfterSeconds: none)
+  #expect(try appDataValue(nothing) == none)
+  let list = AuthReply.answered(status: 200, json: try JSON.parse("{\"entries\":{\"a\":1,\"b\":\"x\"}}"), retryAfterSeconds: none)
+  let entries = try appDataEntries(list)
+  #expect(entries.keys.sorted() == ["a", "b"])
+  #expect(try appDataEntries(AuthReply.answered(status: 200, json: try JSON.parse("{}"), retryAfterSeconds: none)).isEmpty)
+  do {
+    _ = try appDataValue(AuthReply.answered(status: 401, json: none, retryAfterSeconds: none))
+    #expect(false)
+  } catch {
+    #expect(true)
+  }
+  #expect(appDataBody(String.encode("x"))["value"]?.string == "x")
+}

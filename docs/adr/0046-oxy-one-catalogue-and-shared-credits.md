@@ -2,6 +2,8 @@
 
 Status: product direction accepted by Nate on 2026-10-17; commercial rollout pending.
 
+Superseded in part by [ADR 0076](0076-peable-is-the-commerce-platform-oxy-keeps-identity.md): the product-access ledger as the access answer, the oxy-infra catalogue and oxy-held orders and credits move to Peable (Peable ADR 0027); they stay in force until its migration phases move each reader, and are deleted in its phase 6.
+
 ## Decision
 
 The `/one` catalogue in the Website repository supplies Oxy One's personal,

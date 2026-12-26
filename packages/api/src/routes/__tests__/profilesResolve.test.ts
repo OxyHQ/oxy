@@ -391,6 +391,7 @@ describe('GET /profiles/resolve — wire shape', () => {
       kind: 'personal',
       isFederated: true,
       fediverseSharing: true,
+      isPrivateAccount: false,
       _count: { followers: 0, following: 0 },
       // No ethos snapshot: the account has no ledger entries, so 0.
       ethosTotal: 0,

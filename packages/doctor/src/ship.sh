@@ -13,6 +13,8 @@
 #
 # 1. Refuses a dirty tree or a HEAD that adds nothing to origin/main; rebases onto a newer origin/main
 #    (stops, changing nothing, when that conflicts).
+#    A pull request on the branch that is already in the merge queue is never pushed to (GitHub refuses it): at this HEAD the run
+#    only waits on it (step 5, or exit 0 without --wait); at another HEAD it stops, exit 1, nothing rebased or pushed.
 # 2. Pushes HEAD to the branch: the pre-push hook runs its gates as for any push (never skip it).
 # 3. Opens the pull request against main (the commits' messages are its body) and turns auto-merge on.
 # 4. Polls the base's required checks (its rules) on the pull request and, once they all pass, enqueues it itself
@@ -128,58 +130,83 @@ if [[ -z "$(git rev-list "$upstream..HEAD")" ]]; then
   say "HEAD adds nothing to $upstream; nothing to ship."
   exit 2
 fi
-if ! git merge-base --is-ancestor "$upstream" HEAD; then
-  say "rebasing onto ${upstream}…"
-  if ! git rebase --quiet "$upstream"; then
-    git rebase --abort || true
-    say "the rebase onto $upstream conflicts; resolve it by hand (nothing was changed)."
-    exit 1
-  fi
-fi
-
 [[ -n "$title" ]] || title="$(git log -1 --format=%s HEAD)"
 if [[ -z "$branch" ]]; then
   slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | tr -s '-' | cut -c1-40 | sed 's/^-//; s/-$//')"
   branch="ship/$(git rev-parse --short=8 HEAD)-${slug:-change}"
 fi
 
-say "pushing $(git rev-list --count "$upstream..HEAD") commit(s) to $branch (the pre-push hook runs)…"
-# The ship branch is this worktree's alone: a second run after an amend replaces it.
-retry git push --quiet --force "$remote" "HEAD:refs/heads/$branch"
-
-body="$(mktemp "${TMPDIR:-/tmp}/ship-body.XXXXXX")"
-trap 'rm -f "$body" "$body.log" "$body.err"' EXIT
-# The commits' messages, or only their subjects past 20 commits; GitHub takes at most 65536 characters.
-if (($(git rev-list --count --no-merges "$upstream..HEAD") > 20)); then
-  git log --reverse --no-merges --format='- %s' "$upstream..HEAD" >"$body.log"
-else
-  git log --reverse --no-merges --format='### %s%n%n%b' "$upstream..HEAD" >"$body.log"
-fi
-{
-  head -c 60000 "$body.log"
-  printf '\n\nShipped with oxy-queue (@oxy.so/doctor): through the merge queue.\n'
-} >"$body"
-rm -f "$body.log"
-# A second run on the same branch (after a fix) reuses its open pull request.
-number="$(retry gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty')"
-if [[ -n "$number" ]]; then
-  url="https://github.com/$repo/pull/$number"
-else
-  if url="$(retry gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body-file "$body" 2>"$body.err")"; then
-    number="${url##*/}"
-  else
-    # A create GitHub answered with a timeout may have opened it all the same.
-    number="$(retry gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty' || true)"
-    if [[ -z "$number" ]]; then
-      cat "$body.err" >&2
-      say "could not open the pull request; $branch is pushed."
+# --- already queued ---
+# A pull request already in the merge queue is never pushed to: GitHub refuses a push to its branch while the queue holds it
+# ("protected branch hook declined", Bloom #2268, 2026-12-17), and a new head would drop it from the queue. At this HEAD it is
+# only waited on (nothing is rebased or pushed); at another HEAD this stops before rebasing or pushing anything.
+already_queued=false
+open_pr="$(retry gh pr list --repo "$repo" --head "$branch" --state open --json number,headRefOid \
+  --jq '.[0] // empty | "\(.number) \(.headRefOid)"')"
+if [[ -n "$open_pr" ]]; then
+  read -r number queued_head <<<"$open_pr"
+  in_queue="$(retry gh api graphql -f query="{repository(owner:\"${repo%%/*}\",name:\"${repo##*/}\"){pullRequest(number:$number){isInMergeQueue}}}" \
+    --jq .data.repository.pullRequest.isInMergeQueue)"
+  if [[ "$in_queue" == true ]]; then
+    if [[ "$queued_head" == "$(git rev-parse HEAD)" ]]; then
+      say "#$number is already in the merge queue at this HEAD; nothing to push."
+      already_queued=true
+    else
+      say "#$number is already in the merge queue with ${queued_head:0:10}, not this HEAD ($(git rev-parse --short=10 HEAD)): GitHub refuses a push to $branch while it is queued, so nothing was pushed. Wait until the queue merges or removes it, then run again."
       exit 1
     fi
-    url="https://github.com/$repo/pull/$number"
   fi
 fi
-retry gh pr merge "$number" --repo "$repo" --auto >/dev/null 2>&1 || retry gh pr merge "$number" --repo "$repo" --auto --squash >/dev/null
-say "pull request #$number ($url): auto-merge on, it joins the queue once its checks pass."
+# --- end already queued ---
+
+if ! $already_queued; then
+  if ! git merge-base --is-ancestor "$upstream" HEAD; then
+    say "rebasing onto ${upstream}…"
+    if ! git rebase --quiet "$upstream"; then
+      git rebase --abort || true
+      say "the rebase onto $upstream conflicts; resolve it by hand (nothing was changed)."
+      exit 1
+    fi
+  fi
+
+  say "pushing $(git rev-list --count "$upstream..HEAD") commit(s) to $branch (the pre-push hook runs)…"
+  # The ship branch is this worktree's alone: a second run after an amend replaces it.
+  retry git push --quiet --force "$remote" "HEAD:refs/heads/$branch"
+
+  body="$(mktemp "${TMPDIR:-/tmp}/ship-body.XXXXXX")"
+  trap 'rm -f "$body" "$body.log" "$body.err"' EXIT
+  # The commits' messages, or only their subjects past 20 commits; GitHub takes at most 65536 characters.
+  if (($(git rev-list --count --no-merges "$upstream..HEAD") > 20)); then
+    git log --reverse --no-merges --format='- %s' "$upstream..HEAD" >"$body.log"
+  else
+    git log --reverse --no-merges --format='### %s%n%n%b' "$upstream..HEAD" >"$body.log"
+  fi
+  {
+    head -c 60000 "$body.log"
+    printf '\n\nShipped with oxy-queue (@oxy.so/doctor): through the merge queue.\n'
+  } >"$body"
+  rm -f "$body.log"
+  # A second run on the same branch (after a fix) reuses its open pull request.
+  number="$(retry gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty')"
+  if [[ -n "$number" ]]; then
+    url="https://github.com/$repo/pull/$number"
+  else
+    if url="$(retry gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body-file "$body" 2>"$body.err")"; then
+      number="${url##*/}"
+    else
+      # A create GitHub answered with a timeout may have opened it all the same.
+      number="$(retry gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty' || true)"
+      if [[ -z "$number" ]]; then
+        cat "$body.err" >&2
+        say "could not open the pull request; $branch is pushed."
+        exit 1
+      fi
+      url="https://github.com/$repo/pull/$number"
+    fi
+  fi
+  retry gh pr merge "$number" --repo "$repo" --auto >/dev/null 2>&1 || retry gh pr merge "$number" --repo "$repo" --auto --squash >/dev/null
+  say "pull request #$number ($url): auto-merge on, it joins the queue once its checks pass."
+fi
 echo "$number"
 
 $no_wait && exit 0
@@ -190,7 +217,7 @@ if ! required="$(retry gh api "repos/$repo/rules/branches/$base" \
   say "cannot read $base's required checks; #$number keeps auto-merge."
   exit 3
 fi
-was_queued=false
+was_queued=$already_queued
 enqueued=false
 missing=0
 # When this run began: a removal from the queue after it (a failed group, a person's removal) ends it, never a re-enqueue.

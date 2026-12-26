@@ -4,6 +4,10 @@ import {
   firstPartyDelegationActivity,
   FIRST_PARTY_DELEGATION_ACTIVITY_RETENTION_SECONDS,
 } from './schema/firstPartyDelegationActivity';
+import {
+  updateCheckCounts,
+  UPDATE_CHECK_COUNT_RETENTION_SECONDS,
+} from './schema/updateCheckCounts';
 /**
  * Expiry Sweep Registry — row expiry for this schema
  *
@@ -171,6 +175,13 @@ export const EXPIRY_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
  * entry here is never swept.
  */
 export const EXPIRY_SWEEP_TARGETS: readonly ExpirySweepTarget[] = [
+  {
+    table: updateCheckCounts,
+    column: updateCheckCounts.lastAt,
+    retentionSeconds: UPDATE_CHECK_COUNT_RETENTION_SECONDS,
+    reason:
+      'Oxy Updates manifest checks per app, runtime, update and day: kept 90 days to follow a rollout to its end; a day still being counted is never this old.',
+  },
   {
     table: firstPartyDelegationActivity,
     column: firstPartyDelegationActivity.lastAt,

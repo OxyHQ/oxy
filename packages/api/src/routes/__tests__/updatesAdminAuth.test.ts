@@ -67,6 +67,8 @@ import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { users } from '../../db/schema/users';
 import adminRouter from '../updatesAdmin';
+import { GEMIES_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
+import { recordUpdateCheck } from '../../services/updates/checkCounts.service';
 import { errorHandler } from '../../middleware/errorHandler';
 import {
   resolveEffectivePermissions,
@@ -299,6 +301,149 @@ describe('user-bearer authorization', () => {
     const deleted = await application('deleted');
     const { status } = await post(server, '/updates/v1/updates', createBody(deleted.applicationId));
     expect(status).toBe(404);
+    expect(mockCreateUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('the check counts (GET /check-counts)', () => {
+  beforeEach(() => {
+    mockVerify.mockReturnValue({ ok: false, reason: 'not_service' });
+    mockAuthMiddleware.mockImplementation(
+      (req: express.Request, _res: express.Response, next: () => void) => {
+        (req as express.Request & { user?: unknown }).user = { _id: { toString: () => 'user1' } };
+        (req as express.Request & { sessionId?: string }).sessionId = 'validated-session-user1';
+        next();
+      },
+    );
+  });
+
+  async function get(path: string): Promise<{ status: number; body: Record<string, unknown> }> {
+    const address = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+      headers: { authorization: 'Bearer token' },
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : {} };
+  }
+
+  const access = (role: AccountRole) => ({
+    role,
+    permissions: resolveEffectivePermissions(role, [], []),
+    source: 'direct' as const,
+    membership: null,
+  });
+
+  test('the owning account’s owner reads its app’s counts, and only its app’s', async () => {
+    const updateId = randomUUID();
+    await recordUpdateCheck({
+      applicationId: appId,
+      runtimeVersion: '1.3.0',
+      currentUpdateId: updateId,
+    });
+    await recordUpdateCheck({
+      applicationId: appId,
+      runtimeVersion: '1.3.0',
+      currentUpdateId: updateId,
+    });
+    const other = await application();
+    await recordUpdateCheck({
+      applicationId: other.applicationId,
+      runtimeVersion: '1.3.0',
+      currentUpdateId: updateId,
+    });
+    mockResolveAccess.mockResolvedValue(access('owner'));
+
+    const { status, body } = await get(`/updates/v1/check-counts?applicationId=${appId}`);
+
+    expect(status).toBe(200);
+    const today = new Date().toISOString().slice(0, 10);
+    expect((body.data as { counts: unknown[] }).counts).toEqual([
+      { day: today, runtimeVersion: '1.3.0', updateId, count: 2 },
+    ]);
+    expect(mockResolveAccess).toHaveBeenCalledWith(
+      'user1',
+      ownerAccountId,
+      'validated-session-user1',
+    );
+  });
+
+  test('a viewer of the owning account (no updates:manage) → 403', async () => {
+    mockResolveAccess.mockResolvedValue(access('viewer'));
+    const { status } = await get(`/updates/v1/check-counts?applicationId=${appId}`);
+    expect(status).toBe(403);
+  });
+
+  test('no access to the owning account → 403', async () => {
+    mockResolveAccess.mockResolvedValue(null);
+    const { status } = await get(`/updates/v1/check-counts?applicationId=${appId}`);
+    expect(status).toBe(403);
+  });
+});
+
+describe('a first-party sibling reading the check counts', () => {
+  /** A registry application (Gemies'), owned by `ownerId`. */
+  async function registryApp(ownerId: string): Promise<string> {
+    await getDb()
+      .insert(applications)
+      .values({
+        id: GEMIES_APPLICATION_ID,
+        name: `Sibling ${randomUUID()}`,
+        ownerAccountId: ownerId,
+      })
+      .onConflictDoUpdate({
+        target: applications.id,
+        set: { ownerAccountId: ownerId, status: 'active' },
+      });
+    return GEMIES_APPLICATION_ID;
+  }
+
+  function tokenOf(readerAppId: string): void {
+    mockVerify.mockReturnValue({
+      ok: true,
+      payload: {
+        type: 'service',
+        appId: readerAppId,
+        appName: 'x',
+        credentialId: 'c',
+        scopes: ['updates:publish'],
+      },
+    });
+  }
+
+  async function read(applicationId: string): Promise<number> {
+    const address = server.address() as AddressInfo;
+    const res = await fetch(
+      `http://127.0.0.1:${address.port}/updates/v1/check-counts?applicationId=${applicationId}`,
+      { headers: { authorization: 'Bearer token' } },
+    );
+    return res.status;
+  }
+
+  test('reads an application its own owner also owns', async () => {
+    tokenOf(await registryApp(ownerAccountId));
+    expect(await read(appId)).toBe(200);
+    expect(mockResolveAccess).not.toHaveBeenCalled();
+  });
+
+  test('an application another account owns → 403', async () => {
+    const other = await application();
+    tokenOf(await registryApp(other.ownerAccountId));
+    expect(await read(appId)).toBe(403);
+  });
+
+  test('an application outside the registry, even with the same owner → 403', async () => {
+    const [outsider] = await getDb()
+      .insert(applications)
+      .values({ name: `Outsider ${randomUUID()}`, ownerAccountId })
+      .returning({ id: applications.id });
+    tokenOf(outsider.id);
+    expect(await read(appId)).toBe(403);
+  });
+
+  test('the sibling still cannot publish to it', async () => {
+    tokenOf(await registryApp(ownerAccountId));
+    const { status } = await post(server, '/updates/v1/updates', createBody(appId));
+    expect(status).toBe(403);
     expect(mockCreateUpdate).not.toHaveBeenCalled();
   });
 });

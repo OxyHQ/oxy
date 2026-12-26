@@ -1,0 +1,42 @@
+import OxyCore
+import OxyClient
+
+test("a handle is asked for in its one form: no @ in front, lowercase; a blank one is none") {
+  #expect(profileHandle(" @Ana ") == "ana")
+  #expect(profileHandle("Ana@Mastodon.Social") == "ana@mastodon.social")
+  #expect(profileHandle("@") == none)
+  #expect(profileHandle("  ") == none)
+  #expect(profileByUsernamePath("@ana") == "/profiles/username/ana")
+  #expect(profileByUsernamePath("ana@mastodon.social") == "/profiles/username/ana%40mastodon.social")
+  #expect(profileByUsernameKey("@Ana") == profileByUsernameKey("ana"))
+}
+
+test("a profile, nobody on a 404 or a 400, and failed for the rest") {
+  let ok = AuthReply.answered(status: 200, json: try JSON.parse("{\"id\":\"a\",\"username\":\"ana\"}"), retryAfterSeconds: none)
+  #expect(profileByUsernameResult(ok) == ProfileByUsername.found(readUser(try JSON.parse("{\"id\":\"a\",\"username\":\"ana\"}"))!))
+  #expect(profileByUsernameResult(AuthReply.answered(status: 404, json: none, retryAfterSeconds: none)) == ProfileByUsername.notFound)
+  #expect(profileByUsernameResult(AuthReply.answered(status: 400, json: none, retryAfterSeconds: none)) == ProfileByUsername.notFound)
+  #expect(profileByUsernameResult(AuthReply.answered(status: 429, json: none, retryAfterSeconds: 2.0)) == ProfileByUsername.failed)
+  #expect(profileByUsernameResult(AuthReply.answered(status: 503, json: none, retryAfterSeconds: none)) == ProfileByUsername.failed)
+  #expect(profileByUsernameResult(AuthReply.unreachable) == ProfileByUsername.failed)
+}
+
+test("a handle that is none sends nothing") {
+  var sent: [String] = []
+  let answer = await profileByUsernameWith(" @ ") { path in
+    sent.append(path)
+    return AuthReply.unreachable
+  }
+  #expect(answer == ProfileByUsername.notFound)
+  #expect(sent.isEmpty)
+  let found = await profileByUsernameWith("@Ana") { path in
+    sent.append(path)
+    return AuthReply.answered(status: 200, json: try! JSON.parse("{\"data\":{\"id\":\"a\"}}"), retryAfterSeconds: none)
+  }
+  #expect(sent == ["/profiles/username/ana"])
+  if case .found(let user) = found {
+    #expect(user.id == "a")
+  } else {
+    #expect(false)
+  }
+}

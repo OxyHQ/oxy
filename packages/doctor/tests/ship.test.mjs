@@ -4,7 +4,8 @@
 // UTF-8 locale itself.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'bun:test';
 
@@ -160,4 +161,84 @@ test('a pull request the queue removed since the run began is never enqueued aga
   const enqueue = loop.indexOf('enqueuePullRequest(input');
   assert.ok(removal > 0 && enqueue > removal, 'the removal check comes before the enqueue');
   assert.match(loop, /was removed from the queue[^\n]*\n\s*exit 1/);
+});
+
+// A pull request already in the merge queue is never pushed to: GitHub refuses it ("protected branch hook declined", Bloom #2268),
+// so a run whose branch is queued waits on it at the same HEAD and stops, pushing nothing, at another. A real repository and
+// remote, with a fake gh that reports the branch's pull request as queued at a given head.
+const runQueued = (queuedHead) => {
+  const dir = mkdtempSync(join(tmpdir(), 'oxy-queue-queued-'));
+  const git = (...args) => spawnSync('git', args, { cwd: join(dir, 'work'), encoding: 'utf8' });
+  try {
+    spawnSync('git', ['init', '-q', '--bare', '-b', 'main', join(dir, 'remote.git')]);
+    spawnSync('git', ['clone', '-q', join(dir, 'remote.git'), join(dir, 'work')]);
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base');
+    git('push', '-q', 'origin', 'HEAD:main');
+    git(
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'change',
+    );
+    const head = git('rev-parse', 'HEAD').stdout.trim();
+    const bin = join(dir, 'bin');
+    spawnSync('mkdir', [bin]);
+    writeFileSync(
+      join(bin, 'gh'),
+      `#!/usr/bin/env bash
+case "$1 $2" in
+  "pr list") echo "7 ${queuedHead === 'head' ? head : '0123456789abcdef0123456789abcdef01234567'}" ;;
+  "api graphql") echo true ;;
+  "api repos/"*) echo "CI complete" ;;
+  "pr view") echo "OPEN  auto" ;;
+  *) echo "unexpected gh $*" >&2; exit 9 ;;
+esac
+`,
+    );
+    chmodSync(join(bin, 'gh'), 0o755);
+    const run = spawnSync('bash', [ship, '--branch', 'ship/queued'], {
+      cwd: join(dir, 'work'),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        SHIP_REPO: 'OxyHQ/Example',
+        SHIP_RETRY_SECONDS: '0',
+      },
+    });
+    const pushed = spawnSync(
+      'git',
+      ['--git-dir', join(dir, 'remote.git'), 'branch', '--list', 'ship/queued'],
+      {
+        encoding: 'utf8',
+      },
+    ).stdout.trim();
+    return { status: run.status, stdout: run.stdout, stderr: run.stderr, pushed };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('a pull request already in the queue at this HEAD is waited on, never pushed to', () => {
+  const r = runQueued('head');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /#7 is already in the merge queue at this HEAD; nothing to push/);
+  assert.equal(r.stdout, '7\n');
+  assert.equal(r.pushed, '', 'nothing was pushed');
+});
+
+test('a pull request already in the queue at another HEAD stops the run before it pushes', () => {
+  const r = runQueued('other');
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(
+    r.stderr,
+    /#7 is already in the merge queue with 0123456789[^\n]*nothing was pushed/,
+  );
+  assert.doesNotMatch(r.stderr, /pushing/);
+  assert.equal(r.pushed, '', 'nothing was pushed');
 });

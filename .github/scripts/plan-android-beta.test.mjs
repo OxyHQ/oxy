@@ -5,6 +5,7 @@ import {
   builtWith,
   heldByInterval,
   heldByNoChange,
+  heldUntilProduction,
   RELEASE_INTERVAL_HOURS,
   lastReleased,
   nextVersion,
@@ -153,4 +154,51 @@ test('an automatic run releases only when something the app is built from change
   assert.equal(heldByNoChange({ dispatched: false, tag, changes: 3, moved: [] }), undefined);
   assert.equal(heldByNoChange({ dispatched: false, tag, changes: 0, moved: ['Bloom'] }), undefined);
   assert.equal(heldByNoChange({ dispatched: true, tag, changes: 0, moved: [] }), undefined);
+});
+
+test('with AUTOMATIC_AFTER_PRODUCTION an automatic run waits for a production release of its prefix', () => {
+  const testing = [
+    { tagName: 'android-native-v1.3.0', isPrerelease: true },
+    { tagName: 'android-v1.2.0', isPrerelease: false },
+  ];
+  const held = heldUntilProduction({
+    dispatched: false,
+    wait: true,
+    releases: testing,
+    prefix: 'android-native',
+  });
+  assert.match(
+    held,
+    /no android-native-v\* release is a production one yet \(1 on testing tracks\)/,
+  );
+  // The promotion marks the build's release a production one: automatic runs start by themselves.
+  const promoted = [{ tagName: 'android-native-v1.3.0', isPrerelease: false }, ...testing.slice(1)];
+  assert.equal(
+    heldUntilProduction({
+      dispatched: false,
+      wait: true,
+      releases: promoted,
+      prefix: 'android-native',
+    }),
+    undefined,
+  );
+  // A dispatch is never held, and without the setting nothing changes for the apps that release straight to a track.
+  assert.equal(
+    heldUntilProduction({
+      dispatched: true,
+      wait: true,
+      releases: testing,
+      prefix: 'android-native',
+    }),
+    undefined,
+  );
+  assert.equal(
+    heldUntilProduction({
+      dispatched: false,
+      wait: false,
+      releases: testing,
+      prefix: 'android-native',
+    }),
+    undefined,
+  );
 });
