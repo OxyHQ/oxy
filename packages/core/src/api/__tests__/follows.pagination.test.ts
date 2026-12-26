@@ -229,13 +229,13 @@ describe('follow-graph pagination and ordering', () => {
 
       // Prefix invalidation is what makes this page/sort agnostic — an exact-key
       // clear would only bust the single variant the caller happened to read.
-      expect(invalidateSpy.mock.calls[0][0].prefixes).toEqual(
-        expect.arrayContaining([
-          'GET:/users/target-1/followers',
-          'GET:/users/target-1/mutuals',
-          'GET:/users/me/following',
-        ]),
+      const { prefixes, matching } = invalidateSpy.mock.calls[0][0];
+      expect(prefixes).toEqual(
+        expect.arrayContaining(['GET:/users/target-1/followers', 'GET:/users/me/following']),
       );
+      // "Followers you know" goes on every profile, so by pattern, not by prefix.
+      expect(matching?.('GET:/users/target-1/mutuals id=me')).toBe(true);
+      expect(matching?.('GET:/users/target-1/mutuals:{"limit":5} id=me')).toBe(true);
       invalidateSpy.mockRestore();
     });
 

@@ -177,3 +177,102 @@ describe('follow-status cache invalidation', () => {
     invalidateSpy.mockRestore();
   });
 });
+
+/**
+ * Every follow write changes the viewer's graph, so it must also drop the reads
+ * computed FROM that graph: `/users/mutual-ids`, `/users/follows-of-follows-ids`
+ * and the "followers you know" of ANY profile, not only of the written user.
+ */
+describe('viewer-graph reads after a follow write', () => {
+  let originalFetch: typeof globalThis.fetch;
+  let oxy: OxyServices;
+  /** GETs that reached the network, as `path?query`. */
+  let reads: string[];
+  /** When set, a GET waits on it before answering. */
+  let gate: Promise<void> | null;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+    reads = [];
+    gate = null;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if ((init?.method ?? 'GET') !== 'GET') return jsonResponse({ message: 'ok', results: [] });
+      reads.push(`${url.pathname}${url.search}`);
+      if (gate) await gate;
+      return /\/(mutuals|followers|following)$/.test(url.pathname)
+        ? new Response(
+            JSON.stringify({
+              data: [],
+              pagination: { total: 0, limit: 50, offset: 0, hasMore: false },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        : jsonResponse(['b']);
+    }) as typeof globalThis.fetch;
+    oxy = new OxyServices({ baseURL: 'http://test.invalid' });
+    oxy.http.setTokens(makeJwt({ userId: 'me' }));
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const graphReads: [string, () => Promise<unknown>][] = [
+    ['mutualIds()', () => oxy.follows.mutualIds()],
+    ['mutualIds({ limit })', () => oxy.follows.mutualIds({ limit: 5 })],
+    ['followsOfFollowsIds()', () => oxy.follows.followsOfFollowsIds()],
+    ['followsOfFollowsIds({ limit })', () => oxy.follows.followsOfFollowsIds({ limit: 5 })],
+    ['mutuals(other)', () => oxy.follows.mutuals('other')],
+    ['mutuals(other, { limit })', () => oxy.follows.mutuals('other', { limit: 5 })],
+  ];
+  const writes: [string, () => Promise<unknown>][] = [
+    ['follow', () => oxy.follows.follow('b')],
+    ['unfollow', () => oxy.follows.unfollow('b')],
+    ['followMany', () => oxy.follows.followMany(['b'])],
+    ['unfollowMany', () => oxy.follows.unfollowMany(['b'])],
+  ];
+
+  describe.each(writes)('%s', (_write, write) => {
+    it.each(graphReads)('refetches %s', async (_read, read) => {
+      await read();
+      await read();
+      expect(reads).toHaveLength(1);
+
+      await write();
+      await read();
+
+      expect(reads).toHaveLength(2);
+      expect(reads[1]).toBe(reads[0]);
+    });
+  });
+
+  it.each(graphReads)(
+    'a %s in flight across the write does not refill the cache',
+    async (_r, read) => {
+      let open = (): void => undefined;
+      gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      const early = read();
+      while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+
+      await oxy.follows.unfollow('b');
+      open();
+      await early;
+      await read();
+
+      expect(reads).toHaveLength(2);
+    },
+  );
+
+  it("keeps another profile's own followers and following, which the write did not change", async () => {
+    await oxy.follows.followers('other');
+    await oxy.follows.following('other');
+    await oxy.follows.follow('b');
+    await oxy.follows.followers('other');
+    await oxy.follows.following('other');
+
+    expect(reads).toEqual(['/users/other/followers', '/users/other/following']);
+  });
+});

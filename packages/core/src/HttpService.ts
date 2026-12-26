@@ -2218,7 +2218,8 @@ export class HttpService {
 
   /**
    * Invalidate a set of LOGICAL keys (each with every identity-scoped variant,
-   * see `clearCacheEntry`) and key prefixes in ONE pass over the cache. A
+   * see `clearCacheEntry`), key prefixes, and keys a `matching` predicate picks
+   * (for a family no prefix isolates) in ONE pass over the cache. A
    * mutation touching many resources (a bulk follow) costs one scan, not one
    * per resource.
    * @returns Number of entries deleted
@@ -2226,11 +2227,13 @@ export class HttpService {
   invalidateCache({
     keys = [],
     prefixes = [],
+    matching,
   }: {
     keys?: readonly string[];
     prefixes?: readonly string[];
+    matching?: (storedKey: string) => boolean;
   }): number {
-    if (keys.length === 0 && prefixes.length === 0) return 0;
+    if (keys.length === 0 && prefixes.length === 0 && !matching) return 0;
     const exact = new Set(keys);
     const delim = HttpService.CACHE_IDENTITY_DELIM;
     const matches = (stored: string): boolean => {
@@ -2239,7 +2242,7 @@ export class HttpService {
       for (const prefix of prefixes) {
         if (stored.startsWith(prefix)) return true;
       }
-      return false;
+      return matching?.(stored) ?? false;
     };
     for (const [key, lease] of this.readLeases) {
       if (matches(key)) {
