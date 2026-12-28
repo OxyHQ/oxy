@@ -27,8 +27,8 @@
     "react-native-qrcode-svg": "catalog:",
     "react-native-safe-area-context": "catalog:",
     "react-native-svg": "catalog:",
-    "react-native-web": "^0.21.4",
-    "react-router-dom": "^7.18.7",
+    "react-native-web": "^0.22.0",
+    "react-router-dom": "^7.18.8",
     "tailwindcss": "^4.3.5",
     "zod": "catalog:"
   },

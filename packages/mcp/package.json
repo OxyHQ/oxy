@@ -45,7 +45,7 @@
     "lint": "biome lint --error-on-warnings ./src"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@oxy.so/contracts": "workspace:^",
     "zod": "catalog:"
   },
