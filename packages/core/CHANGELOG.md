@@ -1,6 +1,8 @@
 # Changelog — `@oxy.so/core`
 
-## Unreleased
+## 7.95.0
+
+Same `@oxy.so/contracts` (7.31.0).
 
 ### Added
 
