@@ -760,7 +760,7 @@ describe('what the edge is told', () => {
     const film = await publicFilm(owner, { segments: 2 });
     const path = `/assets/service/user-media/${film.id}/countries`;
     await send('PUT', path, { actingFor: owner, payload: { allowedCountries: ['US'] } });
-    const keys = (await keysOf(film, 2)).map((key) => key.replace(/^/, ''));
+    const keys = await keysOf(film, 2);
     expect([...mockPurged].sort()).toEqual(keys.map(urlOf).sort());
 
     // A new list changes every object: every edge copy goes again.
