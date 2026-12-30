@@ -220,6 +220,8 @@
     "ioredis": "6.1.1",
     "proxy-addr": "2.0.8",
     "source-map-js": "1.2.2",
+    "domutils": "4.1.2",
+    "parse5": "8.1.1",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-native": "catalog:",
