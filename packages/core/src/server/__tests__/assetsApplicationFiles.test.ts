@@ -731,6 +731,8 @@ describe('OxyServer.assets — the files of the account a service acts for', () 
       { allowedCountries: ['US', 'CA'] },
     ]);
     expect(serviceRequestSpy.mock.calls[0][3].headers).toEqual({ 'x-owner-user-id': 'account-1' });
+    // Above the 20 s the API may take to mark the objects before it answers.
+    expect(serviceRequestSpy.mock.calls[0][3].timeout).toBeGreaterThan(20_000);
 
     serviceRequestSpy.mockResolvedValueOnce({
       id: 'file 1',
@@ -756,5 +758,6 @@ describe('OxyServer.assets — the files of the account a service acts for', () 
       undefined,
     ]);
     expect(serviceRequestSpy.mock.calls[2][3].headers).toEqual({ 'x-owner-user-id': 'account-1' });
+    expect(serviceRequestSpy.mock.calls[2][3].timeout).toBeGreaterThan(20_000);
   });
 });

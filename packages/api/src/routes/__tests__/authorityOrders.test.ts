@@ -30,7 +30,7 @@ const mockS3 = {
       else next[name] = value;
     }
     mockMetadata.set(key, next);
-    return true;
+    return 'changed';
   }),
   uploadStream: jest.fn(async (key: string, body: Readable) => {
     const chunks: Buffer[] = [];

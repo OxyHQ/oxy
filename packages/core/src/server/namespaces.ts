@@ -138,6 +138,13 @@ const FEDERATED_DELETE_RESULTS: ReadonlySet<unknown> = new Set<ServiceFederatedM
 ]);
 /** Server-side cap of `POST /assets/service/app/import/batch`. */
 const SERVICE_IMPORT_BATCH_SIZE = 50;
+/**
+ * Limiting a file to countries marks its objects before answering, up to 20 s server-side
+ * (`APPLY_WAIT_MS` in the API): the per-attempt timeout stays above it, or the saved limit would
+ * come back as an error.
+ */
+const SERVICE_COUNTRIES_TIMEOUT_MS = 30_000;
+
 /** An import fetches a remote source (up to 60 s server-side): a longer per-attempt timeout. */
 const SERVICE_IMPORT_TIMEOUT_MS = 90_000;
 /** Server-side cap of one `PUT /assets/service/references/reconcile/:sessionId` page. */
@@ -1092,7 +1099,11 @@ export class ServerAssetsApi extends AssetsApi {
       'PUT',
       `/assets/service/user-media/${encodeURIComponent(fileId)}/countries`,
       { allowedCountries },
-      { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
+      {
+        headers: { 'x-owner-user-id': ownerUserId },
+        cache: false,
+        timeout: SERVICE_COUNTRIES_TIMEOUT_MS,
+      },
     );
   }
 
@@ -1106,7 +1117,11 @@ export class ServerAssetsApi extends AssetsApi {
       'DELETE',
       `/assets/service/user-media/${encodeURIComponent(fileId)}/countries`,
       undefined,
-      { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
+      {
+        headers: { 'x-owner-user-id': ownerUserId },
+        cache: false,
+        timeout: SERVICE_COUNTRIES_TIMEOUT_MS,
+      },
     );
   }
 

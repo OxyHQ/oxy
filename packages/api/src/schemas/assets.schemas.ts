@@ -1,5 +1,6 @@
 import { integerCheck, urlCheck, utf16MaxLength, utf16MinLength } from '@oxy.so/contracts';
 import { z } from 'zod';
+import { isCountryCode } from '../config/isoCountries';
 import { PLAY_SESSION_RENDITIONS } from '../db/schema/filePlaySessions';
 
 // Params with :id
@@ -38,7 +39,8 @@ export const updateVisibilitySchema = z.object({
 
 // PUT /assets/service/user-media/:id/countries
 // ISO 3166-1 alpha-2 codes, in any case; `XX` (unknown) and `T1` (Tor) are what Cloudflare answers for
-// a viewer it cannot place, not countries, and `*` is an authority's order, not an application's.
+// a viewer it cannot place, not countries, and `*` is an authority's order, not an application's. A code
+// that is not an assigned country (`UK`) would match no viewer and refuse them all, so it is refused here.
 export const setFileCountriesSchema = z.object({
   allowedCountries: z
     .array(
@@ -46,7 +48,10 @@ export const setFileCountriesSchema = z.object({
         .string()
         .regex(/^[A-Za-z]{2}$/, 'An ISO 3166-1 alpha-2 country code')
         .transform((code) => code.toUpperCase())
-        .refine((code) => code !== 'XX', 'XX is not a country'),
+        .refine(
+          isCountryCode,
+          'Not an assigned ISO 3166-1 alpha-2 country code (Great Britain is GB, not UK)',
+        ),
     )
     .min(1, 'Name at least one country; to hide a file from everyone, make it private')
     .max(60),

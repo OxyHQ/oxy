@@ -20,8 +20,9 @@ AFTER the cache lookup, so the edge copy (keyed by path alone) is never served t
 - **Fail closed.** An object carrying either marker is refused to a viewer whose country is unknown:
   no `cf` data, `XX` or Tor's `T1`. (Before this, a `geo-block` object was served to such a viewer.)
 - Both markers must permit the viewer.
-- What a restricted object answers to a viewer it does serve is `private` (`public` → `private`),
-  so no intermediary hands one country's copy to another. An unmarked object is served exactly as
+- What a restricted object answers to a viewer it does serve is `private`, at most an hour fresh and
+  never `immutable` (`restrictedCacheControl`), so no intermediary hands one country's copy to another
+  and a browser asks again within the hour. An unmarked object is served exactly as
   before: public, to everyone.
 - HLS: the playlists AND every segment carry the marker. Segments are not rendition rows; the
   playlist is their only record (`services/hlsPlaylist.ts`), so marking reads each rendition playlist.
@@ -47,8 +48,8 @@ Headers, as for the other `/assets/service/user-media` calls: the service creden
 
 Answer (all three): `{ "id", "allowedCountries": string[] | null, "applied": boolean }`.
 
-- `allowedCountries`: 1–60 ISO 3166-1 alpha-2 codes, any case in, upper case out. `XX`, `T1`, `*` and
-  an empty list are refused (400): to hide a file from everyone, make it private.
+- `allowedCountries`: 1–60 assigned ISO 3166-1 alpha-2 codes (plus Cloudflare's `XK`), any case in,
+  upper case out. `UK` (it is `GB`), `XX`, `T1`, `*` and an empty list are refused (400): to hide a file from everyone, make it private.
 - The list REPLACES the one this application set before; the same list again writes nothing.
 - `applied` is true once every object the CDN serves for the file (original, renditions, HLS
   segments) carries the limit. The PUT marks inline for up to 20 s; a large ladder is finished by the
@@ -66,6 +67,15 @@ Objects are content-addressed and shared by every file holding the same bytes, s
 limits the shared objects for all of them, and an object carries what ALL restrictions on those bytes say
 together (every `block` united, every `allow` list intersected; no country left means `geo-block: *`).
 
+## Edge copies
+
+The Worker trusts the markers in a cached copy's headers, so a copy cached BEFORE an object was marked
+(or after its marker was removed) would say otherwise. Marking therefore purges `cloud.oxy.so`'s edge
+copies of the objects it changed through Cloudflare's purge API (`CLOUDFLARE_CACHE_PURGE_TOKEN`, as every
+purge): all of a restriction's objects the first time, only the changed ones after. A failed purge fails
+the marking, which the sweep retries. Marking also re-reads the restrictions afterwards and marks again
+if another process changed them meanwhile, so the last writer of the objects wrote the policy in force.
+
 ## Cost
 
 Marking is one `HEAD` and, only when the marker changes, one in-place `CopyObject` per object. The
@@ -75,6 +85,9 @@ is rare).
 
 ## Known limits
 
+- Deleting the limited file: the sweep re-marks the surviving public copies of the same bytes from what
+  stands without it, then lifts the record. A row removed from the database outright (cascade) before
+  the sweep sees it is not recovered; a surviving copy then keeps the marker until its next marking.
 - An object over 5 GiB cannot have its metadata rewritten in place (S3 `CopyObject`): the file stays
   `applied: false` and the error is logged. Not an issue for the media Oxy serves today.
 - A rendition is public until the sweep marks it (a minute). A caller that publishes a title only after

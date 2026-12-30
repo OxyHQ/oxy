@@ -9,6 +9,7 @@ import {
   geoRefused,
   handle,
   resolverCacheTag,
+  restrictedCacheControl,
 } from './index';
 import {
   DOWNLOAD_POLICY,
@@ -838,6 +839,17 @@ describe('territorial restrictions (docs/moderation/legal-flows-design.md §2.3)
   });
 });
 
+describe('restrictedCacheControl', () => {
+  it('makes it private, caps it at an hour and drops immutable', () => {
+    expect(restrictedCacheControl('public, max-age=31536000, immutable')).toBe(
+      'private, max-age=3600',
+    );
+    expect(restrictedCacheControl('public, max-age=60')).toBe('private, max-age=60');
+    expect(restrictedCacheControl('public')).toBe('private, max-age=3600');
+    expect(restrictedCacheControl('no-store')).toBe('private, no-store');
+  });
+});
+
 describe('an application limiting its own files to some countries (docs/engineering/file-country-restriction.md)', () => {
   const KEY = 'public/content/2026/10/ab/film.png';
   const path = '/content/2026/10/ab/film.png';
@@ -914,7 +926,7 @@ describe('an application limiting its own files to some countries (docs/engineer
     expect((await handle(from(undefined, conditional), h.env, h.deps)).status).toBe(451);
   });
 
-  it('answers a restricted object it does serve as private, so no shared cache passes it to another country', async () => {
+  it('answers a restricted object it does serve as private and short-lived, so no shared cache passes it on and a browser asks again within the hour', async () => {
     const h = harness({
       [KEY]: {
         body: 'bytes',
@@ -924,10 +936,10 @@ describe('an application limiting its own files to some countries (docs/engineer
       },
     });
     const first = await handle(from('US'), h.env, h.deps);
-    expect(first.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect(first.headers.get('cache-control')).toBe('private, max-age=3600');
     await Promise.all(h.pending);
     const cached = await handle(from('US'), h.env, h.deps);
-    expect(cached.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect(cached.headers.get('cache-control')).toBe('private, max-age=3600');
   });
 
   it('serves an unmarked object exactly as before: public, to every viewer', async () => {

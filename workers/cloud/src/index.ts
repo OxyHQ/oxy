@@ -228,6 +228,32 @@ function bucketFor(env: Env, route: ObjectRoute): R2Bucket {
   return route.bucket === 'website' ? env.WEBSITE_LEGACY : env.FILES;
 }
 
+/** How long a browser may keep a restricted object without asking again: a changed policy reaches it within this. */
+export const RESTRICTED_MAX_AGE_SECONDS = 3600;
+
+/**
+ * The Cache-Control a restricted object is answered with to a viewer it serves: `private` (no shared
+ * cache keeps it), at most {@link RESTRICTED_MAX_AGE_SECONDS} fresh and never `immutable`, so a
+ * browser that moves country, or an object whose restriction changes, is asked again within the hour.
+ */
+export function restrictedCacheControl(stored: string): string {
+  const directives = stored
+    .split(',')
+    .map((directive) => directive.trim())
+    .filter((directive) => directive && !/^(public|immutable)$/i.test(directive))
+    .map((directive) => {
+      const match = /^(max-age|s-maxage)=(\d+)$/i.exec(directive);
+      return match
+        ? `${match[1]}=${Math.min(Number(match[2]), RESTRICTED_MAX_AGE_SECONDS)}`
+        : directive;
+    });
+  const kept = directives.filter((directive) => !/^private$/i.test(directive));
+  if (!kept.some((directive) => /^(max-age|no-cache|no-store)/i.test(directive))) {
+    kept.push(`max-age=${RESTRICTED_MAX_AGE_SECONDS}`);
+  }
+  return ['private', ...kept].join(', ');
+}
+
 /**
  * An object oxy-api marked with the countries it may not be served in (`geo-block`), or the only
  * countries it may be served in (`geo-allow`), answers 451 (Unavailable For Legal Reasons) to a
@@ -236,8 +262,8 @@ function bucketFor(env: Env, route: ObjectRoute): R2Bucket {
  * whose country is unknown (`XX`, Tor's `T1`, no data) is refused too: it fails closed.
  *
  * The refusal is never stored (`private, no-store`). What a restricted object answers to a viewer it
- * does serve is not shared either: its `Cache-Control` says `private`, so no intermediary cache
- * hands one country's copy to another (the edge copy, keyed by path alone, is checked per viewer
+ * does serve is not shared either: its `Cache-Control` says `private` and is short ({@link restrictedCacheControl}),
+ * so no intermediary cache hands one country's copy to another (the edge copy, keyed by path alone, is checked per viewer
  * above). Nothing else about serving changes, and an unmarked object is served exactly as before.
  */
 export async function serveObject(
@@ -274,7 +300,7 @@ export async function serveObject(
   headers.delete(GEO_BLOCK_HEADER);
   headers.delete(GEO_ALLOW_HEADER);
   const cacheControl = headers.get('cache-control');
-  if (cacheControl) headers.set('cache-control', cacheControl.replace(/\bpublic\b/i, 'private'));
+  if (cacheControl) headers.set('cache-control', restrictedCacheControl(cacheControl));
   return new Response(response.body, { status: response.status, headers });
 }
 

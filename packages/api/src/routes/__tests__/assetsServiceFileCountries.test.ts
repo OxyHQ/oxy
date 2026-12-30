@@ -24,13 +24,14 @@ const mockObjects = new Map<string, Buffer>();
 const mockMetadata = new Map<string, Record<string, string>>();
 const mockS3 = {
   setObjectMetadata: jest.fn(async (key: string, changes: Record<string, string | null>) => {
+    const before = JSON.stringify(mockMetadata.get(key) ?? {});
     const next = { ...(mockMetadata.get(key) ?? {}) };
     for (const [name, value] of Object.entries(changes)) {
       if (value === null) delete next[name];
       else next[name] = value;
     }
     mockMetadata.set(key, next);
-    return true;
+    return JSON.stringify(next) === before ? 'unchanged' : 'changed';
   }),
   downloadBuffer: jest.fn(async (key: string) => {
     const bytes = mockObjects.get(key);
@@ -97,6 +98,20 @@ jest.mock('../../services/variantService', () => ({
 }));
 jest.mock('../../queue/assetVariants.queue', () => ({
   enqueueAssetVariantGeneration: jest.fn(() => Promise.resolve()),
+}));
+
+/** The edge purge: every URL asked of Cloudflare, in the order asked. */
+const mockPurged: string[] = [];
+jest.mock('../../services/cdnInvalidation', () => ({
+  getCdnInvalidationQueue: () => ({
+    enabled: true,
+    purgeUrls: async (urls: string[]) => {
+      mockPurged.push(...urls);
+    },
+    enqueuePath: () => undefined,
+    enqueueDeletedKey: () => undefined,
+  }),
+  flushCdnInvalidations: async () => undefined,
 }));
 
 /** The application's content accounts, filled in as the test creates them. */
@@ -308,6 +323,7 @@ beforeEach(async () => {
   fileCache.clear();
   mockServiceApp.current = null;
   mockMetadata.clear();
+  mockPurged.length = 0;
   mockS3.setObjectMetadata.mockClear();
 });
 
@@ -415,11 +431,22 @@ describe('PUT /assets/service/user-media/:id/countries', () => {
     expect(rows).toHaveLength(1);
   });
 
-  it('refuses a list that names no country, a pseudo-country, a worldwide mark or a malformed code', async () => {
+  it('refuses a list that names no country, a pseudo-country, a worldwide mark, an unassigned or a malformed code', async () => {
     const owner = await account(true);
     const film = await publicFilm(owner);
     const path = `/assets/service/user-media/${film.id}/countries`;
-    for (const allowedCountries of [[], ['XX'], ['xx'], ['T1'], ['*'], ['USA'], ['U'], 'US']) {
+    for (const allowedCountries of [
+      [],
+      ['XX'],
+      ['xx'],
+      ['T1'],
+      ['*'],
+      ['USA'],
+      ['U'],
+      ['UK'],
+      ['AA'],
+      'US',
+    ]) {
       const answer = await send('PUT', path, { actingFor: owner, payload: { allowedCountries } });
       expect(answer.status).toBe(400);
     }
@@ -722,5 +749,95 @@ describe('a rendition made after the limit', () => {
     await publicFilm(owner, { segments: 1 });
     expect(await reconcileApplicationGeoRestrictions(new Date())).toBe(0);
     expect(mockS3.setObjectMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the edge is told', () => {
+  const urlOf = (key: string) => `https://cloud.oxy.so/${key.replace(/^public\//, '')}`;
+
+  it('purges every edge copy of a file the first time it is marked, and only what changed after', async () => {
+    const owner = await account(true);
+    const film = await publicFilm(owner, { segments: 2 });
+    const path = `/assets/service/user-media/${film.id}/countries`;
+    await send('PUT', path, { actingFor: owner, payload: { allowedCountries: ['US'] } });
+    const keys = (await keysOf(film, 2)).map((key) => key.replace(/^/, ''));
+    expect([...mockPurged].sort()).toEqual(keys.map(urlOf).sort());
+
+    // A new list changes every object: every edge copy goes again.
+    mockPurged.length = 0;
+    await send('PUT', path, { actingFor: owner, payload: { allowedCountries: ['CA'] } });
+    expect([...mockPurged].sort()).toEqual(keys.map(urlOf).sort());
+
+    // Nothing changed: nothing purged.
+    mockPurged.length = 0;
+    await applyGeoRestrictions([film.id]);
+    expect(mockPurged).toEqual([]);
+
+    // Lifting changes them back: cached copies that still say "refused" are evicted.
+    await send('DELETE', path, { actingFor: owner });
+    expect([...mockPurged].sort()).toEqual(keys.map(urlOf).sort());
+  });
+});
+
+describe('copies of the same bytes', () => {
+  it('marks a rendition that only a sibling copy has, as the objects are shared', async () => {
+    const owner = await account(true);
+    const bytes = video();
+    const film = await publicFilm(owner, { bytes, segments: 1 });
+    const stranger = await account(false);
+    const sibling = await publicFilm(stranger, { bytes, segments: 1 });
+    // The sibling's own rendition rows name the same shared objects plus a poster of its own.
+    await getDb()
+      .insert(fileVariants)
+      .values({
+        fileId: sibling.id,
+        type: 'poster_own',
+        key: `${sibling.dir}/poster_own.jpg`,
+        readyAt: new Date('2026-12-01T00:00:00Z'),
+      });
+    mockObjects.set(`${sibling.dir}/poster_own.jpg`, Buffer.from('jpg'));
+
+    await send('PUT', `/assets/service/user-media/${film.id}/countries`, {
+      actingFor: owner,
+      payload: { allowedCountries: ['US'] },
+    });
+    expect(markerOf(`${sibling.dir}/poster_own.jpg`)).toEqual({ 'geo-allow': 'US' });
+  });
+
+  it('un-marks the surviving copy when the limited file is deleted, and lifts the record', async () => {
+    const owner = await account(true);
+    const bytes = video();
+    const film = await publicFilm(owner, { bytes, segments: 1 });
+    const stranger = await account(false);
+    const survivor = await publicFilm(stranger, { bytes, segments: 1 });
+    await send('PUT', `/assets/service/user-media/${film.id}/countries`, {
+      actingFor: owner,
+      payload: { allowedCountries: ['US'] },
+    });
+    expect(markerOf(survivor.storageKey)).toEqual({ 'geo-allow': 'US' });
+
+    // The film's file is deleted (tombstoned) while the other owner keeps theirs.
+    await getDb().update(files).set({ status: 'deleted' }).where(eq(files.id, film.id));
+    expect(await reconcileApplicationGeoRestrictions(new Date())).toBeGreaterThan(0);
+    for (const key of await keysOf(survivor, 1)) expect(markerOf(key)).toEqual({});
+    const [row] = await getDb()
+      .select()
+      .from(fileGeoRestrictions)
+      .where(eq(fileGeoRestrictions.fileId, film.id));
+    expect(row.liftedAt).not.toBeNull();
+  });
+});
+
+describe('a private file', () => {
+  it('reports a cleared limit as settled: there is nothing on the CDN to unmark', async () => {
+    const owner = await account(true);
+    const film = await publicFilm(owner, { visibility: 'private' });
+    const path = `/assets/service/user-media/${film.id}/countries`;
+    await send('PUT', path, { actingFor: owner, payload: { allowedCountries: ['US'] } });
+    const cleared = await send('DELETE', path, { actingFor: owner });
+    expect(cleared.body.data ?? cleared.body).toMatchObject({
+      allowedCountries: null,
+      applied: true,
+    });
   });
 });

@@ -27,11 +27,22 @@
  * names, and the countries every `allow` list has in common.
  */
 
-import { and, eq, exists, gt, inArray, isNotNull, isNull, lt, or, sql } from '@oxy.so/db/drizzle';
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notInArray,
+  or,
+  sql,
+} from '@oxy.so/db/drizzle';
 import { GEO_RESTRICTION_WORLDWIDE } from '@oxy.so/contracts';
 import { applyPublicPrefix, isServedPublicly } from '../../config/cdn';
 import { getDb, type DatabaseOrTransaction } from '../../config/postgres';
-import { fileGeoRestrictions, files, fileVariants } from '../../db/schema';
+import { fileGeoRestrictions, files } from '../../db/schema';
 import type { FileRecord } from '../../types/file.types';
 import { logger } from '../../utils/logger';
 import { mapWithConcurrency } from '../../utils/mapWithConcurrency';
@@ -39,6 +50,8 @@ import { assetService } from '../assetServiceSingleton';
 import { findFileById, findFilesByIds } from '../fileRepository';
 import { isHlsRenditionVariant, playlistSiblingKey, playlistUris } from '../hlsPlaylist';
 import { s3Service } from '../s3ServiceSingleton';
+import { getCdnInvalidationQueue } from '../cdnInvalidation';
+import { MAX_URLS_PER_REQUEST, cdnUrlForKey } from '../cdnPurge';
 
 /** The metadata keys the Worker reads (R2 lowercases user metadata keys). */
 export const GEO_BLOCK_METADATA_KEY = 'geo-block';
@@ -195,10 +208,12 @@ export async function applyGeoRestrictions(
   return applied;
 }
 
-async function markFile(file: FileRecord, now: Date): Promise<boolean> {
-  const db = getDb();
-  // Whatever stands on the same bytes: the objects are shared by every file holding them.
-  const sharing = await db
+/** How often a run re-reads the restrictions to be sure none changed while it marked. */
+const MARK_ATTEMPTS = 3;
+
+/** The restrictions standing on `sha256`, active and lifted-but-not-yet-applied, from every copy. */
+async function readSharing(sha256: string) {
+  return getDb()
     .select({
       id: fileGeoRestrictions.id,
       fileId: fileGeoRestrictions.fileId,
@@ -209,47 +224,97 @@ async function markFile(file: FileRecord, now: Date): Promise<boolean> {
     })
     .from(fileGeoRestrictions)
     .innerJoin(files, eq(files.id, fileGeoRestrictions.fileId))
+    .where(and(eq(files.sha256, sha256), inArray(files.status, ['active', 'trash'])));
+}
+
+/** Every public copy of the same bytes: their renditions (a poster made on a sibling row) are objects too. */
+async function publicCopiesOf(file: FileRecord): Promise<FileRecord[]> {
+  const rows = await getDb()
+    .select({ id: files.id })
+    .from(files)
     .where(and(eq(files.sha256, file.sha256), inArray(files.status, ['active', 'trash'])));
-  const active = sharing.filter((row) => row.liftedAt === null);
-  const own = sharing.filter((row) => row.fileId === file.id);
+  const copies = await findFilesByIds(rows.map((row) => row.id));
+  return [file, ...copies.filter((copy) => copy.id !== file.id)].filter(isServedPublicly);
+}
+
+/**
+ * Evict the edge copies of `keys` from `cloud.oxy.so`: a copy cached before an object carried (or
+ * lost) a marker has none of it in its headers, and the Worker trusts what the copy says. A no-op
+ * while the purge is unconfigured, as every purge is. Throws when Cloudflare refuses, so the file
+ * is not counted as marked.
+ */
+async function purgeEdgeCopies(keys: readonly string[]): Promise<void> {
+  const purger = getCdnInvalidationQueue();
+  if (!purger.enabled) return;
+  const urls = keys.map(cdnUrlForKey).filter((url): url is string => url !== null);
+  for (let at = 0; at < urls.length; at += MAX_URLS_PER_REQUEST) {
+    await purger.purgeUrls(urls.slice(at, at + MAX_URLS_PER_REQUEST));
+  }
+}
+
+const signatureOf = (rows: readonly { id: string; liftedAt: Date | null }[]) =>
+  rows
+    .map((row) => `${row.id}:${row.liftedAt ? 'lifted' : 'active'}`)
+    .sort()
+    .join(',');
+
+async function markFile(file: FileRecord, now: Date): Promise<boolean> {
   if (!isServedPublicly(file)) {
     // Nothing on the CDN to mark; the rule travels with the record if the file is made public later.
     return false;
   }
-  const markers = geoMarkers(active);
-  await mapWithConcurrency(await servedObjectKeys(file), GEO_MARK_CONCURRENCY, (key) =>
-    s3Service.setObjectMetadata(key, {
-      [GEO_BLOCK_METADATA_KEY]: markers.block,
-      [GEO_ALLOW_METADATA_KEY]: markers.allow,
-    }),
-  );
-  assetService.refreshServedPaths(file);
-  // Only the records this run read: one recorded, replaced or lifted meanwhile is not marked yet.
-  const readActive = own.filter((row) => row.liftedAt === null).map((row) => row.id);
-  const readLifted = own.filter((row) => row.liftedAt !== null && row.appliedAt === null);
-  if (readActive.length > 0) {
-    await db
-      .update(fileGeoRestrictions)
-      .set({ appliedAt: now })
-      .where(
-        and(inArray(fileGeoRestrictions.id, readActive), isNull(fileGeoRestrictions.liftedAt)),
-      );
-  }
-  if (readLifted.length > 0) {
-    await db
-      .update(fileGeoRestrictions)
-      .set({ appliedAt: now })
-      .where(
-        and(
-          inArray(
-            fileGeoRestrictions.id,
-            readLifted.map((row) => row.id),
+  const db = getDb();
+  for (let attempt = 0; attempt < MARK_ATTEMPTS; attempt += 1) {
+    // Whatever stands on the same bytes: the objects are shared by every file holding them.
+    const sharing = await readSharing(file.sha256);
+    const markers = geoMarkers(sharing.filter((row) => row.liftedAt === null));
+    const keys = [
+      ...new Set((await Promise.all((await publicCopiesOf(file)).map(servedObjectKeys))).flat()),
+    ];
+    const results = await mapWithConcurrency(keys, GEO_MARK_CONCURRENCY, (key) =>
+      s3Service.setObjectMetadata(key, {
+        [GEO_BLOCK_METADATA_KEY]: markers.block,
+        [GEO_ALLOW_METADATA_KEY]: markers.allow,
+      }),
+    );
+    // A restriction not yet applied has never had its edge copies evicted (nor, after a failed
+    // purge, had them evicted again): all of them. Otherwise only the objects that changed.
+    const own = sharing.filter((row) => row.fileId === file.id);
+    const fresh = own.some((row) => row.appliedAt === null);
+    await purgeEdgeCopies(fresh ? keys : keys.filter((_, index) => results[index] === 'changed'));
+    assetService.refreshServedPaths(file);
+    // Another process may have recorded, replaced or lifted a restriction while this one marked
+    // (a sweep on another replica, a request): mark again against what stands now, so the last
+    // writer of the objects always wrote the policy in force.
+    if (signatureOf(await readSharing(file.sha256)) !== signatureOf(sharing)) continue;
+    // Only the records this run read: one recorded, replaced or lifted meanwhile is not marked yet.
+    const readActive = own.filter((row) => row.liftedAt === null).map((row) => row.id);
+    const readLifted = own.filter((row) => row.liftedAt !== null && row.appliedAt === null);
+    if (readActive.length > 0) {
+      await db
+        .update(fileGeoRestrictions)
+        .set({ appliedAt: now })
+        .where(
+          and(inArray(fileGeoRestrictions.id, readActive), isNull(fileGeoRestrictions.liftedAt)),
+        );
+    }
+    if (readLifted.length > 0) {
+      await db
+        .update(fileGeoRestrictions)
+        .set({ appliedAt: now })
+        .where(
+          and(
+            inArray(
+              fileGeoRestrictions.id,
+              readLifted.map((row) => row.id),
+            ),
+            isNotNull(fileGeoRestrictions.liftedAt),
           ),
-          isNotNull(fileGeoRestrictions.liftedAt),
-        ),
-      );
+        );
+    }
+    return true;
   }
-  return true;
+  return false;
 }
 
 /** The sweep for an authority's orders: restrictions whose objects were never marked, or not checked for an hour. */
@@ -286,6 +351,7 @@ export async function reconcileApplicationGeoRestrictions(
   limit = APPLICATION_GEO_SWEEP_LIMIT,
 ): Promise<number> {
   const db = getDb();
+  const released = await releaseRestrictionsOfRemovedFiles(now);
   const due = await db
     .select({ fileId: fileGeoRestrictions.fileId })
     .from(fileGeoRestrictions)
@@ -302,17 +368,13 @@ export async function reconcileApplicationGeoRestrictions(
             or(
               isNull(fileGeoRestrictions.appliedAt),
               gt(files.updatedAt, fileGeoRestrictions.appliedAt),
-              exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(fileVariants)
-                  .where(
-                    and(
-                      eq(fileVariants.fileId, fileGeoRestrictions.fileId),
-                      gt(fileVariants.readyAt, fileGeoRestrictions.appliedAt),
-                    ),
-                  ),
-              ),
+              // A rendition of ANY copy of the bytes: they share the objects and the markers.
+              sql`exists (
+                select 1 from file_variants v join files c on c.id = v.file_id
+                where c.sha256 = ${files.sha256}
+                  and c.status in ('active', 'trash')
+                  and v.ready_at > ${fileGeoRestrictions.appliedAt}
+              )`,
             ),
           ),
         ),
@@ -322,10 +384,62 @@ export async function reconcileApplicationGeoRestrictions(
     .groupBy(fileGeoRestrictions.fileId)
     .orderBy(sql`random()`)
     .limit(limit);
-  return applyGeoRestrictions(
-    due.map((row) => row.fileId),
-    now,
+  return (
+    released +
+    (await applyGeoRestrictions(
+      due.map((row) => row.fileId),
+      now,
+    ))
   );
+}
+
+/**
+ * A file an application limited was deleted (or left service): its limit no longer stands, but the
+ * objects it shared with another owner's copy of the same bytes still carry it. Mark the surviving
+ * public copies again, from what stands without it, and only then lift the record.
+ */
+async function releaseRestrictionsOfRemovedFiles(now: Date, limit = 20): Promise<number> {
+  const db = getDb();
+  const removed = await db
+    .select({ id: fileGeoRestrictions.id, sha256: files.sha256 })
+    .from(fileGeoRestrictions)
+    .innerJoin(files, eq(files.id, fileGeoRestrictions.fileId))
+    .where(
+      and(
+        eq(fileGeoRestrictions.sourceType, APPLICATION_RESTRICTION_SOURCE),
+        isNull(fileGeoRestrictions.liftedAt),
+        notInArray(files.status, ['active', 'trash']),
+      ),
+    )
+    .limit(limit);
+  let released = 0;
+  for (const shaGroup of new Set(removed.map((row) => row.sha256))) {
+    const survivors = await db
+      .select({ id: files.id })
+      .from(files)
+      .where(
+        and(eq(files.sha256, shaGroup), eq(files.status, 'active'), eq(files.visibility, 'public')),
+      );
+    const marked = await applyGeoRestrictions(
+      survivors.map((row) => row.id),
+      now,
+    );
+    if (marked < survivors.length) continue; // retried next tick
+    await db
+      .update(fileGeoRestrictions)
+      .set({ liftedAt: now, appliedAt: now })
+      .where(
+        and(
+          inArray(
+            fileGeoRestrictions.id,
+            removed.filter((row) => row.sha256 === shaGroup).map((row) => row.id),
+          ),
+          isNull(fileGeoRestrictions.liftedAt),
+        ),
+      );
+    released += 1;
+  }
+  return released;
 }
 
 /** Whether a file has an active territorial restriction (for tests and the audit). */
@@ -398,7 +512,7 @@ export async function readApplicationFileCountries(input: {
     return {
       fileId: file.id,
       allowedCountries: null,
-      applied: row === undefined || row.appliedAt !== null,
+      applied: !isServedPublicly(file) || row === undefined || row.appliedAt !== null,
     };
   }
   const appliedAt = row.appliedAt;
