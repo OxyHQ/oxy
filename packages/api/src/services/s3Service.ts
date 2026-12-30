@@ -604,13 +604,17 @@ export class S3Service {
    * Set (or, with `null`, remove) user metadata on an object that exists, in place, keeping its
    * Content-Type, Content-Disposition, Cache-Control and every other metadata entry — a
    * server-side copy of the object onto itself with the metadata replaced. An object that is not
-   * there is left alone (`false`). One larger than a single copy allows (5 GiB) is refused: the
+   * there is left alone (`'missing'`); one already carrying exactly these entries is `'unchanged'`
+   * (the caller knows nothing cached for it is stale). One larger than a single copy allows (5 GiB) is refused: the
    * caller must not believe it was marked.
    *
    * Used to mark a public object with the countries it may not be served in
    * (`legalModeration/fileGeoRestrictions.ts`), which the cloud Worker reads from the object.
    */
-  async setObjectMetadata(key: string, changes: Record<string, string | null>): Promise<boolean> {
+  async setObjectMetadata(
+    key: string,
+    changes: Record<string, string | null>,
+  ): Promise<'changed' | 'unchanged' | 'missing'> {
     let info: {
       ContentLength?: number;
       ContentType?: string;
@@ -623,7 +627,7 @@ export class S3Service {
     } catch (error) {
       const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
         ?.httpStatusCode;
-      if (status === 404 || (error as Error)?.name === 'NotFound') return false;
+      if (status === 404 || (error as Error)?.name === 'NotFound') return 'missing';
       throw error;
     }
     if ((info.ContentLength ?? 0) > SINGLE_COPY_MAX_BYTES) {
@@ -638,7 +642,7 @@ export class S3Service {
     const unchanged =
       Object.keys(metadata).length === Object.keys(info.Metadata ?? {}).length &&
       Object.entries(metadata).every(([name, value]) => info.Metadata?.[name] === value);
-    if (unchanged) return true;
+    if (unchanged) return 'unchanged';
     await this.s3Client.send(
       new CopyObjectCommand({
         Bucket: this.bucketName,
@@ -651,7 +655,7 @@ export class S3Service {
         CacheControl: info.CacheControl,
       }),
     );
-    return true;
+    return 'changed';
   }
 
   /**
