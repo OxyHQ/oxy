@@ -3,8 +3,10 @@ import {
   type Deps,
   type Env,
   EDGE_CACHE_MAX_BYTES,
+  GEO_ALLOW_HEADER,
   GEO_BLOCK_HEADER,
   geoBlocked,
+  geoRefused,
   handle,
   resolverCacheTag,
 } from './index';
@@ -750,13 +752,33 @@ describe('territorial restrictions (docs/moderation/legal-flows-design.md §2.3)
       cf: country ? { country } : undefined,
     });
 
-  it('decides by the listed countries, everywhere for `*`, and serves an unknown country', () => {
+  it('decides by the listed countries and everywhere for `*`; an unmarked object is served to all', () => {
     expect(geoBlocked(null, 'DE')).toBe(false);
+    expect(geoBlocked(null, undefined)).toBe(false);
+    expect(geoBlocked(null, 'XX')).toBe(false);
     expect(geoBlocked('DE,FR', 'de')).toBe(true);
     expect(geoBlocked('DE,FR', 'US')).toBe(false);
-    expect(geoBlocked('DE,FR', undefined)).toBe(false);
     expect(geoBlocked('*', 'US')).toBe(true);
     expect(geoBlocked('*', undefined)).toBe(true);
+  });
+
+  it('fails closed for a viewer it cannot place, whichever marker stands on the object', () => {
+    for (const unknown of [undefined, '', 'XX', 'xx', 'T1', 't1', ' ']) {
+      expect(geoRefused('DE', null, unknown)).toBe(true);
+      expect(geoRefused(null, 'US', unknown)).toBe(true);
+      expect(geoRefused('DE', 'US', unknown)).toBe(true);
+      expect(geoRefused(null, null, unknown)).toBe(false);
+    }
+  });
+
+  it('serves an allow list only to the countries on it, both markers having to agree', () => {
+    expect(geoRefused(null, 'US,CA', 'US')).toBe(false);
+    expect(geoRefused(null, 'US,CA', 'ca')).toBe(false);
+    expect(geoRefused(null, 'US,CA', 'DE')).toBe(true);
+    expect(geoRefused(null, '', 'US')).toBe(true); // an empty allow list allows nobody
+    expect(geoRefused('CA', 'US,CA', 'CA')).toBe(true); // allowed by one marker, blocked by the other
+    expect(geoRefused('DE', 'US,CA', 'US')).toBe(false);
+    expect(geoRefused('*', 'US', 'US')).toBe(true);
   });
 
   it('answers 451 in a listed country and serves everywhere else, without leaking the marker', async () => {
@@ -798,5 +820,149 @@ describe('territorial restrictions (docs/moderation/legal-flows-design.md §2.3)
     const h = harness(objects('*'));
     expect((await handle(from('US'), h.env, h.deps)).status).toBe(451);
     expect((await handle(from(undefined), h.env, h.deps)).status).toBe(451);
+  });
+
+  it('refuses a viewer of unknown country on a block-listed object, from R2 and from the cache', async () => {
+    const h = harness(objects('DE'));
+    for (const country of [undefined, 'XX', 'T1']) {
+      expect((await handle(from(country), h.env, h.deps)).status).toBe(451);
+    }
+    await handle(from('US'), h.env, h.deps); // fills the cache from an allowed country
+    await Promise.all(h.pending);
+    expect(h.entries.size).toBeGreaterThan(0);
+    const reads = h.reads.length;
+    for (const country of [undefined, 'XX', 'T1']) {
+      expect((await handle(from(country), h.env, h.deps)).status).toBe(451);
+    }
+    expect(h.reads.length).toBe(reads);
+  });
+});
+
+describe('an application limiting its own files to some countries (docs/engineering/file-country-restriction.md)', () => {
+  const KEY = 'public/content/2026/10/ab/film.png';
+  const path = '/content/2026/10/ab/film.png';
+  const allowOnly = (
+    allow: string,
+    extra: Record<string, string> = {},
+  ): Record<string, Stored> => ({
+    [KEY]: {
+      body: 'bytes',
+      contentType: 'image/png',
+      metadata: { 'geo-allow': allow, ...extra },
+    },
+  });
+  const from = (country: string | undefined, init?: RequestInit) =>
+    Object.assign(new Request(`https://cloud.oxy.so${path}`, init), {
+      cf: country ? { country } : undefined,
+    });
+
+  it('serves a listed country and refuses every other with 451, never keeping the refusal', async () => {
+    const h = harness(allowOnly('US,CA'));
+    const served = await handle(from('US'), h.env, h.deps);
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe('bytes');
+    expect(served.headers.get(GEO_ALLOW_HEADER)).toBeNull();
+    expect(served.headers.get(GEO_BLOCK_HEADER)).toBeNull();
+
+    const refused = await handle(from('DE'), h.env, h.deps);
+    expect(refused.status).toBe(451);
+    expect(refused.headers.get('cache-control')).toBe('private, no-store');
+    expect(((await refused.json()) as { error: string }).error).toBe(
+      'UNAVAILABLE_FOR_LEGAL_REASONS',
+    );
+  });
+
+  it('refuses an unknown viewer (no country, XX, Tor T1) on a miss, a ranged read and a HEAD', async () => {
+    const h = harness(allowOnly('US'));
+    for (const country of [undefined, 'XX', 'T1']) {
+      expect((await handle(from(country), h.env, h.deps)).status).toBe(451);
+      expect(
+        (await handle(from(country, { headers: { range: 'bytes=0-1' } }), h.env, h.deps)).status,
+      ).toBe(451);
+      expect((await handle(from(country, { method: 'HEAD' }), h.env, h.deps)).status).toBe(451);
+    }
+  });
+
+  it('never serves a copy cached for an allowed country to a refused or unknown viewer', async () => {
+    const h = harness(allowOnly('US'));
+    expect((await handle(from('US'), h.env, h.deps)).status).toBe(200);
+    await Promise.all(h.pending);
+    expect(h.entries.size).toBeGreaterThan(0);
+    const reads = h.reads.length;
+    for (const country of ['DE', 'XX', 'T1', undefined]) {
+      expect((await handle(from(country), h.env, h.deps)).status).toBe(451);
+      expect(
+        (await handle(from(country, { headers: { range: 'bytes=0-1' } }), h.env, h.deps)).status,
+      ).toBe(451);
+      expect((await handle(from(country, { method: 'HEAD' }), h.env, h.deps)).status).toBe(451);
+    }
+    expect(h.reads.length).toBe(reads); // all answered from the cache, R2 untouched
+    // The allowed country still reads it from the cache, whole and ranged.
+    const hit = await handle(from('US'), h.env, h.deps);
+    expect(hit.status).toBe(200);
+    expect(await hit.text()).toBe('bytes');
+    const ranged = await handle(from('US', { headers: { range: 'bytes=0-1' } }), h.env, h.deps);
+    expect(ranged.status).toBe(206);
+    expect(await ranged.text()).toBe('by');
+  });
+
+  it("answers a refused viewer's conditional request 451, not 304", async () => {
+    const h = harness(allowOnly('US'));
+    const conditional = { headers: { 'if-none-match': '"etag"' } };
+    expect((await handle(from('US', conditional), h.env, h.deps)).status).toBe(304);
+    expect((await handle(from('DE', conditional), h.env, h.deps)).status).toBe(451);
+    expect((await handle(from(undefined, conditional), h.env, h.deps)).status).toBe(451);
+  });
+
+  it('answers a restricted object it does serve as private, so no shared cache passes it to another country', async () => {
+    const h = harness({
+      [KEY]: {
+        body: 'bytes',
+        contentType: 'image/png',
+        cacheControl: 'public, max-age=31536000, immutable',
+        metadata: { 'geo-allow': 'US' },
+      },
+    });
+    const first = await handle(from('US'), h.env, h.deps);
+    expect(first.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    await Promise.all(h.pending);
+    const cached = await handle(from('US'), h.env, h.deps);
+    expect(cached.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+  });
+
+  it('serves an unmarked object exactly as before: public, to every viewer', async () => {
+    const h = harness({
+      [KEY]: { body: 'bytes', contentType: 'image/png' },
+    });
+    for (const country of ['US', 'DE', 'XX', 'T1', undefined]) {
+      const response = await handle(from(country), h.env, h.deps);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe(IMMUTABLE_CACHE_CONTROL);
+    }
+  });
+
+  it('holds both markers to account: allowed by the list, still refused where it is blocked', async () => {
+    const h = harness(allowOnly('US,CA', { 'geo-block': 'CA' }));
+    expect((await handle(from('US'), h.env, h.deps)).status).toBe(200);
+    expect((await handle(from('CA'), h.env, h.deps)).status).toBe(451);
+    expect((await handle(from('DE'), h.env, h.deps)).status).toBe(451);
+  });
+
+  it('refuses a country-restricted HLS segment as it does a playlist', async () => {
+    const segment = '/variants/2026/10/ab/abcdef/segment_720p_000.ts';
+    const h = harness({
+      'public/variants/2026/10/ab/abcdef/segment_720p_000.ts': {
+        body: 'ts',
+        contentType: 'video/mp2t',
+        metadata: { 'geo-allow': 'US' },
+      },
+    });
+    const request = (country: string | undefined) =>
+      Object.assign(new Request(`https://cloud.oxy.so${segment}`), {
+        cf: country ? { country } : undefined,
+      });
+    expect((await handle(request('US'), h.env, h.deps)).status).toBe(200);
+    expect((await handle(request('FR'), h.env, h.deps)).status).toBe(451);
+    expect((await handle(request('T1'), h.env, h.deps)).status).toBe(451);
   });
 });

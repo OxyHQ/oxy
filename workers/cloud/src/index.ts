@@ -69,30 +69,76 @@ function finalize(response: Response, route: ObjectRoute | null): Response {
 }
 
 /**
- * The metadata key oxy-api writes on an object that may not be served in some countries
- * (`geo-block: DE,FR`, or `*` for everywhere; docs/moderation/legal-flows-design.md §2.3), and
- * the header the Worker keeps it in so a cached copy carries it too.
+ * The metadata keys oxy-api writes on an object that is restricted by country
+ * (docs/moderation/legal-flows-design.md §2.3, docs/engineering/file-country-restriction.md), and
+ * the headers the Worker keeps them in so a cached copy carries them too:
+ *
+ *   `geo-block: DE,FR`  not served in those countries (`*`: nowhere) — an authority's order;
+ *   `geo-allow: US,CA`  served ONLY in those countries — an application limiting its own files.
+ *
+ * Both may stand on one object; each must permit the viewer.
  */
 export const GEO_BLOCK_METADATA_KEY = 'geo-block';
 export const GEO_BLOCK_HEADER = 'x-oxy-geo-block';
+export const GEO_ALLOW_METADATA_KEY = 'geo-allow';
+export const GEO_ALLOW_HEADER = 'x-oxy-geo-allow';
 
-/** Whether a viewer in `country` is refused an object marked `value`. An unknown country is served. */
-export function geoBlocked(value: string | null, country: string | undefined): boolean {
-  if (!value) return false;
-  const listed = value
+/** The two answers Cloudflare gives for a viewer it cannot place: unknown (`XX`) and Tor (`T1`). */
+const UNPLACED_COUNTRIES = new Set(['XX', 'T1']);
+
+/**
+ * The viewer's country as an upper-case ISO 3166-1 alpha-2 code, or `undefined` when Cloudflare
+ * cannot say (no `cf` data, a blank value, `XX` or `T1`).
+ */
+export function viewerCountry(country: string | undefined | null): string | undefined {
+  const code = country?.trim().toUpperCase();
+  if (!code || UNPLACED_COUNTRIES.has(code)) return undefined;
+  return code;
+}
+
+function listOf(value: string): string[] {
+  return value
     .split(',')
     .map((entry) => entry.trim().toUpperCase())
     .filter(Boolean);
-  if (listed.includes('*')) return true;
-  if (!country) return false;
-  return listed.includes(country.toUpperCase());
+}
+
+/**
+ * Whether a viewer in `country` is refused an object marked with a block list (`geo-block`) and/or
+ * an allow list (`geo-allow`). An object carrying NEITHER is served to everyone, a viewer of unknown
+ * country included. An object carrying either FAILS CLOSED for a viewer whose country is not
+ * known (no data, `XX`, `T1`): a restriction nobody can prove the viewer is outside of is not
+ * satisfied by guessing.
+ */
+export function geoRefused(
+  block: string | null | undefined,
+  allow: string | null | undefined,
+  country: string | undefined | null,
+): boolean {
+  const hasBlock = block !== null && block !== undefined && block !== '';
+  const hasAllow = allow !== null && allow !== undefined;
+  if (!hasBlock && !hasAllow) return false;
+  const blocked = hasBlock ? listOf(block) : [];
+  if (blocked.includes('*')) return true;
+  const viewer = viewerCountry(country);
+  if (viewer === undefined) return true;
+  if (blocked.includes(viewer)) return true;
+  // An allow marker with no countries in it allows nobody.
+  return hasAllow && !listOf(allow).includes(viewer);
+}
+
+/** Whether a viewer in `country` is refused an object marked `value` as a block list. */
+export function geoBlocked(value: string | null, country: string | undefined): boolean {
+  return geoRefused(value, null, country);
 }
 
 function objectHeaders(object: R2Object, route: ObjectRoute): Headers {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
-  const geo = object.customMetadata?.[GEO_BLOCK_METADATA_KEY];
-  if (geo) headers.set(GEO_BLOCK_HEADER, geo);
+  const geoBlock = object.customMetadata?.[GEO_BLOCK_METADATA_KEY];
+  if (geoBlock) headers.set(GEO_BLOCK_HEADER, geoBlock);
+  const geoAllow = object.customMetadata?.[GEO_ALLOW_METADATA_KEY];
+  if (geoAllow !== undefined) headers.set(GEO_ALLOW_HEADER, geoAllow);
   if (!headers.has('cache-control')) {
     headers.set('cache-control', route.defaultCacheControl ?? DEFAULT_EDGE_CACHE_CONTROL);
   }
@@ -183,9 +229,16 @@ function bucketFor(env: Env, route: ObjectRoute): R2Bucket {
 }
 
 /**
- * An object oxy-api marked with the countries it may not be served in answers 451 (Unavailable For
- * Legal Reasons) to a viewer there — from R2 and from the edge cache alike, since the marker travels
- * in the cached response's headers. Nothing else about serving changes.
+ * An object oxy-api marked with the countries it may not be served in (`geo-block`), or the only
+ * countries it may be served in (`geo-allow`), answers 451 (Unavailable For Legal Reasons) to a
+ * viewer the marker refuses — from R2 and from the edge cache alike, since the markers travel in
+ * the cached response's headers, and the check runs on every answer after the cache lookup. A viewer
+ * whose country is unknown (`XX`, Tor's `T1`, no data) is refused too: it fails closed.
+ *
+ * The refusal is never stored (`private, no-store`). What a restricted object answers to a viewer it
+ * does serve is not shared either: its `Cache-Control` says `private`, so no intermediary cache
+ * hands one country's copy to another (the edge copy, keyed by path alone, is checked per viewer
+ * above). Nothing else about serving changes, and an unmarked object is served exactly as before.
  */
 export async function serveObject(
   request: Request,
@@ -195,10 +248,11 @@ export async function serveObject(
   deps: Deps,
 ): Promise<Response> {
   const response = await serveObjectUnrestricted(request, url, env, route, deps);
-  const geo = response.headers.get(GEO_BLOCK_HEADER);
-  if (!geo) return response;
+  const block = response.headers.get(GEO_BLOCK_HEADER);
+  const allow = response.headers.get(GEO_ALLOW_HEADER);
+  if (!block && allow === null) return response;
   const country = (request as Request & { cf?: { country?: string } }).cf?.country;
-  if (geoBlocked(geo, country)) {
+  if (geoRefused(block, allow, country)) {
     await response.body?.cancel();
     return new Response(
       JSON.stringify({
@@ -218,6 +272,9 @@ export async function serveObject(
   }
   const headers = new Headers(response.headers);
   headers.delete(GEO_BLOCK_HEADER);
+  headers.delete(GEO_ALLOW_HEADER);
+  const cacheControl = headers.get('cache-control');
+  if (cacheControl) headers.set('cache-control', cacheControl.replace(/\bpublic\b/i, 'private'));
   return new Response(response.body, { status: response.status, headers });
 }
 

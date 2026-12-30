@@ -715,4 +715,46 @@ describe('OxyServer.assets — the files of the account a service acts for', () 
     ]);
     expect(serviceRequestSpy.mock.calls[2][3].headers).toEqual({ 'x-owner-user-id': 'account-1' });
   });
+
+  it("limits a content account's file to countries, reads the limit and clears it", async () => {
+    serviceRequestSpy.mockResolvedValueOnce({
+      id: 'file 1',
+      allowedCountries: ['CA', 'US'],
+      applied: true,
+    });
+    await expect(
+      oxy.assets.setUserMediaCountries('account-1', 'file 1', ['US', 'CA']),
+    ).resolves.toEqual({ id: 'file 1', allowedCountries: ['CA', 'US'], applied: true });
+    expect(serviceRequestSpy.mock.calls[0].slice(0, 3)).toEqual([
+      'PUT',
+      '/assets/service/user-media/file%201/countries',
+      { allowedCountries: ['US', 'CA'] },
+    ]);
+    expect(serviceRequestSpy.mock.calls[0][3].headers).toEqual({ 'x-owner-user-id': 'account-1' });
+
+    serviceRequestSpy.mockResolvedValueOnce({
+      id: 'file 1',
+      allowedCountries: ['CA', 'US'],
+      applied: false,
+    });
+    await oxy.assets.userMediaCountries('account-1', 'file 1');
+    expect(serviceRequestSpy.mock.calls[1].slice(0, 3)).toEqual([
+      'GET',
+      '/assets/service/user-media/file%201/countries',
+      undefined,
+    ]);
+
+    serviceRequestSpy.mockResolvedValueOnce({
+      id: 'file 1',
+      allowedCountries: null,
+      applied: true,
+    });
+    await oxy.assets.clearUserMediaCountries('account-1', 'file 1');
+    expect(serviceRequestSpy.mock.calls[2].slice(0, 3)).toEqual([
+      'DELETE',
+      '/assets/service/user-media/file%201/countries',
+      undefined,
+    ]);
+    expect(serviceRequestSpy.mock.calls[2][3].headers).toEqual({ 'x-owner-user-id': 'account-1' });
+  });
 });

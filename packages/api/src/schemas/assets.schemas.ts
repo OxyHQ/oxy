@@ -36,6 +36,22 @@ export const updateVisibilitySchema = z.object({
   visibility: z.enum(['private', 'public', 'unlisted']),
 });
 
+// PUT /assets/service/user-media/:id/countries
+// ISO 3166-1 alpha-2 codes, in any case; `XX` (unknown) and `T1` (Tor) are what Cloudflare answers for
+// a viewer it cannot place, not countries, and `*` is an authority's order, not an application's.
+export const setFileCountriesSchema = z.object({
+  allowedCountries: z
+    .array(
+      z
+        .string()
+        .regex(/^[A-Za-z]{2}$/, 'An ISO 3166-1 alpha-2 country code')
+        .transform((code) => code.toUpperCase())
+        .refine((code) => code !== 'XX', 'XX is not a country'),
+    )
+    .min(1, 'Name at least one country; to hide a file from everyone, make it private')
+    .max(60),
+});
+
 // DELETE /assets/:id
 export const deleteAssetQuerySchema = z.object({
   force: z.enum(['true', 'false']).optional(),
