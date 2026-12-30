@@ -272,6 +272,12 @@ export const fileGeoRestrictions = pgTable(
     fileId: text()
       .notNull()
       .references(() => files.id, { onDelete: 'cascade' }),
+    /**
+     * What `countries` means: `block` — not served in those countries (`*`: anywhere), an
+     * authority's order; `allow` — served ONLY in those countries, an application limiting its own
+     * file (`geo-block` and `geo-allow` on the objects, `fileGeoRestrictions.ts`).
+     */
+    kind: text().notNull().default('block'),
     countries: text().array().notNull(),
     sourceType: text().notNull(),
     sourceId: text().notNull(),
@@ -285,6 +291,7 @@ export const fileGeoRestrictions = pgTable(
       'file_geo_restrictions_countries_check',
       sql`cardinality(${t.countries}) between 1 and 60`,
     ),
+    check('file_geo_restrictions_kind_check', sql`${t.kind} in ('block', 'allow')`),
     uniqueIndex('file_geo_restrictions_source_file_key').on(t.sourceType, t.sourceId, t.fileId),
     index('file_geo_restrictions_file_id_active_idx')
       .on(t.fileId)

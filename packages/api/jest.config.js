@@ -39,6 +39,12 @@ const API_ESM_PACKAGES = [
   '@peculiar/utils',
   // Bloom's paint engine (`@oxy.so/bloom-language/paint-engine`), published as its TypeScript source.
   '@oxy.so/bloom-language',
+  // domutils 4 (the patched one, GHSA-42h4-gpjh-8xhf; the root override) and what it brings, which
+  // mailparser's html-to-text loads by `require`.
+  'domutils',
+  'dom-serializer',
+  'domhandler',
+  'domelementtype',
 ];
 
 /** Every ESM-only package node_modules holds that the suites load, lowered to CommonJS below. */

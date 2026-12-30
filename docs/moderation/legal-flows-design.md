@@ -324,7 +324,7 @@ Everything happens inside the request or the sweep, never in a queue a person re
   `451 Unavailable For Legal Reasons` when `geo-block` contains `request.cf.country` — on a cache hit too, because the
   fill stores the value in a response header `x-oxy-geo-block`. Private/unlisted files are not served by the Worker;
   `GET /assets/:id/stream` and downloads are by owner/grant only and are not territorial.
-* The Worker answers `451` **from the edge cache too** (the marker is a response header, `x-oxy-geo-block`, stripped before the response leaves), and serves a viewer whose country it does not know unless the object is marked `*`. `s3Service.setObjectMetadata` rewrites the metadata in place (objects over 5 GiB are refused and retried by the sweep, which logs an error); the sweep `reconcile-geo-restrictions` re-marks every active restriction at least hourly, so a rendition made later is covered.
+* The Worker answers `451` **from the edge cache too** (the marker is a response header, `x-oxy-geo-block`, stripped before the response leaves), and refuses a viewer whose country it does not know (no data, `XX`, Tor's `T1`) whenever the object is marked at all (fails closed; `docs/engineering/file-country-restriction.md`, which also describes the application-set `geo-allow` marker). `s3Service.setObjectMetadata` rewrites the metadata in place (objects over 5 GiB are refused and retried by the sweep, which logs an error); the sweep `reconcile-geo-restrictions` re-marks every active restriction at least hourly, so a rendition made later is covered.
 * **Not built:** lifting a restriction (an authority withdrawing an order) — the table has `lifted_at`, nothing sets it yet.
 
 ### 2.4 Who sent it: verification, `pending_verification` and the callback

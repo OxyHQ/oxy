@@ -138,6 +138,13 @@ const FEDERATED_DELETE_RESULTS: ReadonlySet<unknown> = new Set<ServiceFederatedM
 ]);
 /** Server-side cap of `POST /assets/service/app/import/batch`. */
 const SERVICE_IMPORT_BATCH_SIZE = 50;
+/**
+ * Limiting a file to countries marks its objects before answering, up to 20 s server-side
+ * (`APPLY_WAIT_MS` in the API): the per-attempt timeout stays above it, or the saved limit would
+ * come back as an error.
+ */
+const SERVICE_COUNTRIES_TIMEOUT_MS = 30_000;
+
 /** An import fetches a remote source (up to 60 s server-side): a longer per-attempt timeout. */
 const SERVICE_IMPORT_TIMEOUT_MS = 90_000;
 /** Server-side cap of one `PUT /assets/service/references/reconcile/:sessionId` page. */
@@ -176,6 +183,15 @@ export type ServiceUploadBody = Uint8Array | ArrayBuffer | Blob;
 export type ServiceCallOptions = CallOptions;
 
 /** What `uploadAppFile` and `uploadUserMedia` may say about the bytes besides their type. */
+/** The countries a file of an application's content account is limited to (`setUserMediaCountries`). */
+export interface UserMediaCountries {
+  id: string;
+  /** ISO 3166-1 alpha-2, sorted; `null`: this application set no limit. */
+  allowedCountries: string[] | null;
+  /** Whether every object the CDN serves for the file carries the limit yet. */
+  applied: boolean;
+}
+
 export interface ServiceUploadDescription {
   /**
    * Stored as the file's original name. Sent as a header, so only printable
@@ -1045,6 +1061,67 @@ export class ServerAssetsApi extends AssetsApi {
       `/assets/service/user-media/${encodeURIComponent(fileId)}`,
       undefined,
       { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
+    );
+  }
+
+  /**
+   * The countries `fileId`, a file of `ownerUserId` (one of this application's content accounts,
+   * the account this service acts for, {@link actingFor}), is limited to
+   * (`GET /assets/service/user-media/:id/countries`, `oxy:files`): `allowedCountries` is `null`
+   * when this application set no limit, and `applied` is true once every object the CDN serves
+   * for the file carries it. Rejects with 404 for a file that is not that account's.
+   */
+  async userMediaCountries(ownerUserId: string, fileId: string): Promise<UserMediaCountries> {
+    return lane(this.ctx).request<UserMediaCountries>(
+      'GET',
+      `/assets/service/user-media/${encodeURIComponent(fileId)}/countries`,
+      undefined,
+      { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
+    );
+  }
+
+  /**
+   * Limit `fileId`, a file of `ownerUserId` (one of this application's content accounts, the
+   * account this service acts for), to `allowedCountries` (ISO 3166-1 alpha-2): `cloud.oxy.so`
+   * then serves it, every rendition and every HLS segment, only to viewers in them and answers 451
+   * to any other, one whose country is unknown or Tor included (`PUT
+   * /assets/service/user-media/:id/countries`, `oxy:files` write). Replaces the list set before;
+   * idempotent. Read `applied` (or {@link userMediaCountries}) until it is true before relying on
+   * it: a rendition made later is marked by Oxy's sweep. Rejects with 403 for an account that is
+   * not this application's content account and 404 for a file that is not that account's.
+   */
+  async setUserMediaCountries(
+    ownerUserId: string,
+    fileId: string,
+    allowedCountries: readonly string[],
+  ): Promise<UserMediaCountries> {
+    return lane(this.ctx).request<UserMediaCountries>(
+      'PUT',
+      `/assets/service/user-media/${encodeURIComponent(fileId)}/countries`,
+      { allowedCountries },
+      {
+        headers: { 'x-owner-user-id': ownerUserId },
+        cache: false,
+        timeout: SERVICE_COUNTRIES_TIMEOUT_MS,
+      },
+    );
+  }
+
+  /**
+   * Release `fileId` from the limit this application set ({@link setUserMediaCountries}; `DELETE
+   * /assets/service/user-media/:id/countries`, `oxy:files` write). An authority's order on the
+   * same bytes stays. Idempotent.
+   */
+  async clearUserMediaCountries(ownerUserId: string, fileId: string): Promise<UserMediaCountries> {
+    return lane(this.ctx).request<UserMediaCountries>(
+      'DELETE',
+      `/assets/service/user-media/${encodeURIComponent(fileId)}/countries`,
+      undefined,
+      {
+        headers: { 'x-owner-user-id': ownerUserId },
+        cache: false,
+        timeout: SERVICE_COUNTRIES_TIMEOUT_MS,
+      },
     );
   }
 

@@ -19,6 +19,12 @@ import { accountStorageUsage } from '../controllers/storage.controller';
 import { assetService } from '../services/assetServiceSingleton';
 import { AssetService } from '../services/assetService';
 import { s3Service } from '../services/s3ServiceSingleton';
+import { isApplicationContentAccount } from '../services/storageQuota.service';
+import {
+  readApplicationFileCountries,
+  setApplicationFileCountries,
+  type ApplicationFileCountries,
+} from '../services/legalModeration/fileGeoRestrictions';
 import {
   authMiddleware,
   serviceAuthMiddleware,
@@ -70,6 +76,7 @@ import {
   reconcileSessionParams,
   assetUrlQuerySchema,
   updateVisibilitySchema,
+  setFileCountriesSchema,
   batchAccessSchema,
   assetsByIdsBodySchema,
   assetsLinkedUrlBodySchema,
@@ -1953,6 +1960,130 @@ router.delete(
     if (result === 'not_found') throw new NotFoundError('File not found');
     if (result === 'in_use') throw new ApiError(409, 'File is still in use', 'FILE_IN_USE');
     sendSuccess(res, { id: fileId, result });
+  }),
+);
+
+/**
+ * The account whose files an Oxy application limits to some countries: the account it acts for
+ * (`requireActedForFilesOwner`, `oxy:files` write) AND one of the application's own content
+ * accounts (`contentAccountIds`, the organizations whose files are the product's). An application
+ * never limits a person's files, nor those of another application's account.
+ */
+async function requireContentAccountOwner(
+  req: ServiceAuthRequest,
+  effect: 'read' | 'write',
+): Promise<{ applicationId: string; ownerUserId: string }> {
+  const ownerUserId = await requireActedForFilesOwner(req, effect);
+  const applicationId = req.serviceApp?.appId;
+  if (!applicationId || !isApplicationContentAccount(applicationId, ownerUserId)) {
+    throw new ForbiddenError(
+      "Only an application's own content account's files are limited this way.",
+    );
+  }
+  return { applicationId, ownerUserId };
+}
+
+function serializeFileCountries(state: ApplicationFileCountries) {
+  return {
+    id: state.fileId,
+    allowedCountries: state.allowedCountries,
+    applied: state.applied,
+  };
+}
+
+/**
+ * @route GET /api/assets/service/user-media/:id/countries
+ * @desc The countries the calling application limited one of its content account's files to:
+ *       `{ id, allowedCountries: string[] | null, applied }`. `applied` is true once every object
+ *       the CDN serves for the file (the original, each rendition, each HLS segment) carries the
+ *       limit; a rendition made later makes it false until the sweep marks that too. 404 for a file
+ *       that is not a live file of that account.
+ * @access Oxy service acting for the application's own content account (`oxy:files`, ADR 0066)
+ */
+router.get(
+  '/service/user-media/:id/countries',
+  serviceAuthMiddleware,
+  appFileManageLimiter,
+  validate({ params: assetIdParams }),
+  asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
+    const { applicationId, ownerUserId } = await requireContentAccountOwner(req, 'read');
+    const state = await readApplicationFileCountries({
+      applicationId,
+      accountId: ownerUserId,
+      fileId: req.params.id,
+    });
+    if (!state) throw new NotFoundError('File not found');
+    sendSuccess(res, serializeFileCountries(state));
+  }),
+);
+
+/**
+ * @route PUT /api/assets/service/user-media/:id/countries
+ * @desc Limit one of the calling application's content account's files to `allowedCountries`
+ *       (ISO 3166-1 alpha-2, 1-60), replacing the list it set before. The file is then served by
+ *       `cloud.oxy.so` only to a viewer in one of them, and refused (451) to every other, a viewer
+ *       whose country is unknown or Tor included, whatever the address and whether or not it is
+ *       cached. It covers the original, every rendition and every HLS segment, and the sweep marks
+ *       a rendition made later. The same bytes held by another file share the objects and so the
+ *       limit. Idempotent; the answer is as `GET`.
+ * @access Oxy service acting for the application's own content account (`oxy:files` write, ADR 0066)
+ */
+router.put(
+  '/service/user-media/:id/countries',
+  serviceAuthMiddleware,
+  appFileManageLimiter,
+  validate({ params: assetIdParams, body: setFileCountriesSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
+    const { applicationId, ownerUserId } = await requireContentAccountOwner(req, 'write');
+    const { allowedCountries } = req.body as z.infer<typeof setFileCountriesSchema>;
+    const state = await setApplicationFileCountries({
+      applicationId,
+      accountId: ownerUserId,
+      fileId: req.params.id,
+      countries: allowedCountries,
+    });
+    if (!state) throw new NotFoundError('File not found');
+    logger.info('Audit: application limited a file to countries', {
+      event: 'application_file_countries_set',
+      appId: applicationId,
+      ownerUserId,
+      fileId: state.fileId,
+      countries: state.allowedCountries,
+      applied: state.applied,
+    });
+    sendSuccess(res, serializeFileCountries(state));
+  }),
+);
+
+/**
+ * @route DELETE /api/assets/service/user-media/:id/countries
+ * @desc Release one of the calling application's content account's files from the limit this
+ *       application set (`PUT` above): its objects stop carrying it unless another restriction
+ *       (an authority's order) stands on the same bytes. Idempotent; the answer is as `GET`.
+ * @access Oxy service acting for the application's own content account (`oxy:files` write, ADR 0066)
+ */
+router.delete(
+  '/service/user-media/:id/countries',
+  serviceAuthMiddleware,
+  appFileManageLimiter,
+  validate({ params: assetIdParams }),
+  asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
+    const { applicationId, ownerUserId } = await requireContentAccountOwner(req, 'write');
+    const state = await setApplicationFileCountries({
+      applicationId,
+      accountId: ownerUserId,
+      fileId: req.params.id,
+      countries: null,
+    });
+    if (!state) throw new NotFoundError('File not found');
+    logger.info('Audit: application released a file from its countries', {
+      event: 'application_file_countries_cleared',
+      appId: applicationId,
+      ownerUserId,
+      fileId: state.fileId,
+      applied: state.applied,
+    });
+    sendSuccess(res, serializeFileCountries(state));
   }),
 );
 

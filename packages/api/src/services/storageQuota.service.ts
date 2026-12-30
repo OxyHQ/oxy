@@ -72,6 +72,24 @@ export function firstPartyContentStorageBytes(
     : 0;
 }
 
+/**
+ * Whether `accountId` is a content account of the first-party application `applicationId`
+ * (`contentAccountIds`): an organization the application runs whose files are the product's, which
+ * the application may therefore manage as its own (`PUT /assets/service/user-media/:id/countries`).
+ */
+export function isApplicationContentAccount(
+  applicationId: string,
+  accountId: string,
+  applications: readonly Pick<SeedAppSpec, 'id' | 'type' | 'contentAccountIds'>[] = SEED_APPS,
+): boolean {
+  return applications.some(
+    (app) =>
+      app.id === applicationId &&
+      app.type === 'first_party' &&
+      app.contentAccountIds?.includes(accountId),
+  );
+}
+
 /** After a downgrade or lapse the previous quota still admits uploads for this long. */
 export const STORAGE_DOWNGRADE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
