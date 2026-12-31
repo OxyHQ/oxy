@@ -179,6 +179,17 @@ test("the places are added trimmed and removed by id, and sent with their label 
   #expect(sent[0].object?["coordinates"]?.object?["lat"]?.number == 41.4)
 }
 
+test("a place typed and saved without its add button is saved too, once, and an empty field adds nothing") {
+  let editor = ProfileFieldEditor(field: "location", user: profile("{\"id\":\"u1\"}"))
+  #expect(editor.update(now: 5.0)?.object?["locations"]?.array?.count == 0)
+  editor.newLocation = "  Madrid "
+  let sent = editor.update(now: 5.0)?.object?["locations"]?.array ?? []
+  #expect(sent.map { $0.object?["name"]?.string ?? "" } == ["Madrid"])
+  #expect(sent[0].object?["id"]?.string == "location-5")
+  editor.addLocation(now: 6.0)
+  #expect(editor.update(now: 7.0)?.object?["locations"]?.array?.count == 1)
+}
+
 test("the links are sent as metadata and as the plain list, in their order") {
   let editor = ProfileFieldEditor(field: "links", user: profile("{\"id\":\"u1\",\"links\":[\"https://a.b\",\"https://c.d\"]}"))
   editor.reorderLinks(["link-1", "link-0"])
@@ -200,4 +211,12 @@ test("an empty birthday clears the date of birth, and a scalar field sends its o
 test("a refusal of the date of birth reads its own sentence, anything unknown the caller's fallback") {
   #expect(describeFailure(signInFailure("DATE_OF_BIRTH_LOCKED", 400)) == "editProfile.items.birthday.locked")
   #expect(describeFailure(signInFailure(none, 418), fallback: "actionErrors.updateProfile") == "actionErrors.updateProfile")
+}
+
+test("an account that answers 401, 403 or 404 after its deletion is gone; one that answers is not, and a deletion is waited for longer than a request") {
+  #expect(accountGoneStatus(401) && accountGoneStatus(403) && accountGoneStatus(404))
+  #expect(!accountGoneStatus(200) && !accountGoneStatus(500) && !accountGoneStatus(429))
+  // 13 s in production: a 5 s wait ended it as a network failure while the server went on.
+  #expect(OXY_LONG_REQUEST_TIMEOUT_SECONDS >= 30.0)
+  #expect(OXY_REQUEST_TIMEOUT_SECONDS == 5.0)
 }

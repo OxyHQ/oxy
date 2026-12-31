@@ -230,6 +230,25 @@ test("a request sent before the cold boot ended waits for it and carries the bea
   store.clear()
 }
 
+test("the dialog opens on account creation from a Create account press, once per press, and a plain open never asks for it") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, redirectUri: "https://app.example")
+  await account.start()
+  await account.openSignIn()
+  #expect(await account.signInOpen == true)
+  #expect(await account.signUpRequests == 0)
+  // Already open on the sign-in view: a press of Create account still asks for the sign-up view.
+  await account.openSignIn(signUp: true)
+  #expect(await account.signUpRequests == 1)
+  await account.closeSignIn()
+  await account.openSignIn()
+  #expect(await account.signUpRequests == 1)
+  await account.closeSignIn()
+  await account.openSignIn(signUp: true)
+  #expect(await account.signInOpen == true)
+  #expect(await account.signUpRequests == 2)
+  await account.closeSignIn()
+}
+
 test("the account dialog opens from a press, closes with its QR, and a sign-in closes it") {
   let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, redirectUri: "https://app.example")
   await account.start()
@@ -572,4 +591,8 @@ test("a ResolvedAppProfile answer is read in its envelope or not, and anything e
   #expect(readAppProfile(try! JSON.parse("{\"data\":\(resolvedAppProfile(avatar: "f", name: "N", bio: "b"))}"))?.userId == "u6")
   #expect(readAppProfile(try! JSON.parse("{\"id\":\"u6\"}")) == none)
   #expect(appProfilePath("u6") == "/app-profiles/self/users/u6")
+  // The links the application shows, in order, a blank title kept blank and a row without an address left out.
+  let withLinks = readAppProfile(try! JSON.parse("{\"userId\":\"u6\",\"version\":1,\"profile\":{\"links\":[{\"url\":\"https://a.b\",\"title\":\"A\"},{\"url\":\"https://c.d\",\"title\":\"\"},{\"title\":\"x\"}]}}"))
+  #expect(withLinks?.links == [OxyAppProfileLink(url: "https://a.b", title: "A"), OxyAppProfileLink(url: "https://c.d", title: "")])
+  #expect(bare?.links == [])
 }

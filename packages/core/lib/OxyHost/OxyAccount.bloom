@@ -118,6 +118,9 @@ public final class OxyAccount {
   /// The account dialog is open (`useOxy().openAccountDialog('signin')`): the app's one sheet
   /// (OxyServices' `OxyAccountSheet`) draws it while this holds, and a sign-in closes it.
   public private(set) var signInOpen: Bool = false
+  /// How many times the dialog was asked to open on account creation (`openSignIn(signUp: true)`): the sheet puts its sign-up view in
+  /// front at each one, whether the dialog was closed or already open on its sign-in view.
+  public private(set) var signUpRequests: Int = 0
   /// The browser bridge the dialog's opening started is running (the web).
   public private(set) var bridging: Bool = false
   /// The account center's screens, the one in front last (`showBottomSheet`, the surface's stack): the app's
@@ -482,9 +485,14 @@ public final class OxyAccount {
   /// Opens the account dialog on its sign-in view, from a press (`openAccountDialog('signin')`): the browser
   /// bridge starts in the press itself (`startBrowserBridge`), so a browser already signed in to Oxy signs
   /// this page in and the dialog closes by itself; otherwise the dialog offers the ways in.
-  public func openSignIn() {
+  ///
+  /// `signUp`: the dialog opens on its account-creation view, from a "Create account" press (`signUpRequests`).
+  public func openSignIn(signUp: Bool = false) {
     if !self.signInOpen {
       self.dialogBridged = self.startBrowserBridge()
+    }
+    if signUp {
+      self.signUpRequests += 1
     }
     self.signInOpen = true
   }
@@ -842,8 +850,10 @@ public final class OxyAccount {
 
   /// One request on the Oxy API as this account (`authenticatedSend`): the session's bearer, one refresh
   /// and one retry after a 401. It never throws; `authPayload` reads the answer.
-  public func send(_ method: HTTPMethod, _ path: String, json: JSONValue? = none) async -> AuthReply {
-    await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL)
+  /// `timeoutSeconds`: how long the answer is waited for (5 s; `OXY_LONG_REQUEST_TIMEOUT_SECONDS` for one that is slow by nature, such as
+  /// deleting the account).
+  public func send(_ method: HTTPMethod, _ path: String, json: JSONValue? = none, timeoutSeconds: Double = OXY_REQUEST_TIMEOUT_SECONDS) async -> AuthReply {
+    await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL, timeoutSeconds: timeoutSeconds)
   }
 
   /// Several accounts by id at once (`users.lookupMany`): `POST /users/by-ids` as this account, a hundred ids a request, what was

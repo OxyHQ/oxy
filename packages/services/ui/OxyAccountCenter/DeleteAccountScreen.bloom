@@ -37,6 +37,13 @@ public struct DeleteAccountScreen: View {
     prepared = true
   }
 
+  /// The account is deleted: said, and signed out (the center closes with the session, and the app is left signed out).
+  func finishDeleted() async {
+    deleted = true
+    toast.success(centerText("deleteAccount.keyless.done"))
+    await account.signOut()
+  }
+
   /// The last word before it is gone: the proof is ready and nothing is sent yet; cancelling keeps the screen as it is.
   func submit() {
     Task {
@@ -55,11 +62,15 @@ public struct DeleteAccountScreen: View {
       if !confirmed {
         return
       }
-      if case .done(_) = await form.send(account, .delete, "/users/me", body: ["confirmText": String.encode(confirmText.trimmed())], proof: proof) {
-        deleted = true
-        // Signed out, the center closes with the session: what happened is said as it goes.
-        toast.success(centerText("deleteAccount.keyless.done"))
-        await account.signOut()
+      // Deleting takes the server longer than a request is usually waited for (the mail, the files, the sessions and the graph go): it is
+      // waited for as long as it needs, and cut off at 5 s it told the person "Couldn't reach Oxy" about an account that was gone.
+      let answer = await form.send(account, .delete, "/users/me", body: ["confirmText": String.encode(confirmText.trimmed())], proof: proof, timeoutSeconds: OXY_LONG_REQUEST_TIMEOUT_SECONDS)
+      if case .done(_) = answer {
+        await finishDeleted()
+      } else if case .refused(_) = answer, await accountIsGone(account) {
+        // No answer came, but the account is gone: the deletion succeeded, and the refusal under the field is withdrawn.
+        form.clearError()
+        await finishDeleted()
       }
     }
   }

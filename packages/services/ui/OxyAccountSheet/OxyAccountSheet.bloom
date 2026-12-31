@@ -14,6 +14,8 @@ public final class OxyAccountDialogState {
   public var requesting = false
   /// The sign-up view ("Create account") is in front.
   public var signingUp = false
+  /// How many of the app's "Create account" presses (`OxyAccount.signUpRequests`) the dialog has already answered with its sign-up view.
+  public var signUpsAnswered = 0
 
   public init() {}
 
@@ -24,6 +26,16 @@ public final class OxyAccountDialogState {
 
   public var width: Double {
     split ? 880.0 : DIALOG_WIDTH
+  }
+
+  /// The app's "Create account" presses (`OxyAccount.signUpRequests`) not answered yet are answered with the sign-up view, not with the
+  /// sign-in view that asks for the press again: once for each press, whether the dialog was closed or already open.
+  public func answerSignUp(requests: Int) {
+    if requests > signUpsAnswered {
+      signUpsAnswered = requests
+      requesting = false
+      signingUp = true
+    }
   }
 
   /// Back to the sign-in view, as the dialog opens.

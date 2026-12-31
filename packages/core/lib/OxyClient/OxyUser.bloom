@@ -258,12 +258,20 @@ public func avatarURL(_ user: OxyUser?, cloudURL: String = OXY_CLOUD_URL, varian
 /// `ResolvedAppProfile`): the application's own override of a field where it holds one, else the Oxy account's value. What an
 /// application draws the reader with (their posts, the sidebar, a composer), so they see themselves as everyone else sees them
 /// there. An Oxy profile editor reads `OxyAccount.user` instead: the account's own values, never an application's.
+public struct OxyAppProfileLink: Equatable {
+  public let url: String
+  /// Empty when the link has no title: its address is its label.
+  public let title: String
+}
+
 public struct OxyAppProfile: Equatable {
   public let userId: String
   public let displayName: String?
   /// A file id on Oxy Cloud, or an address.
   public let avatar: String?
   public let bio: String?
+  /// The profile's links, in order: the application's own where it holds some, else the account's.
+  public var links: [OxyAppProfileLink] = []
   /// The override's version (`0` when the person holds none here).
   public let version: Int
 }
@@ -277,11 +285,18 @@ public func readAppProfile(_ payload: JSONValue?) -> OxyAppProfile? {
   guard let o = record?.object, let userId = textField(o, "userId"), let shown = o["profile"]?.object else {
     return none
   }
+  var links: [OxyAppProfileLink] = []
+  for item in shown["links"]?.array ?? [] {
+    if let row = item.object, let url = textField(row, "url") {
+      links.append(OxyAppProfileLink(url: url, title: textField(row, "title") ?? ""))
+    }
+  }
   return OxyAppProfile(
     userId: userId,
     displayName: textField(shown, "displayName"),
     avatar: textField(shown, "avatar"),
     bio: textField(shown, "bio"),
+    links: links,
     version: o["version"]?.int ?? 0,
   )
 }

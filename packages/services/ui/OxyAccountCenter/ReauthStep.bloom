@@ -118,12 +118,17 @@ public final class ReauthForm {
     }
   }
 
+  /// The refusal under the fields is withdrawn.
+  public func clearError() {
+    error = none
+  }
+
   /// The change itself, `body` with the proof as its `reauth`; a refusal is said under the fields.
-  public func send(_ account: OxyAccount, _ method: HTTPMethod, _ path: String, body: [String: JSONValue] = [:], proof: JSONValue) async -> SecurityAnswer {
+  public func send(_ account: OxyAccount, _ method: HTTPMethod, _ path: String, body: [String: JSONValue] = [:], proof: JSONValue, timeoutSeconds: Double = OXY_REQUEST_TIMEOUT_SECONDS) async -> SecurityAnswer {
     pending = true
     var json = body
     json["reauth"] = proof
-    let answer = await securitySend(account, method, path, json: jsonObject(json))
+    let answer = await securitySend(account, method, path, json: jsonObject(json), timeoutSeconds: timeoutSeconds)
     if case .refused(let why) = answer {
       error = why
     }
