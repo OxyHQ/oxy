@@ -210,8 +210,10 @@
   "//@types/express": "THE CATALOG RANGE, THE ROOT devDependency AND THE `overrides` ENTRY MUST ALL NAME THE SAME RANGE, ON THE SAME MAJOR AS THE `express` CATALOG ENTRY (v5). Every workspace asks for `catalog:`, so the catalog is what those packages declare -- but express middleware typings (`@types/multer`, `@types/compression`, `@types/swagger-ui-express`) request `@types/express: \"*\"`, which resolves to `latest` and can land BESIDE the copy the runtime uses. tsc then sees two express type identities and fails ~200 lines later in `routes/assets.ts`, `routes/email.ts` and `server.ts` -- files nobody touched -- which reads like an application bug and is not one. The `overrides` entry (with `@types/express-serve-static-core` on the matching major) is what holds the whole tree to one copy; the catalog naming a DIFFERENT range was two statements of one fact, and the one that loses is silent. The Dockerfile asserts the property this buys (exactly one `@types/express` resolution in the image) so an unpinned image build fails AT the cause rather than in those three files.",
   "//typescript": "TWO COPIES ON PURPOSE. `typescript` (catalog) is the JavaScript compiler API, held on TypeScript 6 through the `@typescript/typescript6` facade: ts-jest, the guard scripts (`ts.createSourceFile`, `ts.ScriptTarget`), Expo/Babel tooling and @typescript-eslint call `require('typescript')`, and TypeScript 7 (the native compiler) no longer exposes that API. `typescript-native` is TypeScript 7 and owns the `tsc` binary that every build and `tsc --noEmit` runs; the facade's own binary is `tsc6`. A package that runs `tsc` declares BOTH. Never point `typescript` at 7 (ts-jest aborts every suite) and never drop `typescript-native` from a package that runs `tsc` (`bunx tsc` then downloads the unrelated `tsc` package).",
   "overrides": {
-    "ws@^7": "7.5.14",
-    "ws@^8": "8.23.2",
+    "ws@^7": "7.5.16",
+    "ws@^8": "8.23.4",
+    "js-yaml@^3": "3.15.3",
+    "js-yaml@^4": "4.3.3",
     "basic-ftp": "6.2.1",
     "cross-spawn": "7.1.1",
     "engine.io": "6.6.13",
