@@ -4,7 +4,9 @@
  * - `updateMe` must make every identity read and the account forest stale in
  *   ONE pass over the cache, and a 401 with no token held must surface as the
  *   offline-session marker.
- * - `deleteMe` sends the reauth proof as-is.
+ * - `deleteMe` sends the reauth proof as-is, waits as long as a deletion takes (the 5 s default cut it off while the
+ *   server went on and deleted the account), counts an account that is gone after a lost answer as deleted, and keeps
+ *   every real failure a failure.
  * - `byPublicKey` is a pre-session lookup: no bearer, no preflight.
  * - `bySessions` sorts and dedupes ids so the POST body is a stable key.
  */
@@ -102,6 +104,95 @@ describe('users writes', () => {
     expect(String(url)).toBe('http://test.invalid/users/me');
     expect(init?.method).toBe('DELETE');
     expect(JSON.parse(String(init?.body))).toEqual({ confirmText: 'me', reauth });
+  });
+
+  describe('deleteMe, which outlasts the default timeout', () => {
+    const reauth = { emailCode: { verificationId: 'v', code: '123456' } };
+    const deleteCall = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');
+    const probeCalls = () =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) => init?.method === 'GET' && String(url).endsWith('/users/me'),
+      );
+
+    /** A fetch that answers after `ms`, and rejects as an abort when its signal fires first. */
+    function slowAnswer(ms: number, response: () => Response) {
+      return (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(response()), ms);
+          init?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        });
+    }
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('waits for a deletion that takes longer than the default 5 s, as production does (about 13 s)', async () => {
+      jest.useFakeTimers();
+      fetchMock.mockImplementation(slowAnswer(13_000, () => jsonResponse({ message: 'deleted' })));
+      const done = oxy.users.deleteMe('me', { reauth });
+      await jest.advanceTimersByTimeAsync(13_000);
+      await expect(done).resolves.toEqual({ message: 'deleted' });
+      // One DELETE, and no check of the account: the answer came.
+      expect(deleteCall()).toHaveLength(1);
+      expect(probeCalls()).toHaveLength(0);
+    });
+
+    it('still gives up on a deletion that never answers, after 60 s, and asks whether the account is gone', async () => {
+      jest.useFakeTimers();
+      fetchMock.mockImplementation((url, init) =>
+        init?.method === 'GET'
+          ? Promise.resolve(jsonResponse({ message: 'expired', code: 'UNAUTHORIZED' }, 401))
+          : slowAnswer(10 * 60_000, () => jsonResponse({ message: 'deleted' }))(url, init),
+      );
+      const done = oxy.users.deleteMe('me', { reauth });
+      await jest.advanceTimersByTimeAsync(60_000);
+      // Gone: its sessions are all ended, so the check is refused.
+      await expect(done).resolves.toEqual({ message: 'Account deleted successfully' });
+      expect(probeCalls()).toHaveLength(1);
+    });
+
+    it('counts a lost answer followed by a 404 or a 403 as a deletion too', async () => {
+      for (const status of [404, 403]) {
+        fetchMock.mockReset();
+        fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
+        fetchMock.mockResolvedValueOnce(
+          jsonResponse({ message: 'gone', code: 'NOT_FOUND' }, status),
+        );
+        await expect(oxy.users.deleteMe('me', { reauth })).resolves.toEqual({
+          message: 'Account deleted successfully',
+        });
+      }
+    });
+
+    it('keeps a lost answer a failure while the account still answers', async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ id: 'me', username: 'me', name: { displayName: 'Me' } }),
+      );
+      const error = await oxy.users.deleteMe('me', { reauth }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(probeCalls()).toHaveLength(1);
+    });
+
+    it('keeps it a failure when the check cannot be made either (offline)', async () => {
+      fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+      await expect(oxy.users.deleteMe('me', { reauth })).rejects.toBeDefined();
+    });
+
+    it.each([400, 401, 409, 500, 503])(
+      'never asks about the account after a real %s answer, and rejects with it',
+      async (status) => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'refused', code: 'NOPE' }, status));
+        const error = await oxy.users.deleteMe('me', { reauth }).catch((e: unknown) => e);
+        expect(error).toMatchObject({ status });
+        expect(probeCalls()).toHaveLength(0);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   it('byPublicKey sends no bearer', async () => {

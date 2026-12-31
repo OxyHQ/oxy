@@ -12,10 +12,11 @@
  * the username step.
  */
 import type React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const BELOW_INPUT_HEIGHT = 140;
 const mockScrollViewProps: { reserveTopInset?: boolean; bottomOffset?: number }[] = [];
+const mockReplace = jest.fn();
 
 // The shared View stub drops `onLayout`; this one reports a measured height for
 // the block under the input, the way the native layout pass would.
@@ -78,7 +79,7 @@ jest.mock('@/hooks/useColors', () => ({
   }),
 }));
 jest.mock('@/lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ back: jest.fn(), replace: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ back: jest.fn(), replace: mockReplace }) }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
 }));
@@ -102,6 +103,8 @@ jest.mock('@/hooks/identity/identityStore', () => ({
 import { __setOxyState } from '@oxy.so/services';
 import { alert } from '@oxy.so/bloom/surfaces';
 import { KeyManager } from '@oxy.so/core/crypto';
+import { toast } from '@oxy.so/bloom/toast';
+import { runAccountDeletion } from '@/lib/account/delete-account-flow';
 import DeleteAccountScreen from '@/app/(tabs)/(settings)/delete-account';
 
 describe('Delete account screen layout', () => {
@@ -160,5 +163,43 @@ describe('Delete account screen layout', () => {
     });
     fireEvent.click(screen.getByTestId('delete-account-cta'));
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  describe('once the deletion is confirmed', () => {
+    /** Types the username, presses Delete and accepts the destructive confirmation. */
+    function confirmDeletion() {
+      render(<DeleteAccountScreen />);
+      fireEvent.change(screen.getByTestId('delete-account-confirm-input'), {
+        target: { value: 'qatest0925' },
+      });
+      fireEvent.click(screen.getByTestId('delete-account-cta'));
+      const [, , buttons] = (alert as jest.Mock).mock.calls[0];
+      (buttons as { style?: string; onPress?: () => void }[])
+        .find((button) => button.style === 'destructive')
+        ?.onPress?.();
+    }
+
+    beforeEach(() => {
+      (KeyManager.hasIdentity as jest.Mock).mockResolvedValue(true);
+    });
+
+    it('leaves Settings for the signed-out root without an error', async () => {
+      (runAccountDeletion as jest.Mock).mockResolvedValue({ localIdentityPurged: true });
+      confirmDeletion();
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+      expect(runAccountDeletion).toHaveBeenCalledWith('qatest0925', expect.any(Object));
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('says why and stays on the screen when the deletion really failed', async () => {
+      (runAccountDeletion as jest.Mock).mockRejectedValue(
+        new Error('Confirmation text does not match username'),
+      );
+      confirmDeletion();
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Confirmation text does not match username'),
+      );
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
   });
 });
