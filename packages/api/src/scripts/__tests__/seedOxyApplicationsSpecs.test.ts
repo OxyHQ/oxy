@@ -1209,6 +1209,7 @@ describe('operator permissions (ADR 0056)', () => {
         'referrals.operate',
         'retail.operate',
       ],
+      'Oxy Accounts': ['accounts.moderate'],
       'Oxy Website': ['website.content.manage'],
       Syra: ['compliance.review'],
     });

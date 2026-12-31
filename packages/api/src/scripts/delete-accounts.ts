@@ -108,10 +108,21 @@ export interface DeletionPlan {
   refused: RefusedDeletion[];
 }
 
+/**
+ * What a plan may take beyond a stranded account. This script's own command line
+ * only ever sets `allowKey`; `allowEmail` is for the moderation path
+ * (`moderation-delete-accounts.ts`), which sets it only after checking that a
+ * named operator holds `accounts.moderate` (ADR 0056).
+ */
+export interface DeletionPolicy {
+  allowKey?: boolean;
+  allowEmail?: boolean;
+}
+
 /** Resolve and check every identifier. Reads only. */
 export async function planAccountDeletions(
   identifiers: readonly string[],
-  { allowKey = false }: { allowKey?: boolean } = {},
+  { allowKey = false, allowEmail = false }: DeletionPolicy = {},
 ): Promise<DeletionPlan> {
   const planned: PlannedDeletion[] = [];
   const refused: RefusedDeletion[] = [];
@@ -146,7 +157,7 @@ export async function planAccountDeletions(
       });
       continue;
     }
-    if (account.email?.trim()) {
+    if (account.email?.trim() && !allowEmail) {
       refused.push({
         identifier,
         reason: 'has an email: the owner can delete it with an email code',
@@ -187,11 +198,12 @@ export interface DeleteAccountsReport {
 /**
  * Re-read the planned account under a row lock and say why it may no longer
  * be deleted, or `null` when it is still exactly what the plan checked: an
- * active local personal account with no email, and no key unless `allowKey`.
+ * active local personal account with no email unless `allowEmail`, and no key
+ * unless `allowKey`.
  */
 export async function recheckPlannedAccount(
   planned: PlannedDeletion,
-  { allowKey = false }: { allowKey?: boolean } = {},
+  { allowKey = false, allowEmail = false }: DeletionPolicy = {},
 ): Promise<string | null> {
   return getDb().transaction(async (tx) => {
     const [row] = await tx
@@ -212,7 +224,7 @@ export async function recheckPlannedAccount(
       return 'is no longer a local personal account';
     if (row.accountStatus !== 'active') return `is now ${row.accountStatus}`;
     if (row.publicKey && !allowKey) return 'has a key now';
-    if (row.email?.trim()) return 'has an email now';
+    if (row.email?.trim() && !allowEmail) return 'has an email now';
     if (row.username !== planned.username) return 'changed its username';
     return null;
   });

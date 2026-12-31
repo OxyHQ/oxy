@@ -596,6 +596,11 @@ export const PEABLE_APPLICATION_ID = '6a2f851751b784a86fd0e958';
  * with the person's own session (Peable ADR 0028), in phase 3.
  */
 export const OXY_ACCOUNTS_APPLICATION_ID = '6a2f851651b784a86fd0e8d1';
+/**
+ * The Oxy Accounts operator key a moderation deletion's operator must hold
+ * (`scripts/moderation-delete-accounts.ts`, ADR 0056).
+ */
+export const ACCOUNTS_MODERATE_PERMISSION = 'accounts.moderate';
 
 /**
  * The official Oxy ecosystem apps that integrate Oxy auth.
@@ -662,6 +667,17 @@ export const SEED_APPS: SeedAppSpec[] = [
     webOrigins: ['https://accounts.oxy.so'],
     type: 'first_party',
     redirectUris: ['https://accounts.oxy.so'],
+    // Checked by `scripts/moderation-delete-accounts.ts`: the operator a
+    // moderation deletion is attributed to must hold it, live, at plan time and
+    // before each deletion.
+    operatorPermissions: [
+      {
+        key: ACCOUNTS_MODERATE_PERMISSION,
+        description:
+          'Delete spam, junk and abusive accounts through the account-deletion workflow (scripts/moderation-delete-accounts.ts).',
+        heldBy: OWNING_ORGANIZATION_OWNERS_AND_ADMINS,
+      },
+    ],
   },
   {
     name: 'Oxy Console',
