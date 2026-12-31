@@ -60,9 +60,10 @@ export function heldMajor(name, range) {
   if (threshold === undefined) return null;
   const majors = range
     .split('||')
-    .map((alternative) => alternative.match(/\d+\.\d+\.\d+/)?.[0])
+    // Bounded digit runs: an unbounded `\d+\.\d+\.\d+` backtracks polynomially (CodeQL js/polynomial-redos).
+    .map((alternative) => alternative.match(/(\d{1,9})\.\d{1,9}\.\d{1,9}/)?.[1])
     .filter(Boolean)
-    .map((version) => Number(version.split('.')[0]));
+    .map(Number);
   if (majors.length === 0) return null;
   const major = Math.max(...majors);
   return major < threshold ? major : null;
