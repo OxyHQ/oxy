@@ -20,7 +20,10 @@ import {
   INBOX_DEFAULT_PAGE_SIZE,
   INBOX_MAX_PAGE_SIZE,
   INBOX_SPECIAL_MAILBOXES,
+  INBOX_THREAD_DEFAULT_MAX_BYTES,
+  INBOX_THREAD_MAX_MESSAGES,
 } from './inbox.catalog';
+import { emailViewOptions, readableEmail } from './inbox.emailView';
 
 /**
  * The Inbox catalog tools, implemented ONCE for every transport.
@@ -110,6 +113,16 @@ function pageSize(input: InboxToolInput, maximum = INBOX_MAX_PAGE_SIZE): number 
   if (typeof value !== 'number' || !Number.isInteger(value))
     throw new BadRequestError('limit must be an integer');
   return Math.min(Math.max(value, 1), maximum);
+}
+
+/** The body-reading options of readEmail and getEmailThread, a bad one as a 400. */
+function readingOptions(input: InboxToolInput, defaultMaxBytes?: number) {
+  try {
+    return emailViewOptions(input, { maxBytes: defaultMaxBytes });
+  } catch (error) {
+    if (error instanceof RangeError) throw new BadRequestError(error.message);
+    throw error;
+  }
 }
 
 function isoInstant(
@@ -421,18 +434,30 @@ const tools: Record<string, InboxTool> = {
   },
 
   async readEmail(input, context) {
-    return { data: await scopedEmail(context, requiredString(input, 'emailId')) };
+    const options = readingOptions(input);
+    const email = await scopedEmail(context, requiredString(input, 'emailId'));
+    return { data: readableEmail(email, options) };
   },
 
   async getEmailThread(input, context) {
     const emailId = requiredString(input, 'emailId');
     await assertEmailInScope(context, emailId);
+    const options = readingOptions(input, INBOX_THREAD_DEFAULT_MAX_BYTES);
     const thread = await emailService.getThread(context.accountId, emailId);
+    const visible =
+      context.mailboxId === undefined
+        ? thread
+        : thread.filter((email) => email.mailboxId === context.mailboxId);
+    // The newest messages, each with an equal share of one budget: a long
+    // conversation must not be able to outgrow a client's result limit.
+    const shown = visible.slice(-INBOX_THREAD_MAX_MESSAGES);
+    const share = Math.floor(options.maxBytes / Math.max(shown.length, 1));
+    const omittedOlder = visible.length - shown.length;
     return {
-      data:
-        context.mailboxId === undefined
-          ? thread
-          : thread.filter((email) => email.mailboxId === context.mailboxId),
+      data: shown.map((email) =>
+        readableEmail(email, { ...options, maxBytes: share, offset: 0 }, { slim: true }),
+      ),
+      ...(omittedOlder > 0 ? { omittedOlder } : {}),
     };
   },
 

@@ -218,8 +218,8 @@ describe('Inbox tools', () => {
 
   describe('reading', () => {
     it('reads an email by id within scope and 404s outside it', async () => {
-      await expect(run('readEmail', { emailId: 'email-1' }, mailboxScoped)).resolves.toEqual({
-        data: email(),
+      await expect(run('readEmail', { emailId: 'email-1' }, mailboxScoped)).resolves.toMatchObject({
+        data: { id: 'email-1', subject: 'Plans', text: null, links: [] },
       });
       expect(mockInMailbox).toHaveBeenCalledWith('email-1', ACCOUNT, INBOX);
 
@@ -240,15 +240,12 @@ describe('Inbox tools', () => {
         { id: 'a', mailboxId: INBOX },
         { id: 'b', mailboxId: ARCHIVE },
       ]);
-      await expect(run('getEmailThread', { emailId: 'a' }, mailboxScoped)).resolves.toEqual({
+      await expect(run('getEmailThread', { emailId: 'a' }, mailboxScoped)).resolves.toMatchObject({
         data: [{ id: 'a', mailboxId: INBOX }],
       });
-      await expect(run('getEmailThread', { emailId: 'a' })).resolves.toEqual({
-        data: [
-          { id: 'a', mailboxId: INBOX },
-          { id: 'b', mailboxId: ARCHIVE },
-        ],
-      });
+      const whole = await run('getEmailThread', { emailId: 'a' });
+      expect((whole.data as { id: string }[]).map(({ id }) => id)).toEqual(['a', 'b']);
+      expect(whole).not.toHaveProperty('omittedOlder');
     });
 
     it('builds the planning context for the scoped mailbox', async () => {
