@@ -183,7 +183,9 @@ package left off the list failed every pull request once its window closed: Homi
 2026-12-18). Dependabot cannot: it does not read a Bun workspace's root `catalog` or
 `overrides`. A daily run asks npm, rewrites every pin (`.github/scripts/oxy-autobump.mjs`,
 formatting untouched, never a downgrade, `peerDependencies` and the repo's own packages
-skipped), regenerates `bun.lock` with the repo's Bun, force-pushes one branch
+skipped; a `@oxy.so/services` pin below 17 moves within its own major, because React and Expo
+apps stay on 15.x until they are on Bloom, and `oxy-doctor --ci` holds that pin to the same
+line, `HELD_BELOW_MAJOR` in both, a test keeps them equal), regenerates `bun.lock` with the repo's Bun, force-pushes one branch
 `autobump/oxy-packages`, updates one PR, dispatches the caller's CI on it (a GITHUB_TOKEN
 push starts no `pull_request` run, so the caller's CI needs `workflow_dispatch`) and enables
 auto-merge. A red bump stays open. The caller is a ~15-line `oxy-autobump.yml` with a
