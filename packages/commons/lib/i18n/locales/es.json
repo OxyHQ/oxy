@@ -55,7 +55,7 @@
       "connectFailed": "No se pudo conectar tu identidad. Inténtalo de nuevo."
     },
     "welcome": {
-      "lead": "Oxy es tu",
+      "lead": "Oxy™ es tu",
       "termsAgree": "Acepto los <terms>Términos del servicio</terms> de Oxy y reconozco la <privacy>Política de privacidad</privacy>.",
       "decline": "Rechazar",
       "accept": "Aceptar",
