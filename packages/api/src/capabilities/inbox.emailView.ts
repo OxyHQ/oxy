@@ -56,12 +56,15 @@ export interface EmailViewOptions {
 
 // ─── Limits ─────────────────────────────────────────────────────────
 
-/** Html is parsed up to this many characters, after its data URIs are gone. */
-const MAX_PARSE_CHARS = 1_500_000;
-/** The body never gets less than this, whatever the metadata weighs. */
-const MIN_BODY_BYTES = 600;
+/** Html is parsed up to this many characters, after its data URIs are gone; a longer source says so. */
+const MAX_PARSE_CHARS = 4_000_000;
 /** Reserved for the cut notice and the keys around the body. */
 const ENVELOPE_BYTES = 450;
+const SLIM_ENVELOPE_BYTES = 300;
+/** The least a message of a thread is held to. */
+const MIN_SLIM_BYTES = 600;
+/** Room for one cut notice. */
+const NOTICE_BYTES = 130;
 /** Links get at most this share of the body budget, so they never crowd out the text. */
 const LINK_SHARE = 0.3;
 const MAX_LINK_TEXT = 160;
@@ -118,26 +121,39 @@ function cap(value: string, limit: number): string {
 
 // ─── Inline data ────────────────────────────────────────────────────
 
-/** A `data:` URI with a payload: `data:image/png;base64,AAAA…`. */
+/**
+ * A base64 `data:` URI inside a quoted value, which may wrap its payload at line
+ * breaks (mail transport folds long lines).
+ */
+const WRAPPED_DATA_URI =
+  /(?<=["'(]\s*)data:([\w.+-]+\/[\w.+-]+)((?:;[\w.+=-]+)*);base64,([A-Za-z0-9+/=\s]*)/gi;
+/** Any other `data:` URI with a payload: `data:image/png;base64,AAAA…`. */
 const DATA_URI = /data:([\w.+-]+\/[\w.+-]+)((?:;[\w.+=-]+)*),([^"'()\s<>]*)/gi;
-/** What {@link DATA_URI} leaves in html: short, inert and still carries what it was. */
+/** What the two leave in html: short, inert and still carrying what it was. */
 const REMOVED_URI = /^data-removed:([\w.+-]+\/[\w.+-]+);bytes=(\d+)$/;
 /** A long unbroken run of base64 that is not inside a data URI (a stray blob). */
 const BASE64_BLOB = /[A-Za-z0-9+/]{400,}={0,2}/g;
 
 function decodedBytes(parameters: string, payload: string): number {
-  if (!/;base64/i.test(parameters)) return payload.length;
-  const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0;
-  return Math.max(0, Math.floor((payload.length * 3) / 4) - padding);
+  const data = payload.replace(/\s+/g, '');
+  if (!/;base64/i.test(parameters)) return data.length;
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((data.length * 3) / 4) - padding);
 }
 
 /** Every data URI becomes `data-removed:<type>;bytes=<n>`. */
 function removeDataUris(value: string): string {
-  return value.replace(
-    DATA_URI,
-    (_match, type: string, parameters: string, payload: string) =>
-      `data-removed:${type.toLowerCase()};bytes=${decodedBytes(parameters, payload)}`,
-  );
+  const replace = (_match: string, type: string, parameters: string, payload: string) =>
+    `data-removed:${type.toLowerCase()};bytes=${decodedBytes(parameters, payload)}`;
+  return value
+    .replace(WRAPPED_DATA_URI, (match, type, parameters, payload) =>
+      replace(match, type, `${parameters};base64`, payload),
+    )
+    .replace(DATA_URI, replace);
+}
+
+function countRemoved(cleaned: string): number {
+  return cleaned.match(/data-removed:/g)?.length ?? 0;
 }
 
 /** The last guard over anything about to be returned. */
@@ -194,11 +210,17 @@ function textValue(node: Node): string | undefined {
   return node.nodeName === '#text' && 'value' in node ? node.value : undefined;
 }
 
-function parseHtml(html: string): ParentNode {
-  // Data URIs go first: a base64 image is most of a large email, and nothing
-  // downstream wants to parse it.
-  const slim = removeDataUris(html);
-  return parse(slim.length > MAX_PARSE_CHARS ? slim.slice(0, MAX_PARSE_CHARS) : slim);
+function parseHtml(cleaned: string): {
+  document: ParentNode;
+  cut?: { parsedChars: number; totalChars: number };
+} {
+  // Data URIs are already gone: a base64 image is most of a large email, and
+  // nothing downstream wants to parse it.
+  if (cleaned.length <= MAX_PARSE_CHARS) return { document: parse(cleaned) };
+  return {
+    document: parse(cleaned.slice(0, MAX_PARSE_CHARS)),
+    cut: { parsedChars: MAX_PARSE_CHARS, totalChars: cleaned.length },
+  };
 }
 
 function findBody(document: ParentNode): ParentNode {
@@ -268,17 +290,29 @@ const BLOCK = new Set([
   'summary',
 ]);
 
+const HIDDEN_STYLE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all)/i;
+/** Collapsed boxes: how preheaders hide, but only a wrapper when a child says otherwise. */
+const COLLAPSED_STYLE =
+  /(?:^|;)\s*(?:max-height\s*:\s*0(?:px)?|font-size\s*:\s*0(?:px)?)\s*(?:;|$)/i;
+const VISIBLE_FONT = /(?:^|;)\s*font-size\s*:\s*(?!0(?:px|pt|em|%)?\s*(?:;|$))[\d.]/i;
+
+/** A zero font size is inherited, and a child that sets its own size is visible. */
+function restoresVisibleText(element: Element): boolean {
+  return childrenOf(element).some(
+    (child) =>
+      isElement(child) &&
+      (VISIBLE_FONT.test(attribute(child, 'style') ?? '') || restoresVisibleText(child)),
+  );
+}
+
 /** Preheaders and tracking spacers hide themselves; a reader never sees them. */
 function isHidden(element: Element): boolean {
   if (attribute(element, 'hidden') !== undefined) return true;
   if (attribute(element, 'aria-hidden') === 'true' && element.tagName !== 'a') return true;
   const style = attribute(element, 'style');
-  return (
-    style !== undefined &&
-    /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|max-height\s*:\s*0(?:px)?\s*(?:;|$)|font-size\s*:\s*0(?:px)?\s*(?:;|$))/i.test(
-      style,
-    )
-  );
+  if (style === undefined) return false;
+  if (HIDDEN_STYLE.test(style)) return true;
+  return COLLAPSED_STYLE.test(style) && !restoresVisibleText(element);
 }
 
 const ZERO_WIDTH = /\u034f|[\u00ad\u200b-\u200f\u2060\ufeff]/g;
@@ -494,6 +528,7 @@ function renderHtml(document: ParentNode, attachments: readonly AttachmentDto[])
 // ─── Metadata ───────────────────────────────────────────────────────
 
 type Meta = Record<string, unknown>;
+type MetaLevel = 'full' | 'tight' | 'slim';
 
 function limited<T>(list: readonly T[] | undefined, limit: number): T[] | undefined {
   return list === undefined ? undefined : list.slice(0, limit);
@@ -501,11 +536,15 @@ function limited<T>(list: readonly T[] | undefined, limit: number): T[] | undefi
 
 /**
  * The email without its bodies and raw headers, every unbounded list capped.
- * `slim` is the thread form: just what identifies and orders a message.
+ *
+ *  - `full`: everything the record carries, lists at their usual caps;
+ *  - `tight`: what identifies, addresses and dates a message, for an email whose
+ *    full metadata would take too much of the budget;
+ *  - `slim`: the same for a message of a thread, where several share one budget.
  */
 function compactMeta(
   email: MessageDto,
-  slim: boolean,
+  level: MetaLevel,
 ): { meta: Meta; capped: Record<string, number> } {
   const { text: _text, html: _html, headers: _headers, ...rest } = email;
   const capped: Record<string, number> = {};
@@ -517,30 +556,52 @@ function compactMeta(
     if (value && value.length > limit) capped[name] = value.length;
     return limited(value, limit);
   };
-
-  const recipientLimit = slim ? 8 : MAX_RECIPIENTS;
-  const meta: Meta = {
-    ...rest,
-    to: list('to', email.to, recipientLimit),
-    cc: list('cc', email.cc, recipientLimit),
-    bcc: list('bcc', email.bcc, recipientLimit),
-    subject: cap(email.subject ?? '', MAX_SUBJECT),
-    attachments: list('attachments', email.attachments, MAX_ATTACHMENTS)?.map((attachment) => ({
-      ...attachment,
-      name: cap(attachment.name, MAX_NAME),
-    })),
-    references: list('references', email.references, MAX_REFERENCES)?.map((id) => cap(id, 300)),
-    labels: list('labels', email.labels, MAX_LABELS),
-    threadParticipants: list('threadParticipants', email.threadParticipants, 20),
+  const recipients = level === 'full' ? MAX_RECIPIENTS : level === 'tight' ? 5 : 2;
+  const attachmentLimit = level === 'full' ? MAX_ATTACHMENTS : level === 'tight' ? 8 : 2;
+  const attachments = list('attachments', email.attachments, attachmentLimit)?.map(
+    (attachment) => ({
+      ...(level === 'full' ? attachment : {}),
+      name: cap(attachment.name, level === 'full' ? MAX_NAME : 60),
+      ...(level === 'slim' ? {} : { contentType: attachment.contentType }),
+      size: attachment.size,
+      ...(attachment.contentId && level !== 'slim' ? { contentId: attachment.contentId } : {}),
+    }),
+  );
+  const common = {
+    to: list('to', email.to, recipients),
+    cc: level === 'slim' ? undefined : list('cc', email.cc, recipients),
+    subject: cap(
+      email.subject ?? '',
+      level === 'full' ? MAX_SUBJECT : level === 'tight' ? 300 : 150,
+    ),
+    attachments,
   };
-  if (slim) {
-    for (const key of ['card', 'highlights', 'senderAvatarPath', 'threadParticipants']) {
-      delete meta[key];
-    }
-  } else {
+
+  let meta: Meta;
+  if (level === 'full') {
+    meta = {
+      ...rest,
+      ...common,
+      bcc: list('bcc', email.bcc, recipients),
+      references: list('references', email.references, MAX_REFERENCES)?.map((id) => cap(id, 300)),
+      labels: list('labels', email.labels, MAX_LABELS),
+      threadParticipants: list('threadParticipants', email.threadParticipants, 20),
+    };
     for (const key of ['card', 'highlights'] as const) {
       if (meta[key] !== undefined && jsonBytes(meta[key]) > MAX_SMALL_FIELD_BYTES) delete meta[key];
     }
+  } else {
+    meta = {
+      id: email.id,
+      mailboxId: email.mailboxId,
+      messageId: cap(email.messageId ?? '', 300),
+      threadId: email.threadId,
+      from: email.from,
+      ...common,
+      date: email.date,
+      flags: email.flags,
+      size: email.size,
+    };
   }
   for (const key of Object.keys(meta)) {
     if (meta[key] === undefined) delete meta[key];
@@ -550,26 +611,51 @@ function compactMeta(
 
 // ─── The view ───────────────────────────────────────────────────────
 
-function notice(label: string, remainingChars: number, next: number): string {
-  return `[… ${label} truncated: ${remainingChars.toLocaleString('en-US')} more characters. Call again with offset=${next} to continue, or a larger maxBytes.]`;
+/** Metadata may take this share of the budget; past it the `tight` form is used. */
+const META_SHARE = 0.4;
+/** What a body keeps at the very least, whatever the metadata weighs. */
+const MIN_BODY = 300;
+
+function notice(
+  label: string,
+  remainingChars: number,
+  next: number,
+  how: (next: number) => string,
+): string {
+  return `[… ${label} truncated: ${remainingChars.toLocaleString('en-US')} more characters. ${how(next)}]`;
 }
 
 /**
- * One email as a model reads it. See the module comment for the guarantees; the
- * result's size is `options.maxBytes` plus the cut notices, whatever the stored
- * email weighs.
+ * One email as a model reads it. See the module comment for the guarantees: the
+ * serialized result is held to `options.maxBytes` — measured on the finished
+ * result, notices and metadata included — whatever the stored email weighs.
  */
 export function readableEmail(
   email: MessageDto,
   options: EmailViewOptions,
   shape: { slim?: boolean } = {},
 ): Record<string, unknown> {
-  const { meta, capped } = compactMeta(email, shape.slim === true);
+  const slim = shape.slim === true;
   const attachments = email.attachments ?? [];
+  const budget = Math.min(
+    Math.max(options.maxBytes, slim ? MIN_SLIM_BYTES : INBOX_EMAIL_MIN_MAX_BYTES),
+    INBOX_EMAIL_MAX_MAX_BYTES,
+  );
+
+  let level: MetaLevel = slim ? 'slim' : 'full';
+  let compact = compactMeta(email, level);
+  if (level === 'full' && jsonBytes(compact.meta) > budget * META_SHARE) {
+    level = 'tight';
+    compact = compactMeta(email, level);
+  }
+  const { meta, capped } = compact;
 
   const storedText = typeof email.text === 'string' ? email.text : '';
   const storedHtml = typeof email.html === 'string' ? email.html : '';
-  const document = storedHtml.trim() !== '' ? parseHtml(storedHtml) : undefined;
+  const cleanHtml = removeDataUris(storedHtml);
+  const dataUrisRemoved = countRemoved(cleanHtml) + countRemoved(removeDataUris(storedText));
+  const source = storedHtml.trim() !== '' ? parseHtml(cleanHtml) : undefined;
+  const document = source?.document;
 
   const hasStoredText = storedText.trim() !== '';
   const fullText = withoutInlineBlobs(
@@ -587,16 +673,10 @@ export function readableEmail(
 
   const wantsText = options.format !== 'html';
   const wantsHtml = options.format !== 'text';
-  const rendered = wantsHtml && document ? renderHtml(document, attachments) : undefined;
-  const fullHtml = rendered ?? '';
-  const dataUrisRemoved =
-    (storedHtml.match(DATA_URI)?.length ?? 0) + (storedText.match(DATA_URI)?.length ?? 0);
+  const fullHtml = wantsHtml && document ? renderHtml(document, attachments) : '';
 
-  const budget = Math.min(
-    Math.max(options.maxBytes, INBOX_EMAIL_MIN_MAX_BYTES),
-    INBOX_EMAIL_MAX_MAX_BYTES,
-  );
-  const available = Math.max(MIN_BODY_BYTES, budget - jsonBytes(meta) - ENVELOPE_BYTES);
+  const envelope = slim ? SLIM_ENVELOPE_BYTES : ENVELOPE_BYTES;
+  const available = Math.max(MIN_BODY, budget - jsonBytes(meta) - envelope);
 
   // Links first, up to their share: a few hundred bytes of URLs are worth more
   // than the same bytes of body, and they are the part a cut text loses.
@@ -604,66 +684,107 @@ export function readableEmail(
   const links: EmailLink[] = [];
   let linkBytes = 0;
   for (const link of allLinks.values()) {
-    if (links.length >= MAX_LINKS) break;
+    if (links.length >= (slim ? 10 : MAX_LINKS)) break;
     const cost = jsonBytes(link) + 1;
     if (linkBytes + cost > linkBudget) continue;
     links.push(link);
     linkBytes += cost;
   }
 
-  const bodyBudget = Math.max(MIN_BODY_BYTES / 2, available - linkBytes);
   const start = Math.max(0, Math.floor(options.offset));
-  const parts: { name: 'text' | 'html'; full: string }[] = [];
-  if (wantsText) parts.push({ name: 'text', full: fullText });
-  if (wantsHtml) parts.push({ name: 'html', full: fullHtml });
+  const both = wantsText && wantsHtml;
+  const parts: {
+    name: 'text' | 'html';
+    full: string;
+    from: number;
+    how: (next: number) => string;
+  }[] = [];
+  if (wantsText) {
+    parts.push({
+      name: 'text',
+      full: fullText,
+      from: start,
+      how: (next) => `Call again with offset=${next} to continue, or a larger maxBytes.`,
+    });
+  }
+  if (wantsHtml) {
+    // With both forms, `offset` pages the text; the html shows its start and is
+    // continued by asking for it alone, so one offset never names two places.
+    parts.push({
+      name: 'html',
+      full: fullHtml,
+      from: both ? 0 : start,
+      how: (next) =>
+        both
+          ? `Call again with format "html" and offset=${next} to continue, or a larger maxBytes.`
+          : `Call again with offset=${next} to continue, or a larger maxBytes.`,
+    });
+  }
 
-  const data: Meta = { ...meta };
-  const body: Record<string, unknown> = {
-    format: options.format,
-    textSource,
-    truncated: false,
+  const assemble = (bodyBudget: number): Meta => {
+    const data: Meta = { ...meta };
+    const body: Record<string, unknown> = {
+      format: options.format,
+      textSource,
+      truncated: false,
+    };
+    let remaining = bodyBudget;
+    let nextOffset: number | null = null;
+    let htmlNextOffset: number | null = null;
+
+    parts.forEach((part, index) => {
+      const share = index === parts.length - 1 ? remaining : Math.floor(remaining / 2);
+      const total = part.full.length;
+      body[`${part.name}Chars`] = total;
+      if (part.from >= total) {
+        data[part.name] = total === 0 ? null : '';
+        remaining -= 8;
+        return;
+      }
+      const whole = fitSlice(part.full, part.from, share);
+      let piece = whole.piece;
+      if (whole.end < total) {
+        const cut = fitSlice(part.full, part.from, Math.max(0, share - NOTICE_BYTES));
+        piece = `${cut.piece}\n${notice(part.name, total - cut.end, cut.end, part.how)}`;
+        body.truncated = true;
+        if (part.name === 'html' && both) htmlNextOffset = cut.end;
+        else nextOffset = cut.end;
+      }
+      data[part.name] = piece;
+      remaining -= jsonBytes(piece);
+    });
+
+    body.offset = start;
+    body.nextOffset = nextOffset;
+    if (htmlNextOffset !== null) body.htmlNextOffset = htmlNextOffset;
+    body.dataUrisRemoved = dataUrisRemoved;
+    if (Object.keys(capped).length > 0) body.listsTruncated = capped;
+    if (source?.cut) body.sourceTruncated = source.cut;
+    body.links = { total: allLinks.size, returned: links.length };
+    data.links = links;
+    data.body = body;
+    if (body.truncated === true || source?.cut) {
+      data.notice =
+        (body.truncated === true
+          ? 'The body was cut to fit maxBytes. Use body.nextOffset as `offset` to read on, or raise maxBytes ' +
+            `(up to ${INBOX_EMAIL_MAX_MAX_BYTES}). `
+          : '') +
+        (source?.cut
+          ? `The stored html is longer than can be processed (${source.cut.totalChars.toLocaleString('en-US')} characters after removing inline data); only the first ${source.cut.parsedChars.toLocaleString('en-US')} are shown.`
+          : '');
+    }
+    return data;
   };
-  let remaining = bodyBudget;
-  let nextOffset: number | null = null;
-  const noticeBudget = 160;
 
-  parts.forEach((part, index) => {
-    const share = index === parts.length - 1 ? remaining : Math.floor(remaining / 2);
-    const total = part.full.length;
-    body[`${part.name}Chars`] = total;
-    if (start >= total) {
-      data[part.name] = total === 0 ? null : '';
-      if (total > 0) body.truncated = true;
-      remaining -= 8;
-      return;
-    }
-    const whole = fitSlice(part.full, start, share);
-    const fits = whole.end >= total;
-    let piece = whole.piece;
-    let end = whole.end;
-    if (!fits) {
-      const slice = fitSlice(part.full, start, Math.max(0, share - noticeBudget));
-      piece = slice.piece;
-      end = slice.end;
-      body.truncated = true;
-      nextOffset = nextOffset === null ? end : Math.min(nextOffset, end);
-      piece += `\n${notice(part.name, total - end, end)}`;
-    }
-    data[part.name] = piece;
-    remaining -= jsonBytes(piece);
-  });
-
-  body.offset = start;
-  body.nextOffset = nextOffset;
-  body.dataUrisRemoved = dataUrisRemoved;
-  if (Object.keys(capped).length > 0) body.listsTruncated = capped;
-  data.links = links;
-  body.links = { total: allLinks.size, returned: links.length };
-  data.body = body;
-  if (body.truncated === true) {
-    data.notice =
-      'The body was cut to fit maxBytes. Use body.nextOffset as `offset` to read on, or raise maxBytes ' +
-      `(up to ${INBOX_EMAIL_MAX_MAX_BYTES}).`;
+  // The finished result, notices and keys included, is what is held to the
+  // budget: shrink the body by what it overshoots until it fits.
+  let bodyBudget = Math.max(MIN_BODY, available - linkBytes);
+  let data = assemble(bodyBudget);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const over = jsonBytes(data) - budget;
+    if (over <= 0 || bodyBudget <= MIN_BODY) break;
+    bodyBudget = Math.max(MIN_BODY, bodyBudget - over - 24);
+    data = assemble(bodyBudget);
   }
   return data;
 }

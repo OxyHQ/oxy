@@ -354,17 +354,179 @@ describe('getEmailThread on large html emails', () => {
     const result = await INBOX_TOOLS.getEmailThread!({ emailId: 'email-9' }, ACCOUNT);
     const messages = result.data as { id: string; text: string }[];
     expect(messages.map((message) => message.id)).toEqual([
-      'email-4',
       'email-5',
       'email-6',
       'email-7',
       'email-8',
       'email-9',
     ]);
-    expect(result.omittedOlder).toBe(4);
+    expect(result.omittedOlder).toBe(5);
     expect(messages[0]!.text).toContain('Dear Nate');
     expect(mcpResult(result).length).toBeLessThan(18_000);
     expect(mcpResult(result)).not.toContain('base64,');
+  });
+});
+
+describe('readEmail holds the finished result to its budget', () => {
+  const heavy = (overrides: Partial<MessageDto> = {}) =>
+    bankEmail({
+      to: Array.from({ length: 100 }, (_, index) => ({
+        name: `Recipient number ${index}`,
+        address: `recipient.${index}@a-long-domain-name.example.test`,
+      })),
+      cc: Array.from({ length: 100 }, (_, index) => ({
+        name: '',
+        address: `copy.${index}@a-long-domain-name.example.test`,
+      })),
+      attachments: Array.from({ length: 60 }, (_, index) => ({
+        fileId: `file-${index}`,
+        name: `a-rather-long-attachment-file-name-number-${index}.pdf`,
+        contentType: 'application/pdf',
+        size: 1000 + index,
+        contentId: null,
+        isInline: false,
+      })),
+      references: Array.from({ length: 30 }, (_, index) => `<ref-${index}@${'h'.repeat(80)}>`),
+      labels: Array.from({ length: 50 }, (_, index) => `label-${index}`),
+      html: null,
+      text: `${'Some reply text that goes on. '.repeat(100)}\n`,
+      ...overrides,
+    });
+
+  it('trims metadata that would crowd out the body, and says what it cut', async () => {
+    mockEmail.getMessage.mockResolvedValue(heavy());
+    const result = await INBOX_TOOLS.readEmail!({ emailId: 'email-big' }, ACCOUNT);
+    const email = data(result) as { text: string; body: { listsTruncated: object } };
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(7000);
+    expect(mcpResult(result).length).toBeLessThan(16_000);
+    expect(email.text).toContain('Some reply text');
+    expect(email.body.listsTruncated).toMatchObject({ to: 100, cc: 100, attachments: 60 });
+  });
+
+  it('keeps a default thread of heavy messages in budget on the wire', async () => {
+    mockEmail.getThread.mockResolvedValue(
+      Array.from({ length: 9 }, (_, index) => heavy({ id: `email-${index}` })),
+    );
+    const result = await INBOX_TOOLS.getEmailThread!({ emailId: 'email-8' }, ACCOUNT);
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(7000 + 100);
+    expect(mcpResult(result).length).toBeLessThan(16_500);
+    const messages = result.data as { id: string; text: string }[];
+    expect(messages).toHaveLength(5);
+    expect(messages.every((message) => message.text.length > 0)).toBe(true);
+    expect(result.omittedOlder).toBe(4);
+  });
+
+  it('counts UTF-8 bytes, not characters', async () => {
+    mockEmail.getMessage.mockResolvedValue(heavy({ text: 'é€😀 '.repeat(5000) }));
+    const result = await INBOX_TOOLS.readEmail!({ emailId: 'email-big' }, ACCOUNT);
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(7000);
+  });
+});
+
+describe('readEmail with both forms', () => {
+  const paragraphs = Array.from(
+    { length: 300 },
+    (_, index) => `<p>Paragraph ${index} ${'lorem ipsum dolor sit amet '.repeat(5)}</p>`,
+  ).join('\n');
+
+  it('pages the text with offset and the html separately, repeating neither', async () => {
+    mockEmail.getMessage.mockResolvedValue(
+      bankEmail({ html: `<html><body>${paragraphs}</body></html>` }),
+    );
+    const first = data(
+      await INBOX_TOOLS.readEmail!({ emailId: 'email-big', format: 'both' }, ACCOUNT),
+    ) as { text: string; html: string; body: Record<string, number | boolean> };
+    expect(first.body.truncated).toBe(true);
+    expect(first.html).toContain('<p>Paragraph 0 ');
+    expect(first.html).toMatch(/Call again with format "html" and offset=\d+/);
+    expect(first.body.htmlNextOffset).toBeGreaterThan(0);
+
+    const next = data(
+      await INBOX_TOOLS.readEmail!(
+        { emailId: 'email-big', format: 'both', offset: first.body.nextOffset },
+        ACCOUNT,
+      ),
+    ) as { text: string };
+    const firstParagraphs = first.text.match(/Paragraph \d+ /g) ?? [];
+    const nextParagraphs = next.text.match(/Paragraph \d+ /g) ?? [];
+    const lastSeen = Number(firstParagraphs[firstParagraphs.length - 1]!.match(/\d+/)![0]);
+    expect(Number(nextParagraphs[0]!.match(/\d+/)![0])).toBeLessThanOrEqual(lastSeen + 1);
+    expect(Number(nextParagraphs[0]!.match(/\d+/)![0])).toBeGreaterThanOrEqual(lastSeen);
+  });
+
+  it('pages the html alone with its own offset', async () => {
+    mockEmail.getMessage.mockResolvedValue(
+      bankEmail({ html: `<html><body>${paragraphs}</body></html>` }),
+    );
+    const first = data(
+      await INBOX_TOOLS.readEmail!({ emailId: 'email-big', format: 'html' }, ACCOUNT),
+    ) as { html: string; body: { nextOffset: number } };
+    const second = data(
+      await INBOX_TOOLS.readEmail!(
+        { emailId: 'email-big', format: 'html', offset: first.body.nextOffset },
+        ACCOUNT,
+      ),
+    ) as { html: string };
+    expect(second.html.length).toBeGreaterThan(0);
+    expect(first.html.includes('Paragraph 299')).toBe(false);
+    expect(second.html).not.toContain('<p>Paragraph 0 ');
+  });
+
+  it('does not call an offset past the end a cut', async () => {
+    const result = data(
+      await INBOX_TOOLS.readEmail!({ emailId: 'email-big', offset: 999_999 }, ACCOUNT),
+    ) as { text: string; body: { truncated: boolean; nextOffset: null } };
+    expect(result.text).toBe('');
+    expect(result.body).toMatchObject({ truncated: false, nextOffset: null });
+  });
+});
+
+describe('readEmail on awkward html', () => {
+  it('removes a base64 image wrapped at 76 columns', async () => {
+    const wrapped = (logo.base64.match(/.{1,76}/g) ?? []).join('\r\n');
+    mockEmail.getMessage.mockResolvedValue(
+      bankEmail({
+        html: `<body><p>Hello</p><img alt="Wrapped" src="data:image/png;base64,\r\n${wrapped}\r\n"><p>Bye</p></body>`,
+      }),
+    );
+    const result = data(
+      await INBOX_TOOLS.readEmail!({ emailId: 'email-big', format: 'both' }, ACCOUNT),
+    ) as { html: string; text: string; body: { dataUrisRemoved: number } };
+    expect(result.html).toContain('[inline image removed: cid:logo@bank, image/png, 88 KB]');
+    expect(result.html).not.toMatch(/[A-Za-z0-9+/]{60,}/);
+    expect(result.text).toBe('Hello\n\n[image: Wrapped]\n\nBye');
+    expect(result.body.dataUrisRemoved).toBe(1);
+  });
+
+  it('keeps visible content inside a zero-font layout wrapper, and hides a zero-font preheader', async () => {
+    mockEmail.getMessage.mockResolvedValue(
+      bankEmail({
+        html:
+          '<body><div style="font-size:0;max-height:0">Hidden preheader</div>' +
+          '<table style="font-size:0"><tr><td style="font-size:16px">' +
+          '<a href="https://a.test/visible">Visible link</a></td></tr></table></body>',
+      }),
+    );
+    const result = data(await INBOX_TOOLS.readEmail!({ emailId: 'email-big' }, ACCOUNT)) as {
+      text: string;
+      links: { href: string }[];
+    };
+    expect(result.text).toBe('Visible link');
+    expect(result.links.map((link) => link.href)).toEqual(['https://a.test/visible']);
+  });
+
+  it('says so when the html is longer than can be processed', async () => {
+    mockEmail.getMessage.mockResolvedValue(
+      bankEmail({ html: `<body><p>First</p>${'<p>x</p>'.repeat(600_000)}</body>` }),
+    );
+    const result = data(await INBOX_TOOLS.readEmail!({ emailId: 'email-big' }, ACCOUNT)) as {
+      body: { sourceTruncated: { parsedChars: number; totalChars: number } };
+      notice: string;
+    };
+    expect(result.body.sourceTruncated.totalChars).toBeGreaterThan(
+      result.body.sourceTruncated.parsedChars,
+    );
+    expect(result.notice).toContain('longer than can be processed');
   });
 });
 

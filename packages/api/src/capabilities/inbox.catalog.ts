@@ -35,9 +35,9 @@ export const INBOX_EMAIL_DEFAULT_MAX_BYTES = 7000;
 export const INBOX_EMAIL_MIN_MAX_BYTES = 1000;
 export const INBOX_EMAIL_MAX_MAX_BYTES = 50000;
 /** A thread shares one budget between its messages. */
-export const INBOX_THREAD_DEFAULT_MAX_BYTES = 6000;
+export const INBOX_THREAD_DEFAULT_MAX_BYTES = 7000;
 /** A thread shows its newest messages; older ones are counted, not read. */
-export const INBOX_THREAD_MAX_MESSAGES = 6;
+export const INBOX_THREAD_MAX_MESSAGES = 5;
 
 /**
  * The special mailboxes a tool accepts by NAME, mapped to their IMAP
@@ -211,7 +211,7 @@ const bodyOffset = {
   minimum: 0,
   description:
     "Characters of the body to skip. Omit it for the start; to read on after a cut pass the result's " +
-    '`body.nextOffset`.',
+    '`body.nextOffset`. With `format: "both"` it pages the text; read the html further with `format: "html"`.',
 } as const;
 const readEmailInput = {
   type: 'object',

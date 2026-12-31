@@ -18,7 +18,6 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/error';
 import {
   INBOX_CAPABILITY_CATALOG,
   INBOX_DEFAULT_PAGE_SIZE,
-  INBOX_EMAIL_MIN_MAX_BYTES,
   INBOX_MAX_PAGE_SIZE,
   INBOX_SPECIAL_MAILBOXES,
   INBOX_THREAD_DEFAULT_MAX_BYTES,
@@ -452,10 +451,7 @@ const tools: Record<string, InboxTool> = {
     // The newest messages, each with an equal share of one budget: a long
     // conversation must not be able to outgrow a client's result limit.
     const shown = visible.slice(-INBOX_THREAD_MAX_MESSAGES);
-    const share = Math.max(
-      INBOX_EMAIL_MIN_MAX_BYTES,
-      Math.floor(options.maxBytes / Math.max(shown.length, 1)),
-    );
+    const share = Math.floor(options.maxBytes / Math.max(shown.length, 1));
     const omittedOlder = visible.length - shown.length;
     return {
       data: shown.map((email) =>
