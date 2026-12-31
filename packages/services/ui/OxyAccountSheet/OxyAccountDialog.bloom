@@ -113,6 +113,9 @@ public struct OxyAccountDialog: View {
       back: backAction(),
       content: steps(),
     )
+    // The app's "Create account" press opens the dialog on its sign-up view: when the dialog appears, and for a press made while it is open.
+    .task { state.answerSignUp(requests: account.signUpRequests) }
+    .onChange(of: account.signUpRequests) { _, requests in state.answerSignUp(requests: requests) }
     // The embedded QR's failures are its own (it renews itself); every other request's is said once.
     .onChange(of: account.error) { _, failure in
       if state.split {

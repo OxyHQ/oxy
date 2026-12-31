@@ -37,3 +37,22 @@ test("a session whose account is not there (its GET /users/me unanswered) shows 
   #expect(await account.isUserPending == false)
   #expect(accountDialogAdds(account) == false)
 }
+
+test("a Create account press of the app puts the sign-up view in front, once for each press, and a plain open does not") {
+  let state = OxyAccountDialogState()
+  // The dialog opened by the app's sign-in press: no request, the sign-in view.
+  state.answerSignUp(requests: 0)
+  #expect(state.signingUp == false)
+  // A press of Create account: the sign-up view, in place of the request it was on.
+  state.requesting = true
+  state.answerSignUp(requests: 1)
+  #expect(state.signingUp == true)
+  #expect(state.requesting == false)
+  // The person goes back to the sign-in view; the same press is not answered again (the dialog reappearing, an effect re-run).
+  state.reset()
+  state.answerSignUp(requests: 1)
+  #expect(state.signingUp == false)
+  // The next press is.
+  state.answerSignUp(requests: 2)
+  #expect(state.signingUp == true)
+}

@@ -137,6 +137,16 @@ public final class ProfileFieldEditor {
     newLocation = ""
   }
 
+  /// The name typed in the places' field and not yet added with its button, as the place it would be: a person who types "Madrid" and
+  /// presses Save means it. Nothing while the field is empty.
+  func pendingLocations(now: Double) -> [ProfileLocation] {
+    let name = newLocation.trimmed()
+    if name.isEmpty {
+      return []
+    }
+    return [ProfileLocation(id: "location-\(Int(now))", name: name)]
+  }
+
   public func removeLocation(_ id: String) {
     locations = locations.filter { $0.id != id }
   }
@@ -250,9 +260,11 @@ public final class ProfileFieldEditor {
   }
 
   /// The body `PUT /users/me` is sent for this field, or none while a check refuses it.
-  public func update() -> JSONValue? {
+  public func update(now: Double = Date.now.millisecondsSince1970) -> JSONValue? {
     if field == "locations" {
-      return locationsUpdate(locations)
+      // The list and the name typed after it: saving sent only the list, so a place typed and saved without its add button was
+      // answered 200 and never stored.
+      return locationsUpdate(locations + pendingLocations(now: now))
     }
     if field == "links" {
       return linksUpdate(links)

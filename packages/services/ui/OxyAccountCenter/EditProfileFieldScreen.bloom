@@ -17,6 +17,12 @@ public struct EditProfileFieldScreen: View {
   var fieldType: String? = none
   @State private var editor = ProfileFieldEditor(field: fieldType ?? "", user: account.user)
 
+  // The field and what it edits come from `fieldType`, never from `editor`. Read through the editor they would subscribe the whole form
+  // to every one of its fields (a member declared in another file reads them all), and each keystroke, which writes `values`, would
+  // draw the form again: its inputs replaced under the typing, which dropped and reordered the characters and emptied the birthday.
+  let field = profileField(fieldType ?? "")
+  let config = profileFieldConfig(profileField(fieldType ?? ""))
+
   func save() {
     Task {
       if await editor.save(account) {
@@ -64,32 +70,33 @@ public struct EditProfileFieldScreen: View {
 
   func textInput(_ input: ProfileInput, first: Bool) -> View {
     let label = centerText(input.label)
-    let error = errorOf(input.key)
+    // `errorOf` is read inline, where each prop shows it: an input is never built from what the editor holds, or a keystroke
+    // would build it again.
     if input.key == "username" {
-      FlowField(label: label, description: usernameHint(), error: error) {
+      FlowField(label: label, description: usernameHint(), error: errorOf(input.key)) {
         TextField(binding("username"), label)
           .placeholder(centerText(input.placeholder))
           .autocapitalize(.none)
           .autocorrect(false)
           .contentType(.username)
           .maxLength(PROFILE_USERNAME_MAX)
-          .invalid(error != none)
+          .invalid(errorOf(input.key) != none)
           .disabled(editor.saving)
           .autoFocus()
       }
     } else if first {
-      FlowField(label: label, error: error) {
+      FlowField(label: label, error: errorOf(input.key)) {
         TextField(binding(input.key), label)
           .placeholder(centerText(input.placeholder))
-          .invalid(error != none)
+          .invalid(errorOf(input.key) != none)
           .disabled(editor.saving)
           .autoFocus()
       }
     } else {
-      FlowField(label: label, error: error) {
+      FlowField(label: label, error: errorOf(input.key)) {
         TextField(binding(input.key), label)
           .placeholder(centerText(input.placeholder))
-          .invalid(error != none)
+          .invalid(errorOf(input.key) != none)
           .disabled(editor.saving)
       }
     }
@@ -179,12 +186,11 @@ public struct EditProfileFieldScreen: View {
   }
 
   func content() -> View {
-    let config = editor.config
     VStack(alignment: .leading, spacing: .xl) {
       Text(centerText(config.subtitle)).font(.sm).foregroundStyle(.muted)
-      if editor.field == "links" {
+      if field == "links" {
         links()
-      } else if editor.field == "locations" {
+      } else if field == "locations" {
         locations()
       } else if config.isDatePicker {
         FlowField(label: centerText(config.title), error: none) {
@@ -195,7 +201,7 @@ public struct EditProfileFieldScreen: View {
           input(field, first: index == 0).id(field.key)
         }
       }
-      if editor.field == "username" {
+      if field == "username" {
         VStack(alignment: .leading, spacing: .md) {
           if editor.usernameStatus == ProfileUsernameStatus.error {
             Button(centerText("common.retry")).style(.plain).tint(.neutral).onPress { editor.retryUsername() }
@@ -210,7 +216,7 @@ public struct EditProfileFieldScreen: View {
   public var body: some View {
     AccountScreenFrame(
       account: account,
-      title: centerText(editor.config.title),
+      title: centerText(config.title),
       action: ScreenAction(label: centerText("common.save"), disabled: !editor.canSave, loading: editor.saving, onPress: { save() }),
       content: content(),
     )

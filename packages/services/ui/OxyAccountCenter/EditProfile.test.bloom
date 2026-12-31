@@ -179,6 +179,17 @@ test("the places are added trimmed and removed by id, and sent with their label 
   #expect(sent[0].object?["coordinates"]?.object?["lat"]?.number == 41.4)
 }
 
+test("a place typed and saved without its add button is saved too, once, and an empty field adds nothing") {
+  let editor = ProfileFieldEditor(field: "location", user: profile("{\"id\":\"u1\"}"))
+  #expect(editor.update(now: 5.0)?.object?["locations"]?.array?.count == 0)
+  editor.newLocation = "  Madrid "
+  let sent = editor.update(now: 5.0)?.object?["locations"]?.array ?? []
+  #expect(sent.map { $0.object?["name"]?.string ?? "" } == ["Madrid"])
+  #expect(sent[0].object?["id"]?.string == "location-5")
+  editor.addLocation(now: 6.0)
+  #expect(editor.update(now: 7.0)?.object?["locations"]?.array?.count == 1)
+}
+
 test("the links are sent as metadata and as the plain list, in their order") {
   let editor = ProfileFieldEditor(field: "links", user: profile("{\"id\":\"u1\",\"links\":[\"https://a.b\",\"https://c.d\"]}"))
   editor.reorderLinks(["link-1", "link-0"])
