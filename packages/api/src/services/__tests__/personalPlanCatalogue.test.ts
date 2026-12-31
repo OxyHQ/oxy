@@ -158,3 +158,67 @@ it('publishes both tax-inclusive cadences, with a price-free Free plan and no pr
   ]);
   expect(JSON.stringify(answer)).not.toMatch(/priceId|providerAccount/);
 });
+
+describe('Oxy One Personal credits: v2 on sale, v1 retired but kept', () => {
+  const creditsOf = (offer: { benefits: readonly { key: string; included?: number }[] }) =>
+    offer.benefits.find((benefit) => benefit.key === 'monthly_credits')?.included;
+  const publication = oxyOnePersonalCatalogue();
+  const offerOf = (id: string, version: number) => {
+    const offer = publication.offers.find((value) => value.id === id && value.version === version);
+    if (!offer) throw new Error(`Expected ${id}@${version}`);
+    return offer;
+  };
+
+  it('sells Go, Pro and Max at v2 with the credits of the plan definition', () => {
+    const sold = publication.personalPlans.filter((plan) => /go|pro|max/.test(plan.offerId));
+    expect(sold.map((plan) => plan.offerVersion)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(sold.map((plan) => creditsOf(offerOf(plan.offerId, plan.offerVersion)))).toEqual([
+      4000, 4000, 10000, 10000, 50000, 50000,
+    ]);
+    expect(
+      sold.map((plan) => plan.benefitNames.filter((name) => /monthly credits$/.test(name))),
+    ).toEqual([
+      ['4000 monthly credits'],
+      ['4000 monthly credits'],
+      ['10000 monthly credits'],
+      ['10000 monthly credits'],
+      ['50000 monthly credits'],
+      ['50000 monthly credits'],
+    ]);
+  });
+
+  it('keeps v1 registered with its old credits, never listed or sold', () => {
+    const retired = publication.offers.filter(
+      (offer) => offer.version === 1 && /go|pro|max/.test(offer.id),
+    );
+    expect(retired.map((offer) => [offer.id, creditsOf(offer)])).toEqual([
+      ['oxy_one_personal_go_monthly', 5000],
+      ['oxy_one_personal_go_annual', 5000],
+      ['oxy_one_personal_pro_monthly', 13000],
+      ['oxy_one_personal_pro_annual', 13000],
+      ['oxy_one_personal_max_monthly', 63000],
+      ['oxy_one_personal_max_annual', 63000],
+    ]);
+    for (const offer of retired)
+      expect(
+        publication.personalPlans.some(
+          (plan) => plan.offerId === offer.id && plan.offerVersion === 1,
+        ),
+      ).toBe(false);
+  });
+
+  it('differs between v1 and v2 in the monthly credits alone; Free and Ultra stay at v1', () => {
+    for (const offer of publication.offers.filter((value) => value.version === 2)) {
+      const old = offerOf(offer.id, 1);
+      const rest = (value: typeof offer) =>
+        value.benefits.filter((benefit) => benefit.key !== 'monthly_credits');
+      expect(rest(old)).toEqual(rest(offer));
+      expect(creditsOf(old)).not.toEqual(creditsOf(offer));
+    }
+    expect(
+      publication.personalPlans
+        .filter((plan) => /free|ultra/.test(plan.offerId))
+        .map((plan) => plan.offerVersion),
+    ).toEqual([1, 1, 1]);
+  });
+});
