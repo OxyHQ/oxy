@@ -26,6 +26,29 @@ numbers as the website). That contradicts the Terms of Service (section 25), so 
 Terms' numbers. If the higher allowances are intended, republish the Terms first, then change the
 three values and `oneAnnexD.test.ts` together.
 
+### Published Personal offer versions
+
+Personal credits are one set of figures everywhere: Go 4,000, Pro 10,000, Max 50,000 a month
+(Free none, Ultra 200,000). Screens format them from the plan definition per locale; no string,
+translation or Stripe/Orbit product text holds a literal figure.
+
+Saved offers are immutable, so the 5,000 / 13,000 / 63,000 offers that sold between #2492 and the
+Terms' figures were not edited: `oxy_one_personal_{go,pro,max}_{monthly,annual}@2` carry the Terms'
+credits (otherwise identical, same prices) and are the only Personal offers on sale. The `@1`
+Go, Pro and Max offers stay registered, retired from sale, so a subscription bought under them keeps
+resolving on its v1 segment with the credits it paid for. A renewal of that subscription is billed
+on the same provider price, so it still resolves to v1 until the subscriber changes plan or cancels;
+moving those subscribers to v2 is a decision of the owner and a provider change, not a code or balance
+change. Never edit, unregister or put a `validUntil` on a v1 binding while a v1 subscription exists.
+
+`oxyOnePersonalCatalogue()` (`personalPlanCatalogue.ts`) emits both: the current offers at their
+published version, and the retired v1 offers (in `offers` only, never in `personalPlans`), so the
+emitted set matches what the runtime registered. A new change of allowance is a new version, never
+an edit; `personalPlanCatalogue.test.ts` pins v2 to the plan definition and v1 to its historical
+credits, and that v1 and v2 differ in the monthly credits alone. A credit grant reads the offer
+version of the subscription's own segment, so a change of the definition never alters a balance or a
+period already granted; a new definition applies only to purchases that resolve on a new version.
+
 ## Creator and Business offers
 
 `oxyOneCreatorBusinessCatalogue()` builds, from the definition only, one bundle offer per paid
