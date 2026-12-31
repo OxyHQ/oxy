@@ -27,6 +27,14 @@ const dict = {
       codeHint: 'Comprova que el mòbil mostra aquest codi',
       scan: 'Escaneja amb Commons al mòbil',
       typeCode: 'O obre {{address}} al mòbil i escriu aquest codi',
+      option1: 'Opció 1',
+      option2: 'Opció 2',
+      or: 'O',
+      scanTitle: 'Escaneja aquest codi QR',
+      scanHint: 'Obre la càmera del mòbil o Commons i apunta a aquest codi.',
+      codeTitle: 'Introdueix un codi',
+      codeSteps:
+        "Ves a aquesta adreça al mòbil o a l'ordinador i escriu el codi de sota quan t'ho demani.",
     },
     errors: {
       rateLimited: 'Massa intents. Torna-ho a provar d’aquí a {{seconds}} s.',

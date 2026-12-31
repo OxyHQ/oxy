@@ -25,6 +25,13 @@ const dict = {
       codeHint: '휴대폰에 이 코드가 표시되는지 확인하세요',
       scan: '휴대폰의 Commons로 스캔하세요',
       typeCode: '또는 휴대폰에서 {{address}}을(를) 열고 이 코드를 입력하세요',
+      option1: '방법 1',
+      option2: '방법 2',
+      or: '또는',
+      scanTitle: '이 QR 코드를 스캔하세요',
+      scanHint: '휴대전화 카메라나 Commons를 열고 이 코드를 비추세요.',
+      codeTitle: '코드 입력',
+      codeSteps: '휴대전화나 컴퓨터에서 이 주소로 이동해 요청하면 아래 코드를 입력하세요.',
     },
     errors: {
       rateLimited: '시도 횟수가 너무 많습니다. {{seconds}}초 후에 다시 시도하세요.',

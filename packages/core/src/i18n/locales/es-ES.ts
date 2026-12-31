@@ -205,6 +205,14 @@ const dict = {
       codeHint: 'Comprueba que tu móvil muestra este código',
       scan: 'Escanea con Commons en tu móvil',
       typeCode: 'O abre {{address}} en tu móvil y escribe este código',
+      option1: 'Opción 1',
+      option2: 'Opción 2',
+      or: 'O',
+      scanTitle: 'Escanea este código QR',
+      scanHint: 'Abre la cámara del móvil o Commons y apunta a este código.',
+      codeTitle: 'Introduce un código',
+      codeSteps:
+        'Ve a esta dirección en el móvil o el ordenador y escribe el código de abajo cuando te lo pida.',
     },
     terms: {
       before: 'Al continuar, aceptas nuestros',

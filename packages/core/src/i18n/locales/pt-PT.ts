@@ -25,6 +25,14 @@ const dict = {
       codeHint: 'Confirme que o telemóvel mostra este código',
       scan: 'Digitalize com o Commons no telemóvel',
       typeCode: 'Ou abra {{address}} no telemóvel e escreva este código',
+      option1: 'Opção 1',
+      option2: 'Opção 2',
+      or: 'OU',
+      scanTitle: 'Lê este código QR',
+      scanHint: 'Abre a câmara do telemóvel ou o Commons e aponta para este código.',
+      codeTitle: 'Introduz um código',
+      codeSteps:
+        'Vai a este endereço no telemóvel ou no computador e introduz o código abaixo quando for pedido.',
     },
     errors: {
       rateLimited: 'Demasiadas tentativas. Tenta novamente dentro de {{seconds}} s.',

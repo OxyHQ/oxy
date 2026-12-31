@@ -25,6 +25,14 @@ const dict = {
       codeHint: 'Vérifiez que votre téléphone affiche ce code',
       scan: 'Scannez avec Commons sur votre téléphone',
       typeCode: 'Ou ouvrez {{address}} sur votre téléphone et saisissez ce code',
+      option1: 'Option 1',
+      option2: 'Option 2',
+      or: 'OU',
+      scanTitle: 'Scannez ce code QR',
+      scanHint: "Ouvrez l'appareil photo de votre téléphone ou Commons et visez ce code.",
+      codeTitle: 'Saisissez un code',
+      codeSteps:
+        'Allez à cette adresse sur votre téléphone ou votre ordinateur et saisissez le code ci-dessous quand il vous est demandé.',
     },
     errors: {
       rateLimited: 'Trop de tentatives. Réessayez dans {{seconds}} s.',

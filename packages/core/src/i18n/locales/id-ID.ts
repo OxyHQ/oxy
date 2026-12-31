@@ -25,6 +25,13 @@ const dict = {
       codeHint: 'Pastikan ponsel Anda menampilkan kode ini',
       scan: 'Pindai dengan Commons di ponsel Anda',
       typeCode: 'Atau buka {{address}} di ponsel Anda dan masukkan kode ini',
+      option1: 'Opsi 1',
+      option2: 'Opsi 2',
+      or: 'ATAU',
+      scanTitle: 'Pindai kode QR ini',
+      scanHint: 'Buka kamera ponsel atau Commons dan arahkan ke kode ini.',
+      codeTitle: 'Masukkan kode',
+      codeSteps: 'Buka alamat ini di ponsel atau komputer dan masukkan kode di bawah saat diminta.',
     },
     errors: {
       rateLimited: 'Terlalu banyak percobaan. Coba lagi dalam {{seconds}} dtk.',

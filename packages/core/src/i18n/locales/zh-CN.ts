@@ -24,6 +24,13 @@ const dict = {
       codeHint: '请确认手机上显示的是这个代码',
       scan: '用手机上的 Commons 扫描',
       typeCode: '或在手机上打开 {{address}} 并输入此代码',
+      option1: '方式 1',
+      option2: '方式 2',
+      or: '或',
+      scanTitle: '扫描此二维码',
+      scanHint: '打开手机相机或 Commons，对准此二维码。',
+      codeTitle: '输入代码',
+      codeSteps: '在手机或电脑上打开此地址，并在提示时输入下方的代码。',
     },
     errors: {
       rateLimited: '尝试次数过多。请在 {{seconds}} 秒后重试。',

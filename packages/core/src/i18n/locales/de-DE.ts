@@ -25,6 +25,14 @@ const dict = {
       codeHint: 'Prüfe, ob dein Smartphone diesen Code anzeigt',
       scan: 'Mit Commons auf deinem Smartphone scannen',
       typeCode: 'Oder öffne {{address}} auf deinem Smartphone und gib diesen Code ein',
+      option1: 'Option 1',
+      option2: 'Option 2',
+      or: 'ODER',
+      scanTitle: 'Scanne diesen QR-Code',
+      scanHint: 'Öffne die Kamera deines Handys oder Commons und richte sie auf diesen Code.',
+      codeTitle: 'Code eingeben',
+      codeSteps:
+        'Öffne diese Adresse auf deinem Handy oder Computer und gib den Code unten ein, wenn du danach gefragt wirst.',
     },
     errors: {
       rateLimited: 'Zu viele Versuche. Versuche es in {{seconds}} s erneut.',
