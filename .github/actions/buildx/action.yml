@@ -31,10 +31,20 @@ description: >-
 # multi-platform index of `moby/buildkit:<version>`, checked on ECR Public
 # (`public.ecr.aws/v2/vend/moby/buildkit/manifests/sha256:<digest>`, with a token from
 # `https://public.ecr.aws/token/`).
+# The builder image has a second place to come from. ECR Public's anonymous pulls have a data limit
+# per runner address range, and on 2026-12-31 "error from registry: Data limit exceeded" failed this
+# step in four merge-queue attempts of one pull request (13:36, 13:52, 15:23 and 15:55 UTC), each time
+# rejecting a change whose tests had passed. The same digest, the same multi-platform index, is served
+# by mirror.gcr.io (checked: both answer the manifest at this digest with the same OCI index), so the
+# step tries ECR Public twice and then the mirror, and boots the builder from whichever answered. The
+# bytes are the same either way: a digest names them, and a registry can only serve what the digest says.
 inputs:
   buildkit-image:
     description: The buildkit image the builder runs. Callers never pass it.
     default: public.ecr.aws/vend/moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea # v0.33.1
+  buildkit-fallback-image:
+    description: The same digest from a second registry, pulled when the first refuses. Callers never pass it.
+    default: mirror.gcr.io/moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea # v0.33.1
 
 outputs:
   name:
@@ -47,10 +57,29 @@ runs:
     - name: Drop the runner's Docker Hub login
       shell: bash
       run: docker logout >/dev/null 2>&1 || true
+    - id: image
+      name: Pull the builder image from the first registry that answers
+      shell: bash
+      env:
+        PRIMARY: ${{ inputs.buildkit-image }}
+        FALLBACK: ${{ inputs.buildkit-fallback-image }}
+      run: |
+        set -uo pipefail
+        for image in "$PRIMARY" "$PRIMARY" "$FALLBACK" "$FALLBACK"; do
+          if docker pull "$image" >/dev/null; then
+            echo "image=$image" >> "$GITHUB_OUTPUT"
+            echo "Builder image: $image"
+            exit 0
+          fi
+          echo "::warning::could not pull the builder image from ${image%%/*}; trying the next"
+          sleep 5
+        done
+        echo "::error::the builder image could not be pulled from either registry"
+        exit 1
     - id: buildx
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       with:
-        driver-opts: image=${{ inputs.buildkit-image }}
+        driver-opts: image=${{ steps.image.outputs.image }}
         buildkitd-config-inline: |
           [registry."docker.io"]
             mirrors = ["mirror.gcr.io"]
