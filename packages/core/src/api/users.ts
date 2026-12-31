@@ -22,11 +22,23 @@ import {
   OXY_ACCOUNT_LIST_CACHE_QUERY_PREFIX,
   oxyAccountDetailCacheKey,
 } from '../utils/accountCacheSweep';
-import { extractErrorStatus } from '../utils/errorUtils';
+import { extractErrorStatus, isCancelledError } from '../utils/errorUtils';
 import { type BatchLookup, runBatchLookup } from '../utils/batchLookup';
 import { logger } from '../logger';
 
 const enc = encodeURIComponent;
+
+/**
+ * How long `DELETE /users/me` is waited for. Deleting an account removes its mail, files, sessions and
+ * social graph before it answers (about 13 s in production), so the SDK's 5 s default cut it off and told
+ * the person the network had failed, while the server went on and deleted the account (a signup QA run on
+ * mention.org, 2026-12-31: the request is logged as aborted at 5.0 s and "Account deleted" 8 s later).
+ * Every other request keeps the default.
+ */
+const ACCOUNT_DELETION_TIMEOUT_MS = 60_000;
+
+/** How long the check that the account is gone is waited for: the SDK's usual wait, nothing slow about it. */
+const ACCOUNT_GONE_CHECK_TIMEOUT_MS = 5_000;
 
 const PROFILE_TTL = 5 * 60 * 1000;
 const SESSION_USER_TTL = 2 * 60 * 1000;
@@ -415,12 +427,7 @@ export class UsersApi {
    */
   async deleteMe(confirmText: string, proof: DeleteAccountProof): Promise<{ message: string }> {
     if ('reauth' in proof) {
-      return this.ctx.request(
-        'DELETE',
-        '/users/me',
-        { confirmText, reauth: proof.reauth },
-        { cache: false },
-      );
+      return this.sendDeletion({ confirmText, reauth: proof.reauth });
     }
 
     // Loaded on demand: only a Commons account deleting from its own device
@@ -434,16 +441,51 @@ export class UsersApi {
     }
     const timestamp = Date.now();
     const signature = await SignatureService.sign(`delete:${publicKey}:${timestamp}`);
-    return this.ctx.request(
-      'DELETE',
-      '/users/me',
-      {
-        signature,
-        timestamp,
-        confirmText,
-        ...(proof.totpCode ? { totpCode: proof.totpCode } : {}),
-      },
-      { cache: false },
-    );
+    return this.sendDeletion({
+      signature,
+      timestamp,
+      confirmText,
+      ...(proof.totpCode ? { totpCode: proof.totpCode } : {}),
+    });
+  }
+
+  /**
+   * `DELETE /users/me`, waited for as long as a deletion takes. When no answer comes back at all (a timeout, a dropped
+   * connection) the server may well have finished, so the account is asked for: gone means deleted, and the call
+   * resolves. Any answer the server did give, a refusal included, is the answer and rejects as it always did.
+   */
+  private async sendDeletion(body: Record<string, unknown>): Promise<{ message: string }> {
+    try {
+      return await this.ctx.request<{ message: string }>('DELETE', '/users/me', body, {
+        cache: false,
+        timeout: ACCOUNT_DELETION_TIMEOUT_MS,
+      });
+    } catch (error) {
+      if (await this.accountIsGoneAfterLostAnswer(error)) {
+        return { message: 'Account deleted successfully' };
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Whether a deletion that got no answer nevertheless succeeded: `GET /users/me` is refused (401, 403) or finds
+   * nobody (404), since a deleted account's sessions are all ended. Only for a request that never got an HTTP answer
+   * (status 0: a timeout or a network failure) and was not cancelled by the caller; an account that still answers is
+   * not gone, and neither is one asked about from a device that is offline.
+   */
+  private async accountIsGoneAfterLostAnswer(error: unknown): Promise<boolean> {
+    if (extractErrorStatus(error) !== 0 || isCancelledError(error)) return false;
+    try {
+      await this.ctx.request('GET', '/users/me', undefined, {
+        cache: false,
+        retry: false,
+        timeout: ACCOUNT_GONE_CHECK_TIMEOUT_MS,
+      });
+      return false;
+    } catch (probe) {
+      const status = extractErrorStatus(probe);
+      return status === 401 || status === 403 || status === 404;
+    }
   }
 }

@@ -1,5 +1,13 @@
 # Changelog — `@oxy.so/core`
 
+## 7.95.1
+
+Same `@oxy.so/contracts` (7.31.0).
+
+### Fixed
+
+- **Deleting the account (`users.deleteMe`) is waited for, and an answer that never came is checked.** `DELETE /users/me` removes the account's mail, files, sessions and social graph before it answers (about 13 s in production), and the 5 s default cut it off: the app showed a network error while the server went on and deleted the account (a signup QA run, 2026-12-31: the request logged as aborted at 5.0 s, "Account deleted" 8 s later). The call now waits 60 s (every other request keeps the default). When it gets no HTTP answer at all (a timeout or a lost connection), it asks `GET /users/me`: refused (401, 403) or not found (404) means the account is gone, and `deleteMe` resolves; an account that still answers, an offline device and every answer the server did give (a refusal, a 409 hold, a 5xx) still reject as before. Commons, and any app calling `deleteMe`, gets this without a change of its own.
+
 ## 7.95.0
 
 Same `@oxy.so/contracts` (7.31.0).
