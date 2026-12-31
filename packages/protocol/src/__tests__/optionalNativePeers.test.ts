@@ -1,8 +1,16 @@
 /**
  * Guards the optional-peer contract of the React Native platform fork.
  *
- * `expo-crypto`, `expo-secure-store` and `@react-native-async-storage/async-storage`
- * are declared OPTIONAL peer dependencies. A STATIC `import` of any of them
+ * EVERY peer of `@oxy.so/protocol` is OPTIONAL. `@oxy.so/core` depends on this
+ * package, so it reaches servers, browsers and Bloom apps as well as Expo apps,
+ * and package managers install a required peer: `expo-modules-core` was one
+ * (it was statically imported here), and through its own required peer every
+ * Bloom app and backend installed React Native and Metro. Expo apps lose
+ * nothing by the peer being optional: `expo` depends on `expo-modules-core`.
+ *
+ * `expo-crypto`, `expo-secure-store`, `expo-modules-core` and
+ * `@react-native-async-storage/async-storage` are those optional peers. A
+ * STATIC `import` of any of them
  * contradicts that: Metro resolves every static import in the eager graph, so an
  * app that omits the optional peer does not degrade — its whole native bundle
  * fails with `Unable to resolve module <peer>`, pointing at a dependency the app
@@ -27,6 +35,7 @@ const SRC_DIR = resolve(__dirname, '..');
 const ROOT_ENTRY = join(SRC_DIR, 'index.ts');
 
 const packageJson = JSON.parse(readFileSync(resolve(SRC_DIR, '..', 'package.json'), 'utf8')) as {
+  peerDependencies?: Record<string, string>;
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 };
 
@@ -101,11 +110,16 @@ function reachableFromRootEntry(): string[] {
 }
 
 describe('optional peer dependencies are never statically imported', () => {
-  it('declares the React Native modules as optional peers', () => {
+  it('declares every peer optional, so no app or server installs Expo or React Native for it', () => {
+    const required = Object.keys(packageJson.peerDependencies ?? {}).filter(
+      (name) => !optionalPeers.includes(name),
+    );
+    expect(required).toEqual([]);
     expect(optionalPeers).toEqual(
       expect.arrayContaining([
         'expo-crypto',
         'expo-secure-store',
+        'expo-modules-core',
         '@react-native-async-storage/async-storage',
       ]),
     );
@@ -147,9 +161,7 @@ describe('crypto.native optional-peer degradation', () => {
 
   it('imports cleanly when every optional peer is missing', () => {
     jest.isolateModules(() => {
-      jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }), {
-        virtual: true,
-      });
+      jest.doMock('expo-modules-core', unresolvable('expo-modules-core'), { virtual: true });
       jest.doMock('expo-crypto', unresolvable('expo-crypto'), { virtual: true });
       jest.doMock('expo-secure-store', unresolvable('expo-secure-store'), { virtual: true });
       jest.doMock(
@@ -186,6 +198,20 @@ describe('crypto.native optional-peer degradation', () => {
 
       // The Metro resolution failure is reported, not swallowed.
       expect(() => mod.getRandomBytesRN(8)).toThrow(/Cannot find module 'expo-crypto'/);
+    });
+  });
+
+  it('answers "not linked" for the Commons native module without expo-modules-core', async () => {
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('expo-modules-core', unresolvable('expo-modules-core'), { virtual: true });
+
+      const mod = require(MODULE_PATH) as typeof import('../platform/crypto.native');
+
+      await expect(mod.loadCommonsIdentityBridge()).resolves.toBeNull();
+      await expect(mod.loadKeychainDefaultAccessGroup()).resolves.toEqual({
+        state: 'unsupported',
+      });
+      await expect(mod.loadKeychainReadWithoutInteraction()).resolves.toBeNull();
     });
   });
 

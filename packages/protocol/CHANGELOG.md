@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/protocol`
 
+## 1.11.2
+
+### Changed
+
+- The `expo-modules-core` peer is optional, like every other peer of this package. It was the one required peer, so every app and server that installs `@oxy.so/core` (Bloom apps and backends included) installed `expo-modules-core` and, through its required `react-native` peer, React Native and Metro. Expo apps are unaffected: `expo` depends on `expo-modules-core`, and the React Native fork still finds the `OxyIdentity` native module through it. It is now loaded with a string-literal `require` inside a `try`, the way `expo-crypto` and `expo-secure-store` already are, and when it is missing the Commons bridge and the keychain probes answer "not linked".
+
 ## 1.11.1
 
 - Depends on `@oxy.so/contracts` 7.

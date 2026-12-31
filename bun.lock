@@ -512,7 +512,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.95.1",
+      "version": "7.95.2",
       "dependencies": {
         "@noble/ciphers": "^2.5.0",
         "@noble/curves": "catalog:",
@@ -709,7 +709,7 @@
     },
     "packages/protocol": {
       "name": "@oxy.so/protocol",
-      "version": "1.11.1",
+      "version": "1.11.2",
       "dependencies": {
         "@noble/curves": "catalog:",
         "@oxy.so/contracts": "workspace:^",
@@ -739,6 +739,7 @@
       "optionalPeers": [
         "@react-native-async-storage/async-storage",
         "expo-crypto",
+        "expo-modules-core",
         "expo-secure-store",
         "express",
       ],
