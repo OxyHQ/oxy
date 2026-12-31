@@ -25,6 +25,14 @@ const dict = {
       codeHint: 'Telefonunda bu kodun göründüğünü kontrol et',
       scan: 'Telefonundaki Commons ile tara',
       typeCode: 'Ya da telefonunda {{address}} adresini aç ve bu kodu gir',
+      option1: 'Seçenek 1',
+      option2: 'Seçenek 2',
+      or: 'VEYA',
+      scanTitle: 'Bu QR kodunu tara',
+      scanHint: 'Telefonunun kamerasını ya da Commons’ı aç ve bu koda doğrult.',
+      codeTitle: 'Kod gir',
+      codeSteps:
+        'Telefonunda ya da bilgisayarında bu adrese git ve istendiğinde aşağıdaki kodu gir.',
     },
     errors: {
       rateLimited: 'Çok fazla deneme yapıldı. {{seconds}} sn sonra tekrar deneyin.',

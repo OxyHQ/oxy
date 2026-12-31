@@ -1,0 +1,84 @@
+// A TV app's welcome before its sign-in: the app's art across the whole screen under a shade from the left, and over it, at the
+// leading side inside the safe area, the app's logo, a large headline, a line under it and the one button that goes on to the sign-in
+// (`OxyDeviceSignIn`), which the D-pad starts on. The app gives what is its own (the logo, the words, the art); the screen is the same
+// in every Oxy app on a TV.
+
+/// The headline's measure, in points: two or three lines across the screen's left half.
+let OXY_TV_WELCOME_HEADLINE = 500.0
+/// The line under it, in points.
+let OXY_TV_WELCOME_MESSAGE = 400.0
+/// The button's least width, in points.
+let OXY_TV_WELCOME_ACTION = 160.0
+
+/// A TV app's welcome: its art, its logo, its headline and line, and the button to sign in.
+public struct OxyTVWelcome: View {
+  /// The app's logo, drawn at the top of the words (Mention's mark and name).
+  public let logo: View
+  /// The headline, two or three lines ("Films, videos and the people you follow,").
+  public let headline: String
+  /// Its last words, set apart in bold after the rest ("now on TV"); none, the headline alone.
+  public var emphasis: String? = none
+  /// The line under it: what signing in gives.
+  public let message: String
+  /// The button's words ("Sign in").
+  public let action: String
+  /// The art across the screen (a film's frame); none, the page's colour.
+  public var art: String? = none
+  /// The button's press: the sign-in's code.
+  public let onAction: () -> Void
+
+  /// The button holds the focus once the welcome shows: what was focused before it (the rail it hides) is gone with it.
+  @State private var actionFocused = false
+
+  public var body: some View {
+    ZStack {
+      if let art {
+        Image(art).contentFit(.cover).frame(width: .full, height: .full).accessibilityHidden()
+      }
+      // The words' shade: dark at the leading side, clear by the screen's middle, and a little from the foot.
+      LinearGradient(
+        stops: [
+          Gradient.Stop(color: .black.opacity(0.85), location: 0),
+          Gradient.Stop(color: .black.opacity(0.55), location: 0.4),
+          Gradient.Stop(color: .clear, location: 0.75),
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+      )
+      .frame(width: .full, height: .full)
+      LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).frame(width: .full, height: .full)
+      VStack(alignment: .leading, spacing: .xxl) {
+        logo
+        VStack(alignment: .leading, spacing: .lg) {
+          // The headline in the regular weight, its last words bold: a TV app's welcome sets them apart.
+          Text(Text(headline), Text(emphasis.map { " \($0)" } ?? "").weight(.bold))
+            .font(.display1)
+            .weight(.regular)
+            .foregroundStyle(.white)
+            .lines(3)
+            .frame(maxWidth: OXY_TV_WELCOME_HEADLINE)
+          Text(message).font(.title3).foregroundStyle(.white.opacity(0.8)).lines(3).frame(maxWidth: OXY_TV_WELCOME_MESSAGE)
+        }
+        Button(action)
+          .style(.subtle)
+          .tint(.neutral)
+          .size(.lg)
+          .corner(.lg)
+          .frame(minWidth: OXY_TV_WELCOME_ACTION)
+          .defaultFocus()
+          .focused($actionFocused)
+          .onPress { onAction() }
+      }
+      .justify(.center)
+      .safeAreaPadding(.horizontal)
+      .safeAreaPadding(.vertical)
+      .frame(width: .full, height: .full)
+    }
+    .alignment(.leading)
+    .background(.black)
+    .colorScope(.dark)
+    .frame(width: .full, height: .full)
+    .label(headline + (emphasis.map { " \($0)" } ?? ""))
+    .task { actionFocused = true }
+  }
+}

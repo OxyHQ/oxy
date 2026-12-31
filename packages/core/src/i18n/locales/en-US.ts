@@ -204,6 +204,14 @@ const dict = {
       codeHint: 'Check that your phone shows this code',
       scan: 'Scan with Commons on your phone',
       typeCode: 'Or open {{address}} on your phone and enter this code',
+      option1: 'Option 1',
+      option2: 'Option 2',
+      or: 'OR',
+      scanTitle: 'Scan this QR code',
+      scanHint: "Open your phone's camera or Commons and point it at this code.",
+      codeTitle: 'Enter a code',
+      codeSteps:
+        'Go to this address on your phone or computer and enter the code below when asked.',
     },
     terms: {
       before: 'By continuing, you agree to our',

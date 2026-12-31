@@ -9,15 +9,27 @@ public struct SignInQRCode: View {
   let payload: String
   let side: Double
   var branded: Bool = false
+  /// Round dots and rounded finders, black on the white plate it sits on (`QRCodeView`'s `dots`, one module of quiet zone): the
+  /// device sign-in's code on a TV, read across a room. Else square modules with the four-module quiet zone.
+  var dots: Bool = false
+
+  func drawn(_ code: QRCode, _ unit: Double) -> View {
+    if dots {
+      // The dots are the theme's text colour: the plate it sits on is light whatever the screen's scheme (the caller's `.colorScope(.light)`).
+      QRCodeView(code: code, moduleSize: unit, style: .dots, fill: .white)
+    } else {
+      QRCodeView(code: code, moduleSize: unit)
+    }
+  }
 
   public var body: some View {
     if let code = QRCode.encode(payload, correction: branded ? .high : .medium) {
-      let unit = qrModuleSize(code, side: side)
+      let unit = dots ? side / Double(code.size + 2) : qrModuleSize(code, side: side)
       if branded {
         // Keep the mark in a small central area even for short payloads.
         let logo = min(side * 0.12, 9.0 * unit)
         ZStack {
-          QRCodeView(code: code, moduleSize: unit)
+          drawn(code, unit)
           VStack {
             OxyMark(size: logo).accessibilityHidden()
           }
@@ -26,7 +38,7 @@ public struct SignInQRCode: View {
           .corner(.xs)
         }
       } else {
-        QRCodeView(code: code, moduleSize: unit)
+        drawn(code, unit)
       }
     }
   }
