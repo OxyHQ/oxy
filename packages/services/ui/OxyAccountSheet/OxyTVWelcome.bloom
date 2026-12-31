@@ -57,7 +57,7 @@ public struct OxyTVWelcome: View {
             .foregroundStyle(.white)
             .lines(3)
             .frame(maxWidth: OXY_TV_WELCOME_HEADLINE)
-          Text(message).font(.title3).foregroundStyle(.white.opacity(0.8)).lines(3).frame(maxWidth: OXY_TV_WELCOME_MESSAGE)
+          Text(message).font(.body).foregroundStyle(.white.opacity(0.85)).lines(3).frame(maxWidth: OXY_TV_WELCOME_MESSAGE)
         }
         Button(action)
           .style(.subtle)
