@@ -1,5 +1,19 @@
 # Changelog: `@oxy.so/doctor`
 
+## 1.13.2
+
+### Fixed
+
+- `outdated` holds an app on `@oxy.so/services` below 17 to the newest release of its own major, not to npm's `latest`.
+  Since 17.0.0 `services` is the Bloom package alone (no JavaScript) and a React or Expo app stays on 15.x until it is
+  on Bloom, so `--ci` asked those apps to install 17.x and failed them for "not including 17.4.1" once its window closed
+  (website #384, 2026-12-29), while the shared autobump, which already stops at the major, could only open a bump that
+  still failed. A 15.x pin must now be the newest stable 15.x, read as autobump reads npm (deprecated releases included; 15.4.0 today),
+  inside the usual 14-day window; a pin on 17 or
+  later is held to the newest release as before. The finding carries `line` (the major) when it applies. Doctor and
+  `.github/scripts/oxy-autobump.mjs` share the threshold (`HELD_BELOW_MAJOR`), and a test fails if they differ.
+  `fetchLatestRelease(name, { major })` and `newestOfMajor` are the registry side.
+
 ## 1.13.1
 
 ### Fixed

@@ -6,11 +6,13 @@ import { spawnSync } from 'node:child_process';
 import {
   compareVersions,
   DEFAULT_GRACE_DAYS,
+  heldMajor,
   inspectRepository,
   isFirstPartyPackage,
   isNativeModulePackage,
   lockfileVersions,
   nativePlatforms,
+  newestOfMajor,
   rangeIncludesVersion,
   webInstallFinding,
 } from '../src/checks.mjs';
@@ -26,6 +28,20 @@ async function repoWith(dependencies) {
 }
 
 const release = (version, publishedAt) => async () => ({ version, publishedAt });
+
+// What npm says about @oxy.so/services on 2026-12-31: `latest` is the Bloom
+// package (17.x, no JavaScript); a React or Expo app is on 15.x, whose newest
+// release is 15.4.0.
+const SERVICES = {
+  latest: { version: '17.4.1', publishedAt: '2026-12-15T23:23:48.199Z' },
+  15: { version: '15.4.0', publishedAt: '2026-12-09T07:39:02.042Z' },
+};
+const servicesRegistry =
+  (lines = SERVICES, calls = []) =>
+  async (name, { major } = {}) => {
+    calls.push({ name, major });
+    return major === undefined ? lines.latest : (lines[major] ?? null);
+  };
 
 describe('Oxy Doctor checks', () => {
   test('recognizes ecosystem package scopes', () => {
@@ -85,6 +101,131 @@ describe('Oxy Doctor checks', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+  describe('release lines', () => {
+    const NOW = new Date('2026-12-31T00:00:00Z');
+    const check = async (dependencies, lines, calls) => {
+      const root = await repoWith(dependencies);
+      try {
+        return await inspectRepository(root, servicesRegistry(lines, calls), { now: NOW });
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    };
+
+    test('a React app on services 15.0.0 is held to 15.4.0, not to the Bloom package', async () => {
+      const { findings } = await check({ '@oxy.so/services': '15.0.0' });
+      expect(findings).toHaveLength(1);
+      expect(findings[0]).toMatchObject({
+        severity: 'error',
+        code: 'outdated',
+        latest: '15.4.0',
+        line: 15,
+      });
+      expect(findings[0].message).toContain('does not include 15.4.0 (the newest 15.x release) in');
+      expect(findings[0].message).not.toContain('17.4.1');
+    });
+    test('the newest release of its own line passes, however it is spelled', async () => {
+      for (const range of ['15.4.0', '^15.4.0', '~15.4.0', '>=15.4.0 <16.0.0'])
+        expect((await check({ '@oxy.so/services': range })).findings).toEqual([]);
+    });
+    test('a newer release of the same line is due again inside its own window', async () => {
+      const lines = {
+        ...SERVICES,
+        15: { version: '15.5.0', publishedAt: '2026-12-30T00:00:00.000Z' },
+      };
+      const [warning] = (await check({ '@oxy.so/services': '15.4.0' }, lines)).findings;
+      expect(warning).toMatchObject({ severity: 'warning', latest: '15.5.0', line: 15 });
+      expect(warning.message).toContain('upgrade by 2027-01-13');
+    });
+    test('a pin on the Bloom package is held to the newest release', async () => {
+      expect((await check({ '@oxy.so/services': '17.4.1' })).findings).toEqual([]);
+      const [finding] = (await check({ '@oxy.so/services': '17.0.0' })).findings;
+      expect(finding).toMatchObject({ severity: 'error', latest: '17.4.1' });
+      expect(finding.line).toBeUndefined();
+      expect(finding.message).toContain('does not include 17.4.1 in');
+      expect(finding.message).not.toContain('newest 17.x');
+    });
+    test('a range that already includes the newest release never asks for its line', async () => {
+      const calls = [];
+      expect((await check({ '@oxy.so/services': '>=15.0.0' }, SERVICES, calls)).findings).toEqual(
+        [],
+      );
+      expect(calls).toEqual([{ name: '@oxy.so/services', major: undefined }]);
+    });
+    test('a package without a held line is still held to the newest release', async () => {
+      const calls = [];
+      const root = await repoWith({ '@oxy.so/core': '6.0.0' });
+      try {
+        const report = await inspectRepository(
+          root,
+          async (name, { major } = {}) => {
+            calls.push({ name, major });
+            return { version: '7.95.0', publishedAt: '2026-12-20T00:00:00.000Z' };
+          },
+          { now: NOW },
+        );
+        expect(report.findings[0]).toMatchObject({ severity: 'warning', latest: '7.95.0' });
+        expect(calls).toEqual([{ name: '@oxy.so/core', major: undefined }]);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+    test('a line with no release asks for nothing', async () => {
+      expect((await check({ '@oxy.so/services': '14.0.0' })).findings).toEqual([]);
+    });
+    test('each line is asked for once however many manifests pin it', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'oxy-doctor-'));
+      const calls = [];
+      try {
+        await writeFile(
+          join(root, 'package.json'),
+          JSON.stringify({
+            name: 'app',
+            workspaces: ['apps/*'],
+            dependencies: { '@oxy.so/services': '15.0.0' },
+          }),
+        );
+        for (const app of ['a', 'b']) {
+          await mkdir(join(root, 'apps', app), { recursive: true });
+          await writeFile(
+            join(root, 'apps', app, 'package.json'),
+            JSON.stringify({ name: app, dependencies: { '@oxy.so/services': '15.0.0' } }),
+          );
+        }
+        await writeFile(
+          join(root, 'bun.lock'),
+          '{\n"packages": {\n"@oxy.so/services": ["@oxy.so/services@15.0.0", ""],\n}\n}\n',
+        );
+        const { findings } = await inspectRepository(root, servicesRegistry(SERVICES, calls), {
+          now: NOW,
+        });
+        expect(findings.filter((finding) => finding.code === 'outdated')).toHaveLength(3);
+        expect(calls.filter((call) => call.major === 15)).toHaveLength(1);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+    test('which major a range is held to', () => {
+      expect(heldMajor('@oxy.so/services', '15.0.0')).toBe(15);
+      expect(heldMajor('@oxy.so/services', '^15.4.0')).toBe(15);
+      expect(heldMajor('@oxy.so/services', '^15.0.0 || ^16.0.0')).toBe(16);
+      expect(heldMajor('@oxy.so/services', '^17.0.0')).toBeNull();
+      expect(heldMajor('@oxy.so/services', '^15.0.0 || ^17.0.0')).toBeNull();
+      expect(heldMajor('@oxy.so/services', 'latest')).toBeNull();
+      expect(heldMajor('@oxy.so/core', '7.0.0')).toBeNull();
+    });
+    test('the newest release of a major is the newest stable one, deprecated or not, as autobump reads it', () => {
+      const versions = Object.fromEntries(
+        ['15.3.0', '15.10.0', '15.9.0', '15.11.0-beta.1', '15.12.0', '16.0.0'].map((version) => [
+          version,
+          version === '15.12.0' ? { deprecated: 'broken' } : {},
+        ]),
+      );
+      expect(newestOfMajor({ versions }, 15)).toBe('15.12.0');
+      expect(newestOfMajor({ versions }, 14)).toBeNull();
+      expect(newestOfMajor({}, 15)).toBeNull();
+    });
   });
   test('a range that includes the latest release reports nothing', async () => {
     const root = await repoWith({ '@oxy.so/services': '^11.0.0' });

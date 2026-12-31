@@ -15,10 +15,14 @@
 // `peerDependencies` (a peer range is a compatibility claim, not a pin) and any
 // package this repository itself publishes.
 //
-// A package in MAJOR_HELD never crosses a major: a pin moves to the newest
-// release of its own major. `@oxy.so/services` 16 dropped the React screens and
-// 17 is the Bloom package alone, so a React app on 15.x cannot take either; it
-// moves when it is on Bloom, by hand.
+// A package in HELD_BELOW_MAJOR never crosses a major while its pin is below
+// that major: the pin moves to the newest release of its own major.
+// `@oxy.so/services` 16 dropped the React screens and 17 is the Bloom package
+// alone, so a React app on 15.x cannot take either; it moves when it is on
+// Bloom, by hand. A pin at 17 or later is Bloom's and follows the newest
+// release. `oxy-doctor --ci` holds a pin to the same line (`HELD_BELOW_MAJOR`
+// in packages/doctor/src/checks.mjs; oxy-autobump.test.mjs fails if the two
+// differ), so what this opens is always what the doctor accepts.
 //
 // The edit is line-based, so a manifest's formatting is never touched. It never
 // downgrades. Output: a Markdown summary on stdout, `changed=true|false` and
@@ -36,7 +40,7 @@ const SECTIONS = new Set([
   'resolutions',
   'catalog',
 ]);
-const MAJOR_HELD = new Set(['@oxy.so/services']);
+const HELD_BELOW_MAJOR = new Map([['@oxy.so/services', 17]]);
 const SPEC = /^([\^~]?)(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 const LINE = /^(\s*)"([^"]+)":\s*"([^"]*)"(,?)\s*$/;
 
@@ -139,7 +143,10 @@ for (const file of files) {
     if (!s) return;
     const current = core(s.slice(2, 5).map(Number));
     let version = latest.get(name);
-    if (MAJOR_HELD.has(name) && Number(version.split('.')[0]) > current[0]) {
+    if (
+      current[0] < (HELD_BELOW_MAJOR.get(name) ?? 0) &&
+      Number(version.split('.')[0]) > current[0]
+    ) {
       version = latestInMajor(name, current[0]);
       if (!version) return;
     }

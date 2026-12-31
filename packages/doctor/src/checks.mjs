@@ -36,6 +36,39 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const isFirstPartyPackage = (name) =>
   FIRST_PARTY_SCOPES.some((scope) => name.startsWith(scope));
 
+/**
+ * Packages whose consumers are not all on one line: a pin below the listed
+ * major stays on, and is held to the newest release of, its own major.
+ *
+ * `@oxy.so/services` 16 dropped the React screens and 17.0.0 is the Bloom
+ * package alone (no JavaScript), so a React or Expo app stays on 15.x from npm
+ * until it is on Bloom. Holding that app to npm's `latest` (17.x) asked it to
+ * install a package it cannot use, and a pin autobump moved to 15.4.0 failed
+ * `--ci` for not being 17.4.1. From 17 on a pin follows the newest release as
+ * every other package does. `.github/scripts/oxy-autobump.mjs` holds the same
+ * threshold (HELD_BELOW_MAJOR); `oxy-autobump.test.mjs` fails if they differ.
+ */
+export const HELD_BELOW_MAJOR = { '@oxy.so/services': 17 };
+
+/**
+ * The major a pin of `name` is held to, or null when it is held to the newest
+ * release. The range's highest alternative decides, and within one alternative
+ * its first version (`^15.0.0`, `>=15.1.0 <16`).
+ */
+export function heldMajor(name, range) {
+  const threshold = HELD_BELOW_MAJOR[name];
+  if (threshold === undefined) return null;
+  const majors = range
+    .split('||')
+    // Bounded digit runs: an unbounded `\d+\.\d+\.\d+` backtracks polynomially (CodeQL js/polynomial-redos).
+    .map((alternative) => alternative.match(/(\d{1,9})\.\d{1,9}\.\d{1,9}/)?.[1])
+    .filter(Boolean)
+    .map(Number);
+  if (majors.length === 0) return null;
+  const major = Math.max(...majors);
+  return major < threshold ? major : null;
+}
+
 export function compareVersions(left, right) {
   const parse = (value) =>
     value
@@ -457,38 +490,55 @@ export async function inspectRepository(
     new Set(duplicates.map((finding) => finding.package)),
   );
   findings.push(...installed.findings);
+  const outdatedFinding = ({ name, row, release, line }) => {
+    const { version: latest, publishedAt } = release;
+    const published = new Date(publishedAt);
+    if (Number.isNaN(published.getTime()))
+      throw new Error(`Registry returned no publish time for ${name}@${latest}`);
+    const deadline = new Date(published.getTime() + graceDays * DAY_MS);
+    const due = deadline.toISOString().slice(0, 10);
+    const newest = line === null ? latest : `${latest} (the newest ${line}.x release)`;
+    const base = {
+      code: 'outdated',
+      package: name,
+      latest,
+      ...(line === null ? {} : { line }),
+      publishedAt,
+      ...row,
+    };
+    return now >= deadline
+      ? {
+          severity: 'error',
+          ...base,
+          message: `${name} ${row.range} does not include ${newest} in ${row.manifest} (published ${publishedAt.slice(0, 10)}; the ${graceDays}-day upgrade window closed ${due})`,
+        }
+      : {
+          severity: 'warning',
+          ...base,
+          message: `${name} ${row.range} does not include ${newest} in ${row.manifest} (upgrade by ${due})`,
+        };
+  };
   await Promise.all(
     [...usages].map(async ([name, rows]) => {
-      const { version: latest, publishedAt } = await fetchLatest(name);
-      const published = new Date(publishedAt);
-      if (Number.isNaN(published.getTime()))
-        throw new Error(`Registry returned no publish time for ${name}@${latest}`);
-      const deadline = new Date(published.getTime() + graceDays * DAY_MS);
-      const overdue = now >= deadline;
+      const latest = await fetchLatest(name);
+      if (Number.isNaN(new Date(latest.publishedAt).getTime()))
+        throw new Error(`Registry returned no publish time for ${name}@${latest.version}`);
+      // The newest release of each held major, fetched once per major.
+      const lines = new Map();
+      const newestOfLine = (major) => {
+        if (!lines.has(major)) lines.set(major, fetchLatest(name, { major }));
+        return lines.get(major);
+      };
       for (const row of rows) {
-        if (rangeIncludesVersion(row.range, latest)) continue;
-        const due = deadline.toISOString().slice(0, 10);
-        findings.push(
-          overdue
-            ? {
-                severity: 'error',
-                code: 'outdated',
-                package: name,
-                latest,
-                publishedAt,
-                ...row,
-                message: `${name} ${row.range} does not include ${latest} in ${row.manifest} (published ${publishedAt.slice(0, 10)}; the ${graceDays}-day upgrade window closed ${due})`,
-              }
-            : {
-                severity: 'warning',
-                code: 'outdated',
-                package: name,
-                latest,
-                publishedAt,
-                ...row,
-                message: `${name} ${row.range} does not include ${latest} in ${row.manifest} (upgrade by ${due})`,
-              },
-        );
+        if (rangeIncludesVersion(row.range, latest.version)) continue;
+        const major = heldMajor(name, row.range);
+        if (major === null) {
+          findings.push(outdatedFinding({ name, row, release: latest, line: null }));
+          continue;
+        }
+        const release = await newestOfLine(major);
+        if (!release || rangeIncludesVersion(row.range, release.version)) continue;
+        findings.push(outdatedFinding({ name, row, release, line: major }));
       }
     }),
   );
@@ -503,18 +553,34 @@ export async function inspectRepository(
   };
 }
 
-/** The `latest` dist-tag of `name` and when that version was published. */
-export async function fetchLatestRelease(name) {
+/**
+ * The `latest` dist-tag of `name` and when that version was published; with
+ * `{ major }`, the newest stable release of that major instead, read the way
+ * `.github/scripts/oxy-autobump.mjs` reads it (npm's semver view, deprecated
+ * releases included), so the two always name the same target
+ * (null when it has none).
+ */
+export async function fetchLatestRelease(name, { major } = {}) {
   const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}`, {
     headers: { accept: 'application/json' },
   });
   if (!response.ok) throw new Error(`Registry returned ${response.status} for ${name}`);
   const metadata = await response.json();
-  const version = metadata['dist-tags']?.latest;
+  const version =
+    major === undefined ? metadata['dist-tags']?.latest : newestOfMajor(metadata, major);
+  if (version === null) return null;
   if (typeof version !== 'string')
     throw new Error(`Registry returned no latest version for ${name}`);
   const publishedAt = metadata.time?.[version];
   if (typeof publishedAt !== 'string')
     throw new Error(`Registry returned no publish time for ${name}@${version}`);
   return { version, publishedAt };
+}
+
+/** The newest stable version of `major` in registry metadata, or null. */
+export function newestOfMajor(metadata, major) {
+  const stable = Object.keys(metadata.versions ?? {}).filter(
+    (version) => /^\d+\.\d+\.\d+$/.test(version) && Number(version.split('.')[0]) === major,
+  );
+  return stable.sort(compareVersions).at(-1) ?? null;
 }
