@@ -294,7 +294,10 @@ jobs:
           --health-retries 5
 
       redis:
-        image: public.ecr.aws/docker/library/redis:7-alpine
+        # Google's mirror of the official image: ECR Public's anonymous pull
+        # quota ran out on the shared runners ("Data limit exceeded") and failed
+        # the API shards and the image smoke on three merge-queue runs in a row.
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6391:6379
         options: >-
@@ -677,7 +680,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: public.ecr.aws/docker/library/redis:7-alpine
+        # Google's mirror of the official image: ECR Public's anonymous pull
+        # quota ran out on the shared runners ("Data limit exceeded") and failed
+        # the API shards and the image smoke on three merge-queue runs in a row.
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6390:6379
         options: >-
