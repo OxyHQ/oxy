@@ -23,6 +23,23 @@ export const INBOX_DEFAULT_PAGE_SIZE = 20;
 export const INBOX_MAX_PAGE_SIZE = 100;
 
 /**
+ * How `readEmail` and `getEmailThread` show a body (`inbox.emailView.ts`). The
+ * default is the compact form for a model: plain text and links, in a result a
+ * client gateway does not cut. MCP sends a structured result twice, so a
+ * `maxBytes` of 7000 is about 15 KB on the wire.
+ */
+export const INBOX_EMAIL_FORMATS = ['text', 'html', 'both'] as const;
+export type InboxEmailFormat = (typeof INBOX_EMAIL_FORMATS)[number];
+export const INBOX_EMAIL_DEFAULT_FORMAT: InboxEmailFormat = 'text';
+export const INBOX_EMAIL_DEFAULT_MAX_BYTES = 7000;
+export const INBOX_EMAIL_MIN_MAX_BYTES = 1000;
+export const INBOX_EMAIL_MAX_MAX_BYTES = 50000;
+/** A thread shares one budget between its messages. */
+export const INBOX_THREAD_DEFAULT_MAX_BYTES = 6000;
+/** A thread shows its newest messages; older ones are counted, not read. */
+export const INBOX_THREAD_MAX_MESSAGES = 6;
+
+/**
  * The special mailboxes a tool accepts by NAME, mapped to their IMAP
  * special-use attribute. A model can say `archive` without first calling
  * listMailboxes — and a mailbox-scoped caller, which cannot list the account's
@@ -179,6 +196,61 @@ const byEmailId = {
   required: ['emailId'],
   additionalProperties: false,
 } as const;
+
+const bodyFormat = {
+  type: 'string',
+  enum: [...INBOX_EMAIL_FORMATS],
+  default: INBOX_EMAIL_DEFAULT_FORMAT,
+  description:
+    'What body to return. "text" (default): plain text, derived from the html when the email has no ' +
+    'text part, plus `links`. "html": a simplified html (scripts, styles, comments and inline images ' +
+    'removed). "both": text and html. Inline base64 `data:` images are never returned in any format.',
+} as const;
+const bodyOffset = {
+  type: 'integer',
+  minimum: 0,
+  description:
+    "Characters of the body to skip. Omit it for the start; to read on after a cut pass the result's " +
+    '`body.nextOffset`.',
+} as const;
+const readEmailInput = {
+  type: 'object',
+  properties: {
+    emailId,
+    format: bodyFormat,
+    maxBytes: {
+      type: 'integer',
+      minimum: INBOX_EMAIL_MIN_MAX_BYTES,
+      maximum: INBOX_EMAIL_MAX_MAX_BYTES,
+      default: INBOX_EMAIL_DEFAULT_MAX_BYTES,
+      description:
+        `Size budget for the whole returned email, in bytes (default ${INBOX_EMAIL_DEFAULT_MAX_BYTES}, ` +
+        `at most ${INBOX_EMAIL_MAX_MAX_BYTES}). A longer body is cut with a marker and \`body.nextOffset\`. ` +
+        'The result is sent twice (structured and as text), so the size a client sees is about double.',
+    },
+    offset: bodyOffset,
+  },
+  required: ['emailId'],
+  additionalProperties: false,
+} as const;
+const readThreadInput = {
+  type: 'object',
+  properties: {
+    emailId,
+    format: bodyFormat,
+    maxBytes: {
+      type: 'integer',
+      minimum: INBOX_EMAIL_MIN_MAX_BYTES,
+      maximum: INBOX_EMAIL_MAX_MAX_BYTES,
+      default: INBOX_THREAD_DEFAULT_MAX_BYTES,
+      description:
+        `Size budget for the whole thread, shared by its messages, in bytes (default ${INBOX_THREAD_DEFAULT_MAX_BYTES}, ` +
+        `at most ${INBOX_EMAIL_MAX_MAX_BYTES}). To read one message in full use readEmail.`,
+    },
+  },
+  required: ['emailId'],
+  additionalProperties: false,
+} as const;
 const pageLimit: CatalogTool['limitKeys'] = [{ key: 'limit', kind: 'maximum_number' }];
 
 export const INBOX_CAPABILITY_CATALOG: AppCapabilityCatalog = {
@@ -282,20 +354,26 @@ export const INBOX_CAPABILITY_CATALOG: AppCapabilityCatalog = {
     readTool({
       name: 'readEmail',
       description:
-        'Read one email in full — body (text and html), sender, recipients, attachments and labels. ' +
-        'Reading does not mark it as read; use updateEmailFlags with `seen: true` for that. ' +
+        'Read one email — sender, recipients, attachments, labels, its body as plain text and its `links` ' +
+        '(`{ href, text }`, deduplicated). The text is derived from the html when the email has no text part. ' +
+        'Inline images are never returned as base64: the html form names them in a placeholder. ' +
+        'The default result is compact (about 7 KB); a longer body is cut with a marker and `body.nextOffset` — ' +
+        'pass it as `offset` to continue, or raise `maxBytes`. `format: "html"` or `"both"` adds a simplified html. ' +
+        'Raw headers are not included. Reading does not mark it as read; use updateEmailFlags with `seen: true` for that. ' +
         DESCRIPTION_SUFFIX.scope,
-      inputSchema: byEmailId,
+      inputSchema: readEmailInput,
       resourceTypes: ['mailbox', 'email_account'],
       invocation: { method: 'GET', path: '/email/messages/{emailId}' },
     }),
     readTool({
       name: 'getEmailThread',
       description:
-        'Read the whole conversation an email belongs to, oldest first, bodies included — use it ' +
-        'before replying to understand the context. ' +
+        "Read the conversation an email belongs to, oldest first, with each message's body as plain text — use it " +
+        `before replying to understand the context. The newest ${INBOX_THREAD_MAX_MESSAGES} messages are shown, ` +
+        "sharing one size budget (`maxBytes`); `omittedOlder` counts the rest, and each message's `body.truncated` " +
+        'says when its text was cut — read it in full with readEmail. ' +
         DESCRIPTION_SUFFIX.scope,
-      inputSchema: byEmailId,
+      inputSchema: readThreadInput,
       resourceTypes: ['mailbox', 'email_account'],
       invocation: { method: 'GET', path: '/email/messages/{emailId}/thread' },
     }),

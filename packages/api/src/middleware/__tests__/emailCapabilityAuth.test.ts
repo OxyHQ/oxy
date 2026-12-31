@@ -247,7 +247,8 @@ describe('emailCapabilityAuth', () => {
     expect(mockMailboxExists).toHaveBeenCalledWith(MAILBOX_ID, ACCOUNT_ID);
     expect(mockToolRun).toHaveBeenCalledWith(
       'readEmail',
-      { emailId: MESSAGE_ID },
+      // The schema's defaults (`format`, `maxBytes`) are filled in by validation.
+      { emailId: MESSAGE_ID, format: 'text', maxBytes: 7000 },
       { accountId: ACCOUNT_ID, mailboxId: MAILBOX_ID },
     );
     expect(result.res.statusCode).toBe(200);
