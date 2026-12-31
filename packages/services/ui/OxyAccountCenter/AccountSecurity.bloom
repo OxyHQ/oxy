@@ -183,14 +183,30 @@ public enum SecurityAnswer {
 
 /// One security call as the account (`account.send`), never thrown: its answer out of the envelope, or its refusal worded.
 @MainActor
-public func securitySend(_ account: OxyAccount, _ method: HTTPMethod, _ path: String, json: JSONValue? = none) async -> SecurityAnswer {
+public func securitySend(_ account: OxyAccount, _ method: HTTPMethod, _ path: String, json: JSONValue? = none, timeoutSeconds: Double = OXY_REQUEST_TIMEOUT_SECONDS) async -> SecurityAnswer {
   do {
-    return .done(try authPayload(await account.send(method, path, json: json)))
+    return .done(try authPayload(await account.send(method, path, json: json, timeoutSeconds: timeoutSeconds)))
   } catch let failure as SignInFailure {
     return .refused(securityFailureText(failure))
   } catch {
     return .refused(centerText("signin.errors.generic"))
   }
+}
+
+/// Whether an answer of `GET /users/me` says the account (or its session) is gone: the deleted account's sessions are all ended, so it is
+/// refused (401, 403) or not found (404).
+public func accountGoneStatus(_ status: Int) -> Bool {
+  status == 401 || status == 403 || status == 404
+}
+
+/// Whether the account is gone, asked after a deletion whose answer never came (a gateway's cut, a dropped connection): the server may
+/// well have finished, and the person is not told it failed when it did not.
+@MainActor
+public func accountIsGone(_ account: OxyAccount) async -> Bool {
+  if case .answered(let status, _, _) = await account.send(.get, "/users/me") {
+    return accountGoneStatus(status)
+  }
+  return false
 }
 
 /// The verification a code was sent for (`EmailVerificationStartResponse.verificationId`).

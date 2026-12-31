@@ -212,3 +212,11 @@ test("a refusal of the date of birth reads its own sentence, anything unknown th
   #expect(describeFailure(signInFailure("DATE_OF_BIRTH_LOCKED", 400)) == "editProfile.items.birthday.locked")
   #expect(describeFailure(signInFailure(none, 418), fallback: "actionErrors.updateProfile") == "actionErrors.updateProfile")
 }
+
+test("an account that answers 401, 403 or 404 after its deletion is gone; one that answers is not, and a deletion is waited for longer than a request") {
+  #expect(accountGoneStatus(401) && accountGoneStatus(403) && accountGoneStatus(404))
+  #expect(!accountGoneStatus(200) && !accountGoneStatus(500) && !accountGoneStatus(429))
+  // 13 s in production: a 5 s wait ended it as a network failure while the server went on.
+  #expect(OXY_LONG_REQUEST_TIMEOUT_SECONDS >= 30.0)
+  #expect(OXY_REQUEST_TIMEOUT_SECONDS == 5.0)
+}

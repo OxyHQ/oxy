@@ -10,6 +10,11 @@ import OxyDeviceSession
 /// surfaces quickly, and the cold boot's network steps stay under its 12 s limit.
 public let OXY_REQUEST_TIMEOUT_SECONDS = 5.0
 
+/// The timeout of a request that is slow by nature and destroys what it touches (deleting the account removes its mail, files, sessions and
+/// social graph, about 13 s in production). Cut off at the usual 5 s, the person was told "Couldn't reach Oxy" while the server went on and
+/// deleted the account. A caller asks for it by name (`send(timeoutSeconds:)`); every other request keeps 5 s.
+public let OXY_LONG_REQUEST_TIMEOUT_SECONDS = 60.0
+
 /// The base URL `text` configures: `text` as an absolute URL, or none when it is not one. There is no default: the app hands
 /// `OxyAccount` its build's (`bloom.json`'s `config`, `BuildConfig.oxyApi`, Bloom ADR 0012), and every `baseURL:` and `apiURL:`
 /// below is that one. A configured URL that does not parse stops loudly, never replaced by production. Why: a default was
@@ -21,8 +26,8 @@ public func oxyBaseURL(_ text: String) -> URL? {
 /// A client of `baseURL`, with the request timeout. A `baseURL` that is not an absolute URL fails here, loudly, as the transport,
 /// the mint or the host is built (`HttpAuthTransport`, `HttpDeviceTokenMinter`, `OxyWebHost`, `OxyNativeHost`, so `OxyAccount`):
 /// a misconfiguration is found at start, never sent elsewhere.
-func oxyHTTPClient(_ baseURL: String) -> HTTPClient {
-  HTTPClient(baseURL: oxyBaseURL(baseURL) ?? fatal("OxyClient: the API base URL \"\(baseURL)\" is not an absolute URL")).timeout(.seconds(OXY_REQUEST_TIMEOUT_SECONDS))
+func oxyHTTPClient(_ baseURL: String, timeoutSeconds: Double = OXY_REQUEST_TIMEOUT_SECONDS) -> HTTPClient {
+  HTTPClient(baseURL: oxyBaseURL(baseURL) ?? fatal("OxyClient: the API base URL \"\(baseURL)\" is not an absolute URL")).timeout(.seconds(timeoutSeconds))
 }
 
 func httpMethod(_ name: String) -> HTTPMethod {
@@ -138,8 +143,8 @@ public func pathAndQuery(_ full: String) -> PathAndQuery {
 
 /// One request with the session's bearer, as it stands now.
 @MainActor
-func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValue?, _ session: OxySession, _ baseURL: String) async -> AuthReply {
-  var client = oxyHTTPClient(baseURL)
+func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValue?, _ session: OxySession, _ baseURL: String, _ timeoutSeconds: Double = OXY_REQUEST_TIMEOUT_SECONDS) async -> AuthReply {
+  var client = oxyHTTPClient(baseURL, timeoutSeconds: timeoutSeconds)
   if let header = await session.authorization() {
     client = client.adding(header: "authorization", value: header)
   }
@@ -159,12 +164,12 @@ func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValu
 /// never throws. `session` comes before the optional `json`: a TypeScript declaration takes no
 /// required parameter after an optional one.
 @MainActor
-public func authenticatedSend(_ method: HTTPMethod, _ path: String, session: OxySession, json: JSONValue? = none, baseURL: String) async -> AuthReply {
-  let first = await authenticatedAttempt(method, path, json, session, baseURL)
+public func authenticatedSend(_ method: HTTPMethod, _ path: String, session: OxySession, json: JSONValue? = none, baseURL: String, timeoutSeconds: Double = OXY_REQUEST_TIMEOUT_SECONDS) async -> AuthReply {
+  let first = await authenticatedAttempt(method, path, json, session, baseURL, timeoutSeconds)
   if case .answered(let status, _, _) = first {
     if status == 401 {
       if await session.credentials.refreshAccessToken("response-401") != none {
-        return await authenticatedAttempt(method, path, json, session, baseURL)
+        return await authenticatedAttempt(method, path, json, session, baseURL, timeoutSeconds)
       }
     }
   }

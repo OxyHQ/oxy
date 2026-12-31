@@ -850,8 +850,10 @@ public final class OxyAccount {
 
   /// One request on the Oxy API as this account (`authenticatedSend`): the session's bearer, one refresh
   /// and one retry after a 401. It never throws; `authPayload` reads the answer.
-  public func send(_ method: HTTPMethod, _ path: String, json: JSONValue? = none) async -> AuthReply {
-    await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL)
+  /// `timeoutSeconds`: how long the answer is waited for (5 s; `OXY_LONG_REQUEST_TIMEOUT_SECONDS` for one that is slow by nature, such as
+  /// deleting the account).
+  public func send(_ method: HTTPMethod, _ path: String, json: JSONValue? = none, timeoutSeconds: Double = OXY_REQUEST_TIMEOUT_SECONDS) async -> AuthReply {
+    await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL, timeoutSeconds: timeoutSeconds)
   }
 
   /// Several accounts by id at once (`users.lookupMany`): `POST /users/by-ids` as this account, a hundred ids a request, what was
