@@ -48,11 +48,14 @@
  *     `globalThis.crypto.getRandomValues` in `@oxy.so/core`'s polyfill, which
  *     cannot await anything.
  *
- * `expo-modules-core` is a NON-optional peer (every RN app has it via `expo`),
- * so it stays a plain static import.
+ * `expo-modules-core` is resolved the same way. Every Expo app has it (`expo`
+ * depends on it), but it is an OPTIONAL peer: `@oxy.so/core` reaches this
+ * package in Node, browsers and Bloom apps too, and a required peer made every
+ * one of them install `expo-modules-core` and, through ITS required peer,
+ * React Native and Metro. Without it no native module can be linked, so the
+ * `OxyIdentity` lookups below answer "not linked" (`null`).
  */
 
-import { requireOptionalNativeModule } from 'expo-modules-core';
 import type {
   CommonsIdentityBridge,
   CommonsIdentityDescription,
@@ -98,6 +101,19 @@ type AsyncStorageLike = {
   setItem: (key: string, value: string) => Promise<void>;
   removeItem: (key: string) => Promise<void>;
 };
+
+/** The one `expo-modules-core` export this file uses. */
+type RequireOptionalNativeModule = <T>(moduleName: string) => T | null;
+
+let requireOptionalNativeModule: RequireOptionalNativeModule = () => null;
+try {
+  requireOptionalNativeModule = (
+    require('expo-modules-core') as { requireOptionalNativeModule: RequireOptionalNativeModule }
+  ).requireOptionalNativeModule;
+} catch {
+  // Not an Expo app: no native module is linked, which every caller already
+  // reads as `null` ("not linked"), never as an error.
+}
 
 let secureStoreModule: ExpoSecureStoreLike | null = null;
 let secureStoreError: unknown;
@@ -193,12 +209,13 @@ export { getRandomBytesRN } from './random.native';
 // Commons identity bridge — the `OxyIdentity` native module in
 // `@oxy.so/services` (native-only, OPTIONAL).
 //
-// Resolved through expo-modules-core's `requireOptionalNativeModule`, a static
-// import Metro always resolves, never through a runtime-computed
-// `import(moduleName)`: that compiles to `require(variable)` in the CJS build,
-// which Metro cannot resolve in a consuming repo (the bridge silently resolved
-// `null` there once). `requireOptionalNativeModule` returns `null` when the
-// module is not autolinked (web, or an app without `@oxy.so/services`).
+// Resolved through expo-modules-core's `requireOptionalNativeModule`, loaded
+// above by a string-literal `require` Metro resolves, never through a
+// runtime-computed `import(moduleName)`: that compiles to `require(variable)`
+// in the CJS build, which Metro cannot resolve in a consuming repo (the bridge
+// silently resolved `null` there once). `requireOptionalNativeModule` returns
+// `null` when the module is not autolinked (web, or an app without
+// `@oxy.so/services`), and so does this file when `expo-modules-core` is absent.
 //
 // Everything the native side returns is UNTRUSTED here: it crossed a process
 // boundary. Each answer is narrowed to its exact shape, and anything else is

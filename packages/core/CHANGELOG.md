@@ -1,5 +1,13 @@
 # Changelog — `@oxy.so/core`
 
+## 7.95.2
+
+Same `@oxy.so/contracts` (7.31.0).
+
+### Changed
+
+- Depends on `@oxy.so/protocol` 1.11.2, whose `expo-modules-core` peer is optional: installing core no longer installs `expo-modules-core`, React Native or Metro in an app or server that is not an Expo app.
+
 ## 7.95.1
 
 Same `@oxy.so/contracts` (7.31.0).
