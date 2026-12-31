@@ -215,14 +215,14 @@ describe('Oxy Doctor checks', () => {
       expect(heldMajor('@oxy.so/services', 'latest')).toBeNull();
       expect(heldMajor('@oxy.so/core', '7.0.0')).toBeNull();
     });
-    test('the newest release of a major is stable and not deprecated', () => {
+    test('the newest release of a major is the newest stable one, deprecated or not, as autobump reads it', () => {
       const versions = Object.fromEntries(
         ['15.3.0', '15.10.0', '15.9.0', '15.11.0-beta.1', '15.12.0', '16.0.0'].map((version) => [
           version,
           version === '15.12.0' ? { deprecated: 'broken' } : {},
         ]),
       );
-      expect(newestOfMajor({ versions }, 15)).toBe('15.10.0');
+      expect(newestOfMajor({ versions }, 15)).toBe('15.12.0');
       expect(newestOfMajor({ versions }, 14)).toBeNull();
       expect(newestOfMajor({}, 15)).toBeNull();
     });

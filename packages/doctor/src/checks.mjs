@@ -554,7 +554,9 @@ export async function inspectRepository(
 
 /**
  * The `latest` dist-tag of `name` and when that version was published; with
- * `{ major }`, the newest stable, non-deprecated release of that major instead
+ * `{ major }`, the newest stable release of that major instead, read the way
+ * `.github/scripts/oxy-autobump.mjs` reads it (npm's semver view, deprecated
+ * releases included), so the two always name the same target
  * (null when it has none).
  */
 export async function fetchLatestRelease(name, { major } = {}) {
@@ -574,11 +576,10 @@ export async function fetchLatestRelease(name, { major } = {}) {
   return { version, publishedAt };
 }
 
-/** The newest stable, non-deprecated version of `major` in registry metadata, or null. */
+/** The newest stable version of `major` in registry metadata, or null. */
 export function newestOfMajor(metadata, major) {
-  const stable = Object.entries(metadata.versions ?? {})
-    .filter(([version, manifest]) => /^\d+\.\d+\.\d+$/.test(version) && !manifest?.deprecated)
-    .map(([version]) => version)
-    .filter((version) => Number(version.split('.')[0]) === major);
+  const stable = Object.keys(metadata.versions ?? {}).filter(
+    (version) => /^\d+\.\d+\.\d+$/.test(version) && Number(version.split('.')[0]) === major,
+  );
   return stable.sort(compareVersions).at(-1) ?? null;
 }
