@@ -20,6 +20,12 @@ let OXY_DEVICE_SIGN_IN_TV_QR_SIDE = 264.0
 let OXY_DEVICE_SIGN_IN_TV_HINT = 320.0
 /// The width of Option 2's frame (the address and the code), in points: as wide as Option 1's plate and a little more.
 let OXY_DEVICE_SIGN_IN_TV_CODE = 360.0
+/// The address's pill on a TV, in points: its skeleton's height while the code is asked for.
+let OXY_DEVICE_SIGN_IN_TV_PILL = 64.0
+/// The room under the pill inside Option 2's frame, in points: where the frame fades and the code sits.
+let OXY_DEVICE_SIGN_IN_TV_TAIL = 150.0
+/// Where the code starts from the frame's top, in points: under the pill, in the frame's fading tail.
+let OXY_DEVICE_SIGN_IN_TV_CODE_TOP = 128.0
 
 /// The address `approvalUrl` names, as a person types it: its host and path, without `https://` or the code it carries
 /// (`https://accounts.oxy.so/device?user_code=BCDF-2345` is `accounts.oxy.so/device`).
@@ -95,7 +101,7 @@ public struct OxyDeviceSignIn: View {
     VStack(alignment: .center, spacing: .xl) {
       VStack(alignment: .center, spacing: .md) {
         Text(text(option)).font(.body).foregroundStyle(.muted).textAlign(.center)
-        Text(text(heading)).font(.title1).weight(.regular).textAlign(.center).lines(1)
+        Text(text(heading)).font(.display3).weight(.regular).textAlign(.center).lines(1)
         Text(text(hint)).font(.body).foregroundStyle(.muted).textAlign(.center).lines(2).frame(maxWidth: OXY_DEVICE_SIGN_IN_TV_HINT)
       }
       shown
@@ -103,38 +109,65 @@ public struct OxyDeviceSignIn: View {
     .frame(width: .full)
   }
 
-  /// Option 2's address and code: the approval page's address on a pill, and under it the short code, large and monospaced, read
-  /// from across a room to type it; both in a frame with a hairline, as the QR is on its plate.
+  /// Option 2's address and code, as a TV app's sign-in draws them: a frame with a hairline round its top and sides that fades out
+  /// downwards, the approval page's address on a pill at its top, and the short code large in the monospaced face lower down, where
+  /// the frame fades, read from across a room to type it.
   func typed() -> View {
-    VStack(alignment: .center, spacing: .xl) {
-      if let qr = account.qr, let code = qr.userCode {
-        Text(deviceSignInAddress(qr.approvalUrl))
-          .font(.title2)
-          .weight(.semibold)
-          .textAlign(.center)
-          .lines(1)
-          .padding(.horizontal, .xxl)
-          .padding(.vertical, .lg)
-          .frame(width: .full)
-          .background(.raisedFill)
-          .corner(.full)
-        Text(code)
-          .font(.display2)
-          .font(.mono)
-          .weight(.regular)
-          .tracking(.wide)
-          .textAlign(.center)
-          .lines(1)
-          .selectable()
-          .label(code)
-      } else {
-        Skeleton("box").frame(width: .full, height: OXY_DEVICE_SIGN_IN_TV_QR_SIDE / 2.0).corner(.lg)
+    ZStack {
+      // The frame: the pill inside it and room under the pill (the tail the code sits in).
+      VStack(alignment: .center, spacing: .none) {
+        if let qr = account.qr, qr.userCode != none {
+          Text(deviceSignInAddress(qr.approvalUrl))
+            .font(.title2)
+            .weight(.semibold)
+            .textAlign(.center)
+            .lines(1)
+            .padding(.horizontal, .xxl)
+            .padding(.vertical, .lg)
+            .frame(width: .full)
+            .background(.raisedFill)
+            .corner(.full)
+        } else {
+          Skeleton("box").frame(width: .full, height: OXY_DEVICE_SIGN_IN_TV_PILL).corner(.full)
+        }
       }
+      .padding(.horizontal, .xl)
+      .padding(.top, .xl)
+      .padding(.bottom, OXY_DEVICE_SIGN_IN_TV_TAIL)
+      .frame(width: .full)
+      .border(.border, .thin)
+      .corner(.xxxl)
+      // The frame fades out downwards into the page: clear over the pill, the page's own colour at its foot.
+      LinearGradient(
+        stops: [
+          Gradient.Stop(color: .clear, location: 0),
+          Gradient.Stop(color: .clear, location: 0.4),
+          Gradient.Stop(color: .page, location: 0.95),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .frame(width: .full, height: .full)
+      .allowsHitTesting(false)
+      // The code, over the fade, below the pill.
+      VStack(alignment: .center, spacing: .none) {
+        if let qr = account.qr, let code = qr.userCode {
+          Text(code)
+            .font(.display1)
+            .font(.mono)
+            .weight(.regular)
+            .tracking(.wide)
+            .textAlign(.center)
+            .lines(1)
+            .selectable()
+            .label(code)
+        }
+      }
+      .padding(.top, OXY_DEVICE_SIGN_IN_TV_CODE_TOP)
+      .frame(width: .full)
     }
-    .padding(.all, .lg)
+    .alignment(.top)
     .frame(maxWidth: OXY_DEVICE_SIGN_IN_TV_CODE)
-    .border(.border, .thin)
-    .corner(.xxxl)
   }
 
   /// A TV's sign-in, the whole screen: the two ways in its two halves from the top, the QR's (Option 1) and the code's (Option 2),
