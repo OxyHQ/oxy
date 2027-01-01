@@ -44,7 +44,7 @@ await build({
     rollupOptions: {
       input: {
         account: resolve(accounts, 'web/identity/index.html'),
-        bridge: resolve(accounts, 'bloom/web/bridge.html'),
+        bridge: resolve(accounts, 'web/bridge/index.html'),
       },
       output: {
         hashCharacters: 'hex',

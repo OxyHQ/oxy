@@ -27,7 +27,7 @@ export const identityPages = new Set([
   '/email-signin',
 ]);
 export const identityPage = '/web/identity/index.html';
-export const bridgePage = '/bloom/web/bridge.html';
+export const bridgePage = '/web/bridge/index.html';
 const moved = new Map([
   ['/auth/login', '/login'],
   ['/auth/authorize', '/authorize'],

@@ -121,6 +121,10 @@ test('identity documents and the opener bridge are isolated from Expo, analytics
     const { response, files } = await get(`${path}?state=example&client_id=fixture`);
     assert.equal(response.status, 200);
     assert.equal(files.length, 1);
+    assert.equal(
+      new URL(files[0].url).pathname,
+      path === '/bridge' ? '/web/bridge/index.html' : '/web/identity/index.html',
+    );
     assert.equal(new URL(files[0].url).search, '');
     assert.equal(files[0].headers.has('cookie'), false);
     const { scripts, policy } = checkHeaders(response);
@@ -187,6 +191,7 @@ test('unpublished Expo and Vite paths, malformed routes and writes never reach t
     '/index.html',
     '/authorize.html',
     '/web/identity/index.html',
+    '/web/bridge/index.html',
     '/bloom/web/bridge.html',
     '/unknown',
     '/.well-known/web-identity',
