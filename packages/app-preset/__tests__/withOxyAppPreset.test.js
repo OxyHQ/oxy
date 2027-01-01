@@ -13,10 +13,7 @@ const { dirname, join, resolve } = require('node:path');
 
 const withOxyAppPreset = require('../plugin/withOxyAppPreset');
 
-/**
- * A throwaway app whose node_modules links the real `@oxy.so/services` an Expo app installs: the 15.x
- * this package's devDependencies name (17.0.0 and later are the Bloom package alone, with no plugins).
- */
+/** Link the workspace Services package through the same path an Expo app resolves. */
 function fakeApp() {
   const root = mkdtempSync(join(tmpdir(), 'oxy-preset-app-'));
   mkdirSync(join(root, 'node_modules', '@oxy.so'), { recursive: true });

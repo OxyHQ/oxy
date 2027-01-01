@@ -1406,6 +1406,33 @@ describe('AccountDialogController — automatic delivery selection (#691 phase 5
     }
   });
 
+  it('pairs the short code with its own QR and clears it when replacing the request', async () => {
+    const { controller, oxy } = makeDeliveryHarness({ platform: 'desktop' });
+    oxy.startCommonsSignIn.mockResolvedValueOnce({
+      ...DELIVERY_HANDLE,
+      userCode: 'BCDF-2345',
+      expiresAt: Date.now() + 300_000,
+    });
+
+    await controller.startInlineQr();
+    await flush();
+    expect(controller.getSnapshot().signIn).toMatchObject({
+      userCode: 'BCDF-2345',
+      qrPayload: DELIVERY_HANDLE.qrPayload,
+    });
+    controller.cancelSignIn();
+    expect(controller.getSnapshot().signIn.userCode).toBeNull();
+
+    // An older server can return just the QR. Never reuse or infer a code.
+    await controller.startInlineQr();
+    await flush();
+    expect(controller.getSnapshot().signIn).toMatchObject({
+      userCode: null,
+      qrPayload: DELIVERY_HANDLE.qrPayload,
+    });
+    controller.destroy();
+  });
+
   it('surfaces the https approval page for a device with no keyboard', async () => {
     const { controller } = makeDeliveryHarness({ platform: 'desktop' });
 
@@ -1431,6 +1458,7 @@ describe('AccountDialogController — automatic delivery selection (#691 phase 5
     expect(Object.keys(snap.signIn)).toEqual([
       'phase',
       'authorizeCode',
+      'userCode',
       'qrPayload',
       'approvalUrl',
       'expiresAt',
@@ -1688,6 +1716,7 @@ describe('AccountDialogController — cancellation converges (#691 phase 5)', ()
       expect(controller.getSnapshot().signIn).toEqual({
         phase: 'idle',
         authorizeCode: null,
+        userCode: null,
         qrPayload: null,
         approvalUrl: null,
         expiresAt: null,

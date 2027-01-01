@@ -42,6 +42,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
 } from 'node:fs';
@@ -615,8 +616,7 @@ async function orgRepos(token) {
   }
 }
 
-// Every bloom.json on each public repository's default branch and `bloom`, read from blobless shallow clones.
-async function scanLine(repo, line, work) {
+async function cloneLine(repo, line, work) {
   const dir = mkdtempSync(path.join(work, `${repo}-`));
   await retry(`cloning ${repo} ${line}`, async () => {
     rmSync(dir, { recursive: true, force: true });
@@ -634,6 +634,42 @@ async function scanLine(repo, line, work) {
       dir,
     ]);
   });
+  return dir;
+}
+
+// One sparse checkout of the repository's Expo manifests and sources. No remote
+// installation or execution is needed to compare imports with local declarations.
+export async function readExpoClients({ repo, line, apps }, read) {
+  const root = mkdtempSync(path.join(tmpdir(), 'oxy-expo-imports-'));
+  try {
+    const dir = await cloneLine(repo, line, root);
+    const files = apps.flatMap((app) => [
+      `/${app}/package.json`,
+      `/${app}/**/*.ts`,
+      `/${app}/**/*.tsx`,
+      `/${app}/**/*.js`,
+      `/${app}/**/*.jsx`,
+    ]);
+    await git(['-C', dir, 'sparse-checkout', 'set', '--no-cone', ...files]);
+    await retry(`reading ${repo}@${line}`, () =>
+      git(['-C', dir, 'checkout', '-q', '--detach', 'HEAD']),
+    );
+    const sha = (await git(['-C', dir, 'rev-parse', 'HEAD'])).trim();
+    for (const app of apps) {
+      const source = path.join(dir, app);
+      const manifest = path.join(source, 'package.json');
+      if (realpathSync(manifest) !== path.join(realpathSync(dir), app, 'package.json'))
+        throw new Error(`${app}/package.json must be a regular file in the consumer`);
+      await read(source, sha, app);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// Every bloom.json on each public repository's default branch and `bloom`, read from blobless shallow clones.
+async function scanLine(repo, line, work) {
+  const dir = await cloneLine(repo, line, work);
   const files = (await git(['-C', dir, 'ls-tree', '-r', '--name-only', 'HEAD']))
     .split('\n')
     .filter((f) => /(^|\/)bloom\.json$/.test(f) && !f.includes('node_modules/'));

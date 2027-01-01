@@ -1,13 +1,36 @@
 # @oxy.so/services
 
-Oxy's account UI as a Bloom package (`bloom.json`): sign-in and sign-up, the account dialog and menu
-(`OxyAccountSheet`, `ProfileButton`), the account center ("Manage your Oxy account") and the follow buttons,
-written once in Bloom and drawn on the web (DOM), Android (Kotlin + Compose) and iOS (Swift + SwiftUI).
+Oxy account UI for Expo, React Native and React on the web. Version 18 restores the React entry points,
+the Expo plugins and the iOS and Android modules from 15.4.0. The package still includes the assets,
+resources and manifest used by clients on the 17.x line.
 
-It holds no JavaScript: since 17.0.0 the package ships only the Bloom package (`bloom.json`, `ui/`, `Resources/`).
-A React or Expo app stays on `@oxy.so/services` 15.x from npm until it is on Bloom.
+## React and Expo
 
-## Use
+Install Services 18 with `@oxy.so/core` 7.95.4 or later in the 7.x line. Apps using the Oxy Expo preset
+need `@oxy.so/app-preset` 6.9.5 or later. Match the React and Expo peers in `package.json`. Existing
+15.x apps can update when their other SDKs accept 18.x. Keep a single `OxyProvider` at the root with
+the app's registered client ID. Open the existing account dialog from a child of that provider.
+
+```tsx
+import { useOxy } from '@oxy.so/services/ui';
+import { Button } from 'react-native';
+
+export function SignIn() {
+  const { openAccountDialog } = useOxy();
+  return <Button title="Sign in" onPress={() => openAccountDialog('signin')} />;
+}
+```
+
+At the first sign-in step on a wide display, the photo panel shows a QR and, when available, its
+short code. The code comes from the same request as the QR. It disappears when that request is
+replaced or confirmed. A compact display keeps its single column and shows the short code when
+the selected route is QR. The app never needs to start a second request or parse a QR link.
+
+The `./ui`, `./ui/client`, `./ui/server`, `./runtime`, `./notifications`, `./screens` and
+`./plugins/*` entry points are available again. A native app introducing these modules for the
+first time needs a compatible native build.
+
+## Existing Bloom clients
 
 A Bloom app names it in its `bloom.json`, by path to oxy's checkout or to the npm package:
 
@@ -34,7 +57,12 @@ core's (`@oxy.so/core`, its `OxyHost` and `OxyCore` Bloom modules), which this p
 
 ## Checks
 
-`bun run test` builds the sign-in models with the pinned Bloom compiler and compares what their checks
+From `packages/services`, run `bun run build` with the workspace dependencies built. The build
+checks the icon fonts and verifies the packed entry points and declarations. Run `bun run test` for
+the React suite. `bun run check:compat-expo-58` installs the packed workspaces in an isolated
+consumer, checks its peers and types, renders the provider with Jest and bundles it for iOS.
+
+The test command also builds the legacy sign-in models with the pinned Bloom compiler and compares what their checks
 (`checks/OxyAccountUIChecks`) print with `checks/expected.txt`, holds the rules' numbers equal to
 `@oxy.so/contracts`, and checks that `Resources/Localizable` matches core's dictionaries.
 `checks/run-kotlin.sh` runs the same checks on Kotlin.

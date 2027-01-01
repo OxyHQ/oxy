@@ -1,5 +1,14 @@
 # Changelog
 
+## 18.0.0
+
+- React, React Native and Expo entry points, native modules and plugins return alongside
+  `bloom.json`, `ui/`, `Resources/` and `assets/`. The restored React peers make this a new major.
+- The wide sign-in panel shows a branded QR over the photo carousel. The active request's
+  optional short code also appears on the compact QR route. Existing alternative routes and
+  approval behavior are unchanged.
+- Use Core 7.95.4 and, for apps using the Expo preset, app-preset 6.9.5 or a compatible later release.
+
 ## 17.4.2
 
 - **Help & Support and Oxy One say Gemies, not Alia.** Alia the standalone app is retired and Gemies (gemies.ai) is where the assistant lives. The account center's help row reads "Ask Gemies for help" and its error "Could not open Gemies. Please try again."; Oxy One's credits line reads "For Gemies and the Oxy API." English and Spanish (the languages that carry these strings; the others fall back to English). Catalog key names (`help.alia.*`) and the `askAlia` parameters are unchanged.

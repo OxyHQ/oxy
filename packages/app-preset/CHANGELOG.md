@@ -1,5 +1,10 @@
 # Changelog: `@oxy.so/app-preset`
 
+## 6.9.5
+
+- Accept Services 18.x with the restored Expo plugins. Keep supporting 13.4 through 16.x and
+  exclude the 17.x releases that shipped without the plugins.
+
 ## 6.9.4
 
 ### Fixed
