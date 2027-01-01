@@ -703,7 +703,7 @@ export class HttpService {
       cacheTTL,
       deduplicate = false,
       retry = false,
-      maxRetries = this.config.maxRetries || 3,
+      maxRetries = this.config.maxRetries ?? 3,
     } = config;
     const cacheSessionEpoch = this.lane.epoch;
 
