@@ -658,12 +658,52 @@ export async function importOrganizationExternal(
   });
 }
 
-/** Only neutral identities can be merged; never transfer account capabilities via a merge. */
+/** Thrown inside the merge transaction to roll it back after every check has run. */
+class MergeRolledBack extends Error {
+  constructor(readonly organization: Organization) {
+    super('organization merge rolled back after a dry run');
+  }
+}
+
+/**
+ * Only neutral identities can be merged; never transfer account capabilities via a merge.
+ *
+ * The reviewer (`actorUserId`) is recorded in the audit row; the SERVICE decides
+ * nothing about who may call it — the route requires a live staff personal
+ * session, and `scripts/merge-directory-organizations.ts` an operator holding
+ * `accounts.moderate`.
+ *
+ * `dryRun` runs every check and write inside the same transaction and then rolls
+ * it back, so an operator's preview is answered by exactly the code that would
+ * merge, with nothing committed (no row, no audit entry).
+ */
 export async function mergeOrganizations(
   sourceId: string,
   targetId: string,
   actorUserId: string,
   evidenceReference: string,
+  options: { readonly dryRun?: boolean } = {},
+): Promise<Organization> {
+  try {
+    return await mergeOrganizationsInTransaction(
+      sourceId,
+      targetId,
+      actorUserId,
+      evidenceReference,
+      options.dryRun === true,
+    );
+  } catch (error) {
+    if (error instanceof MergeRolledBack) return error.organization;
+    throw error;
+  }
+}
+
+async function mergeOrganizationsInTransaction(
+  sourceId: string,
+  targetId: string,
+  actorUserId: string,
+  evidenceReference: string,
+  dryRun: boolean,
 ): Promise<Organization> {
   return getDb().transaction(async (tx) => {
     const rows = await tx
@@ -774,7 +814,9 @@ export async function mergeOrganizations(
       evidenceReference,
       relatedAccountId: targetId,
     });
-    return getOrganization(targetId, tx);
+    const merged = await getOrganization(targetId, tx);
+    if (dryRun) throw new MergeRolledBack(merged);
+    return merged;
   });
 }
 
