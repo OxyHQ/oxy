@@ -21,9 +21,9 @@ test("a quote takes the annual discount per line, rounded as section 25.2.1 of t
 
 test("a plan bundles the apps its level selects") {
   #expect(oneBundled("personal", mode: "individual", tier: "Free").isEmpty)
-  #expect(oneBundled("personal", mode: "individual", tier: "Go") == ["Mention Plus", "Alia Go", "Homiio Plus", "Noted+ shared storage"])
-  #expect(oneBundled("personal", mode: "individual", tier: "Pro") == ["Mention Plus", "Alia Pro", "Inbox Plus", "Clarity Plus", "Homiio Plus", "Noted+ shared storage"])
-  #expect(oneBundled("creator", mode: "individual", tier: "Max") == ["Alia Max", "Mention Plus", "Inbox Plus", "Noted +", "Clarity Plus", "Mercaria Creator"])
+  #expect(oneBundled("personal", mode: "individual", tier: "Go") == ["Mention Plus", "Gemies Go", "Homiio Plus", "Noted+ shared storage"])
+  #expect(oneBundled("personal", mode: "individual", tier: "Pro") == ["Mention Plus", "Gemies Pro", "Inbox Plus", "Clarity Plus", "Homiio Plus", "Noted+ shared storage"])
+  #expect(oneBundled("creator", mode: "individual", tier: "Max") == ["Gemies Max", "Mention Plus", "Inbox Plus", "Noted +", "Clarity Plus", "Mercaria Creator"])
   #expect(oneAppTier("mercaria", "Go") == "Go")
   #expect(oneStorageText(2000) == "2 TB")
   #expect(clampedSeats("0") == 1)

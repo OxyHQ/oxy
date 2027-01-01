@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.4.3
+
+- **Oxy One lists Gemies, not Alia.** The plans screen names the assistant product it bundles "Gemies" ("Gemies Go", "Gemies Pro", "Gemies Max"…) instead of "Alia". Only the displayed name changes: the app id `alia`, the tiers, the `alia_credit` unit and every billing identifier stay as they are.
+
 ## 17.4.2
 
 - **Help & Support and Oxy One say Gemies, not Alia.** Alia the standalone app is retired and Gemies (gemies.ai) is where the assistant lives. The account center's help row reads "Ask Gemies for help" and its error "Could not open Gemies. Please try again."; Oxy One's credits line reads "For Gemies and the Oxy API." English and Spanish (the languages that carry these strings; the others fall back to English). Catalog key names (`help.alia.*`) and the `askAlia` parameters are unchanged.
