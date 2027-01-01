@@ -1,7 +1,7 @@
 import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import type React from 'react';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import MaterialCommunityIcons from '../../icons/MaterialCommunityIcons';
 import { Avatar } from '@oxy.so/bloom/avatar';
@@ -81,7 +81,7 @@ const AccountsMenuView: React.FC<AccountsMenuViewProps> = ({
   const listProgress = useSharedValue(0);
   const chevronStyle = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${listProgress.value * 180}deg` }] }),
-    [listProgress],
+    Platform.OS === 'web' ? [listProgress] : undefined,
   );
   const toggleExpanded = useCallback(() => {
     const next = !expanded;

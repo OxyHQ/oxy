@@ -31,7 +31,8 @@
  */
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 import { surfaces, toast } from '@oxy.so/bloom';
 import type { DeviceDirectory } from '@oxy.so/contracts';
 import type { AccountDialogSnapshot, SignInFlowState } from '@oxy.so/core/session';
@@ -317,6 +318,26 @@ describe('OxyAuthChooser', () => {
     surfaces.confirm.mockReset();
     surfaces.confirm.mockResolvedValue(true);
     isWebBrowserMock.mockReturnValue(true);
+  });
+
+  it.each(['web', 'android', 'ios', 'macos'])('tracks the switcher animation on %s', (platform) => {
+    const original = Platform.OS;
+    const animated = jest.spyOn(Reanimated, 'useAnimatedStyle');
+    try {
+      Object.assign(Platform, { OS: platform });
+      snapshot = makeSnapshot({ directory: soloDirectory() });
+      render(<OxyAuthChooser onComplete={jest.fn()} />);
+      const dependencies = animated.mock.calls.map(([, deps]) => deps);
+      expect(dependencies.length).toBeGreaterThan(0);
+      if (platform === 'web') {
+        expect(dependencies).toContainEqual([expect.objectContaining({ value: 0 })]);
+      } else {
+        expect(dependencies.every((deps) => deps === undefined)).toBe(true);
+      }
+    } finally {
+      Object.assign(Platform, { OS: original });
+      animated.mockRestore();
+    }
   });
 
   it('renders NOTHING without a controller (sessionMode: "identity" has no account dialog)', () => {
