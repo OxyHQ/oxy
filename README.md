@@ -163,25 +163,33 @@ Requires Node 18+ and Bun 1.3+. Build order comes from the dependency graph: `co
 
 <br>
 
-```tsx
-import { OxyProvider, useAuth } from "@oxy.so/services";
+Use [Expo Router with JSX and NativeWind](docs/engineering/oxy-sdk-usage.md#expo-and-react).
+Pass the public client ID registered for the application to the root.
 
-function App() {
+```tsx
+import { ActivityIndicator, Text } from "react-native";
+import { BloomProvider } from "@oxy.so/bloom/provider";
+import { OxyProvider, OxySignInButton, useAuth } from "@oxy.so/services";
+
+export function App({ clientId }: { clientId: string }) {
   return (
-    <OxyProvider clientId={process.env.OXY_CLIENT_ID} baseURL="https://api.oxy.so">
-      <MyComponent />
-    </OxyProvider>
+    <BloomProvider>
+      <OxyProvider clientId={clientId} baseURL="https://api.oxy.so">
+        <Account />
+      </OxyProvider>
+    </BloomProvider>
   );
 }
 
-function MyComponent() {
-  const { user, signIn, isAuthenticated } = useAuth();
-  if (!isAuthenticated) return <button onClick={() => signIn()}>Sign in</button>;
-  return <p>Welcome, {user?.username}</p>;
+function Account() {
+  const { isAuthResolved, isAuthenticated } = useAuth();
+  if (!isAuthResolved) return <ActivityIndicator />;
+  return isAuthenticated ? <Text>Signed in</Text> : <OxySignInButton />;
 }
 ```
 
-`signIn()` opens the in app dialog: the accounts already on this device, plus one **Continue with Oxy** action. Oxy picks how the request reaches the identity — opening Commons, pushing to it, or showing a QR — instead of asking the person to choose a transport.
+The SDK restores the session and selects the sign-in flow registered for the app.
+See the [Expo](examples/expo-54-universal-auth.tsx) and [React web](examples/web-react-auth.tsx) examples.
 
 </details>
 

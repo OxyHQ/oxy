@@ -1,5 +1,11 @@
 # oxy's own apps on Bloom: console, accounts, auth, commons
 
+> **Historical plan.** Work on the `.bloom` migration has stopped. Use the
+> [Expo and React guide](oxy-sdk-usage.md#expo-and-react) for current apps.
+>
+> **Plan histórico.** La migración a `.bloom` se canceló. Para el desarrollo actual,
+> sigue la [guía de Expo y React](oxy-sdk-usage.md#expo-and-react).
+
 ## Resumen
 
 - **Qué**: llevar a Bloom las cuatro apps React que quedan en oxy (`packages/console`, `packages/accounts`,

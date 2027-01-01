@@ -5,6 +5,32 @@ Rules for apps that consume the Oxy SDK (`@oxy.so/services`, `@oxy.so/core`,
 `frontend-conventions` guide and checked against this repository; the Bloom,
 NativeWind and Expo rules from that guide live in the Bloom repository.
 
+## Expo and React
+
+The default frontend uses Expo Router, JSX, React components from
+`@oxy.so/bloom` and NativeWind. Use a Node release supported by the app's
+Expo package. This command generates the frontend and shared types.
+
+```sh
+bun create oxy-app my-app --jsx --no-backend --no-deploy --yes
+```
+
+Edit the `.tsx` routes in `packages/frontend/app`. The Expo Metro preset
+bundles them without a `bloom.json` file or an extra compiler.
+
+Start with the [Expo example](../../examples/expo-54-universal-auth.tsx) or the
+[React web example](../../examples/web-react-auth.tsx). Mount one `OxyProvider`
+inside the app's Bloom theme and pass the registered public `clientId`.
+Read `isAuthResolved` before choosing between the signed-in and signed-out views.
+
+The generator and existing apps can pin older SDKs. Before upgrading, compare
+the [Services peer dependencies](../../packages/services/package.json) and
+[Expo preset](../../packages/app-preset/package.json) with the versions the app installs.
+Keep a single copy of Bloom and Bloom Data so the app and Services share their contexts.
+Check native dependencies such as `expo-sqlite` against the installed binary before
+shipping an OTA update. New native modules require a new build.
+See [Services for React and Expo](../../packages/services/README.md#react-and-expo).
+
 ## Using the SDK
 
 - **Canonical media goes through one chokepoint:** `oxyServices.getFileDownloadUrl(id, variant)` plus Bloom's `ImageResolver`. Register one `ImageResolverProvider` at the app root (see `packages/accounts/app/_layout.tsx`) and pass bare file ids plus `variant` to `<Avatar source>`. Never pass `uri`, never hardcode `cloud.oxy.so`, never write per-app URL helpers or `avatarUrl` DTO fields. Why: one place owns variants and signing.

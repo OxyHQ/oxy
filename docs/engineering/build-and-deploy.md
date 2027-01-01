@@ -734,7 +734,7 @@ packages/
 ```
 @oxy.so/contracts      no internal deps (only zod)
 @oxy.so/core           dep: @oxy.so/contracts
-@oxy.so/services       the Bloom package alone (17.0.0): reads core's Bloom package at ../core
+@oxy.so/services       React UI, Expo plugins and native modules, plus a manifest for existing .bloom clients
 @oxy.so/api            dep: @oxy.so/contracts + @oxy.so/core/server for auth middleware
 @oxy.so/federation     dep: @oxy.so/core (isomorphic entry has zero Express/database deps; `./node` subpath adds them)
 accounts              dep: @oxy.so/core + @oxy.so/services 15.x (npm)

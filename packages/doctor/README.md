@@ -29,10 +29,11 @@ A range that doesn't include the newest published `@oxy.so/*` release is a
 changes the window), and an **error** after that. `--ci` exits 1 on errors
 only, so publishing a new major never turns every app's CI, and every deploy
 gated on it, red at once; each app still has to upgrade inside the window.
-`@oxy.so/services` is held to the release line the app is on: since 17.0.0 it is the
-Bloom package alone, and a React or Expo app stays on 15.x from npm until it is on Bloom,
-so a pin below 17 must include the newest release of its own major (15.4.0, not 17.x),
-inside the same window; a pin on 17 or later is held to the newest release.
+For `@oxy.so/services`, a pin below major 17 must include the newest release of
+its own major. Pins on 17 and above follow the newest release. This rule
+keeps older apps on compatible versions during automatic updates. React and
+Expo apps can upgrade deliberately after checking the
+[Services peers and native dependencies](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/oxy-sdk-usage.md#expo-and-react).
 A missing lockfile is always an error. Operational failures use status 2.
 Default mode is informational.
 
