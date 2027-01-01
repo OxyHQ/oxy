@@ -48,6 +48,7 @@ import {
 } from './accountStorageDeletion.service';
 import fileCache from '../utils/fileCache';
 import {
+  deleteAccountApplicationRoleVocabulary,
   deleteAccountApplications,
   invalidateDeletedApplicationFiles,
   type DeletedApplicationContent,
@@ -139,6 +140,31 @@ export async function deleteAccount(
   // active, so no BYOK row can appear after the holds check and be orphaned.
   await beginAccountClosure(userId);
 
+  // From here the closure only moves forward, by design: the mailbox, backup,
+  // keychain, sessions and social graph are destroyed in other systems, so none
+  // of it can be rolled back, and every step is idempotent so that the SAME call
+  // can be run again. A failure below therefore leaves the account closing, not
+  // broken — and says so, because a run that stops here has already destroyed
+  // data and the operator's next move is to fix the cause and run it again, not
+  // to wonder whether the account is intact.
+  try {
+    return await completeAccountDeletion(userId, username, options, holds);
+  } catch (error) {
+    logger.error(
+      'Account deletion failed after closure began; the completed steps are not undone and the same deletion can be re-run',
+      error instanceof Error ? error : new Error(String(error)),
+      { userId, username },
+    );
+    throw error;
+  }
+}
+
+async function completeAccountDeletion(
+  userId: string,
+  username: string | null,
+  options: { organizations?: OrganizationDeletionChoices },
+  holds: AccountFinancialHolds,
+): Promise<AccountDeletionResult> {
   // Mailboxes, messages and S3 attachments.
   await emailService.deleteAllUserData(userId);
   // Any encrypted off-device identity backup.
@@ -229,6 +255,9 @@ export async function deleteAccount(
       });
       // An empty, never-used wallet is not a hold; it goes with the account.
       await deleteDisposableWallets(tx, userId, holds.disposableWalletIds);
+      // Their role vocabulary goes as its own statement, so the `users` delete's
+      // cascade and SET NULL actions cannot race each other on it.
+      await deleteAccountApplicationRoleVocabulary(tx, userId);
       await tx.delete(users).where(eq(users.id, userId));
       return { deletedEvent: recorded, storage: recordedStorage, deletedApplications, settled };
     },
