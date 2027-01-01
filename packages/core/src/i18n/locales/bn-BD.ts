@@ -843,5 +843,13 @@ const dict = {
       withdrawalFailed: 'প্রত্যাহারের অনুরোধ পাঠানো যায়নি। আবার চেষ্টা করুন।',
     },
   },
+  tv: {
+    profiles: {
+      title: 'কে দেখছেন?',
+      add: 'প্রোফাইল যোগ করুন',
+      signOut: '{{name}} থেকে সাইন আউট করুন',
+      signOutTitle: 'এই টিভিতে {{name}} থেকে সাইন আউট করবেন?',
+    },
+  },
 };
 export default dict;

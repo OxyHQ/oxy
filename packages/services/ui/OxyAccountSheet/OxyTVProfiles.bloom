@@ -1,0 +1,239 @@
+// A TV app's "Who's watching?": the people signed in on this TV (core's device directory, `switcherRows`), one large round picture
+// each in a row in the middle of the screen, their name in a pill under it, and Add profile at the end, which the app answers with the
+// device sign-in (`OxyDeviceSignIn`): one more person on this TV. A person is one profile, never each organization they act for: who
+// watches is a person. The D-pad starts on the person in front; a press switches to the one chosen (their own account,
+// `activateContext`) and leaves, the one in front leaves at once. Under the profile last focused, one round button signs that person out
+// of this TV, after asking. The focused picture glows in the app's colours and its pill turns light. It is the whole screen, with no bar:
+// a TV's Back is its remote's. The screen is the same in every Oxy app on a TV; the app only shows it (its rail's Switch profile) and
+// answers Add profile.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// A profile's picture, in points: a 960-point TV holds five of them and Add profile.
+let OXY_TV_PROFILE_SIDE = 136.0
+/// The box the picture and its glow are drawn in, in points: the glow reaches past the picture.
+let OXY_TV_PROFILE_BOX = 160.0
+/// The glow round the focused picture: how much wider than the picture it is, and how soft, in points.
+let OXY_TV_PROFILE_GLOW = 12.0
+let OXY_TV_PROFILE_GLOW_BLUR = 18.0
+/// The crisp ring under the glow, in points past the picture.
+let OXY_TV_PROFILE_RING = 6.0
+/// How much the focused picture grows: the TV's focus scale (`spec.scales.scale`'s `focused`).
+let OXY_TV_PROFILE_FOCUS_SCALE = 1.05
+/// The room for the round button under a profile, in points.
+let OXY_TV_PROFILE_ACTION = 40.0
+
+/// The app's colours (`brand`) round the focused picture: a soft glow over a crisp ring, from the app's tertiary to its primary.
+struct OxyTVProfileGlow: View {
+  let brand: ColorPreset
+
+  var body: some View {
+    ZStack {
+      LinearGradient(colors: [.tertiary, .primary], startPoint: .bottomLeading, endPoint: .topTrailing)
+        .frame(width: OXY_TV_PROFILE_SIDE + OXY_TV_PROFILE_GLOW, height: OXY_TV_PROFILE_SIDE + OXY_TV_PROFILE_GLOW)
+        .corner(.full)
+        .blur(OXY_TV_PROFILE_GLOW_BLUR)
+      LinearGradient(colors: [.tertiary, .primary], startPoint: .bottomLeading, endPoint: .topTrailing)
+        .frame(width: OXY_TV_PROFILE_SIDE + OXY_TV_PROFILE_RING, height: OXY_TV_PROFILE_SIDE + OXY_TV_PROFILE_RING)
+        .corner(.full)
+    }
+    .colorPreset(brand)
+  }
+}
+
+/// One profile, or Add profile: its round picture (glowing while focused) and its name in a pill under it, light while focused.
+struct OxyTVProfileTile: View {
+  let name: String
+  /// The picture's address; none for Add profile's plus.
+  let avatar: String?
+  let adds: Bool
+  let first: Bool
+  let brand: ColorPreset
+  let onPress: () -> Void
+  let onFocus: (Bool) -> Void
+  @State private var focused = false
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .xl) {
+      // The picture is the D-pad's stop, and draws its own focused look: it grows, and glows (the tile's `focused`).
+      ZStack {
+        if focused && !adds {
+          OxyTVProfileGlow(brand: brand)
+        }
+        if adds {
+          VStack(alignment: .center, spacing: .none) {
+            Icon(.add).size(.xl).foregroundStyle(focused ? .black : .foreground)
+          }
+          .justify(.center)
+          .frame(width: OXY_TV_PROFILE_SIDE, height: OXY_TV_PROFILE_SIDE)
+          .background(focused ? .white : .mutedFill)
+          .corner(.full)
+        } else {
+          Avatar(avatar ?? "", { name: name }).size(OXY_TV_PROFILE_SIDE)
+        }
+      }
+      .frame(width: OXY_TV_PROFILE_BOX, height: OXY_TV_PROFILE_BOX)
+      .when(.focused) { v in v.scale(OXY_TV_PROFILE_FOCUS_SCALE) }
+      .focusable()
+      .onPress { onPress() }
+      .defaultFocus(first)
+      .label(name)
+      Text(name)
+        .font(.lg)
+        .weight(.semibold)
+        .textCase(.uppercase)
+        .foregroundStyle(focused ? .black : .muted)
+        .lines(1)
+        .padding(.horizontal, .smPlus)
+        .padding(.vertical, .xsPlus)
+        .background(focused ? .white : .mutedFill)
+        .corner(.md)
+        .frame(maxWidth: OXY_TV_PROFILE_BOX)
+    }
+    // The focus is on the picture, inside the tile: the glow and the pill follow it.
+    .onFocusChange { now in
+      focused = now
+      onFocus(now)
+    }
+  }
+}
+
+/// "Who's watching?": the people on this TV, Add profile, and Sign out under the profile last focused.
+public struct OxyTVProfiles: View {
+  public let account: OxyAccount
+  /// The app's colours, for the focused picture's glow (a TV's page is drawn in a neutral preset; its accent is the app's).
+  public var brand: ColorPreset = .blue
+  /// A profile was chosen (switched to, or the one in front), or Back.
+  public let onDone: () -> Void
+  /// Add profile: the app shows the device sign-in, which adds one more person to this TV.
+  public let onAdd: () -> Void
+
+  /// The person whose profile was focused last: Sign out is under it, and stays while the focus goes down to it.
+  @State private var selected: String? = none
+  /// The row holds the focus: asked for as the screen shows and as its people arrive, the row then giving it to the person in front
+  /// (it is shown again, over the same page, coming back from Add profile).
+  @State private var rowFocused = false
+
+  func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+  func phrase(_ key: String, _ args: [String: String]) -> String { String(localized: key, args: args, defaultValue: englishText(key)) }
+
+  /// The people on this TV, the one in front first.
+  func people() -> [SwitcherPrincipalRow] {
+    let all = switcherRows(account.directory)
+    return all.filter { p in p.isActive } + all.filter { p in !p.isActive }
+  }
+
+  func shown(_ person: SwitcherPrincipalRow) -> String { person.displayName ?? person.handle ?? text("common.unnamed") }
+
+  /// A person's own account (never an organization they act for), the one a press switches to.
+  func own(_ person: SwitcherPrincipalRow) -> SwitcherContextRow? {
+    person.contexts.first { c in !c.isDelegated && c.canActivate } ?? person.contexts.first { c in c.canActivate }
+  }
+
+  /// A profile pressed: the one in front leaves at once; another is switched to first (one device change at a time).
+  func choose(_ person: SwitcherPrincipalRow) {
+    if person.isActive {
+      onDone()
+      return
+    }
+    guard let context = own(person) else { return }
+    if account.deviceBusy {
+      return
+    }
+    Task {
+      if await account.activateContext(context.contextId) {
+        onDone()
+      } else if !account.deviceBusy {
+        toast.error(text("accountSwitcher.toasts.activateFailed"))
+      }
+    }
+  }
+
+  /// Signs a person out of this TV, after asking; the last one gone, the app is signed out.
+  func signOut(_ person: SwitcherPrincipalRow) {
+    if account.deviceBusy {
+      return
+    }
+    Task {
+      let sure = await confirm(
+        title: phrase("tv.profiles.signOutTitle", ["name": shown(person)]),
+        confirmLabel: text("accountMenu.signOut"),
+        destructive: true,
+      )
+      if !sure {
+        return
+      }
+      if people().count <= 1 {
+        await account.signOut()
+        onDone()
+      } else {
+        _ = await account.signOutPrincipal(person.principalId)
+      }
+    }
+  }
+
+  public var body: some View {
+    let everyone = people()
+    VStack(alignment: .center, spacing: .xxxxlPlus) {
+      Text(text("tv.profiles.title")).font(.title1).weight(.regular).foregroundStyle(.foreground).role(.header)
+      // A box around the row's section, asked for the focus: its request goes to the section, which gives it to its default focus.
+      VStack(alignment: .center, spacing: .none) {
+        HStack(alignment: .top, spacing: .xxxl) {
+          for (index, person) in everyone.enumerated() {
+            VStack(alignment: .center, spacing: .xl) {
+              OxyTVProfileTile(
+                name: shown(person),
+                avatar: person.avatarURL,
+                adds: false,
+                first: index == 0,
+                brand: brand,
+                onPress: { choose(person) },
+                onFocus: { now in if now { selected = person.principalId } },
+              )
+              // Sign out, under the profile last focused: down from its picture. The room is kept under every profile, so the row
+              // never moves as the focus does.
+              VStack(alignment: .center, spacing: .none) {
+                if selected == person.principalId {
+                  Button(Icon(.logoutBoxR))
+                    .style(.subtle)
+                    .tint(.neutral)
+                    .shape(.circle)
+                    .label(phrase("tv.profiles.signOut", ["name": shown(person)]))
+                    .onPress { signOut(person) }
+                }
+              }
+              .frame(width: OXY_TV_PROFILE_BOX, height: OXY_TV_PROFILE_ACTION)
+            }
+            .id(person.principalId)
+          }
+          OxyTVProfileTile(
+            name: text("tv.profiles.add"),
+            avatar: none,
+            adds: true,
+            first: everyone.isEmpty,
+            brand: brand,
+            onPress: { onAdd() },
+            onFocus: { now in if now { selected = none } },
+          )
+        }
+        .focusSection()
+      }
+      // A new row when the people arrive (the directory is read as the screen shows): it starts again on the person in front, not on
+      // Add profile, where an empty row started.
+      .id(everyone.count)
+      .focused($rowFocused)
+    }
+    .justify(.center)
+    .frame(width: .full, height: .full)
+    .background(.page)
+    // The whole screen: no bar over it (a TV's Back is its remote's) and no scroll (it fits).
+    .topToolbar(false)
+    .screenScroll(.none)
+    .onBack { onDone() }
+    .task { await account.refreshDirectory() }
+    .task(id: everyone.count) { rowFocused = true }
+  }
+}

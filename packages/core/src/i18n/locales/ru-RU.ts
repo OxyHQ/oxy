@@ -865,5 +865,13 @@ const dict = {
       withdrawalFailed: 'Не удалось отправить отказ. Попробуйте ещё раз.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Кто смотрит?',
+      add: 'Добавить профиль',
+      signOut: 'Выйти из {{name}}',
+      signOutTitle: 'Выйти из {{name}} на этом телевизоре?',
+    },
+  },
 };
 export default dict;

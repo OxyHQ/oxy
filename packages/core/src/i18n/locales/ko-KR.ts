@@ -851,5 +851,13 @@ const dict = {
       withdrawalFailed: '철회를 제출하지 못했습니다. 다시 시도하세요.',
     },
   },
+  tv: {
+    profiles: {
+      title: '누가 시청하나요?',
+      add: '프로필 추가',
+      signOut: '{{name}} 로그아웃',
+      signOutTitle: '이 TV에서 {{name}} 계정을 로그아웃할까요?',
+    },
+  },
 };
 export default dict;

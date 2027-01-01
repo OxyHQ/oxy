@@ -864,5 +864,13 @@ const dict = {
       withdrawalFailed: 'Impossibile inviare il recesso. Riprova.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Chi sta guardando?',
+      add: 'Aggiungi profilo',
+      signOut: 'Esci da {{name}}',
+      signOutTitle: 'Uscire da {{name}} su questa TV?',
+    },
+  },
 };
 export default dict;

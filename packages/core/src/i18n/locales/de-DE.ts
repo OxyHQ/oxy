@@ -877,5 +877,13 @@ const dict = {
       withdrawalFailed: 'Der Widerruf konnte nicht gesendet werden. Versuche es erneut.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Wer schaut gerade?',
+      add: 'Profil hinzufügen',
+      signOut: '{{name}} abmelden',
+      signOutTitle: '{{name}} auf diesem Fernseher abmelden?',
+    },
+  },
 };
 export default dict;

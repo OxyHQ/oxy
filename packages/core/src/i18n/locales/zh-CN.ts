@@ -829,5 +829,13 @@ const dict = {
       withdrawalFailed: '无法提交撤回申请。请重试。',
     },
   },
+  tv: {
+    profiles: {
+      title: '谁在观看？',
+      add: '添加个人资料',
+      signOut: '退出 {{name}}',
+      signOutTitle: '要在此电视上退出 {{name}} 吗？',
+    },
+  },
 };
 export default dict;

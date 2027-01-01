@@ -846,5 +846,13 @@ const dict = {
       withdrawalFailed: 'अनुरोध भेजा नहीं जा सका। फिर कोशिश करें।',
     },
   },
+  tv: {
+    profiles: {
+      title: 'कौन देख रहा है?',
+      add: 'प्रोफ़ाइल जोड़ें',
+      signOut: '{{name}} से साइन आउट करें',
+      signOutTitle: 'इस टीवी पर {{name}} से साइन आउट करें?',
+    },
+  },
 };
 export default dict;

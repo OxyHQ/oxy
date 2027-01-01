@@ -883,5 +883,13 @@ const dict = {
       withdrawalFailed: 'Impossible d’envoyer la rétractation. Réessayez.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Qui regarde ?',
+      add: 'Ajouter un profil',
+      signOut: 'Déconnecter {{name}}',
+      signOutTitle: 'Déconnecter {{name}} sur ce téléviseur ?',
+    },
+  },
 };
 export default dict;

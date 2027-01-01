@@ -52,6 +52,8 @@ const SLICES = [
   // A person's profile and their people lists (`ProfileScreen`, `UserListScreen`).
   'profile',
   'userList',
+  // A TV app's "Who's watching?" (`OxyTVProfiles`).
+  'tv',
   // Sign-in & security, its methods, the proof a change carries, linking Commons and deleting the account.
   'signInSecurity',
   'reauth',

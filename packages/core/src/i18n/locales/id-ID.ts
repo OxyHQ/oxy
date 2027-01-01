@@ -871,5 +871,13 @@ const dict = {
       withdrawalFailed: 'Permintaan penarikan diri gagal dikirim. Coba lagi.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Siapa yang menonton?',
+      add: 'Tambah profil',
+      signOut: 'Keluar dari {{name}}',
+      signOutTitle: 'Keluar dari {{name}} di TV ini?',
+    },
+  },
 };
 export default dict;
