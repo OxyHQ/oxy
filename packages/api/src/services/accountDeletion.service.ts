@@ -148,7 +148,123 @@ export async function deleteAccount(
   // data and the operator's next move is to fix the cause and run it again, not
   // to wonder whether the account is intact.
   try {
-    return await completeAccountDeletion(userId, username, options, holds);
+    // Mailboxes, messages and S3 attachments.
+    await emailService.deleteAllUserData(userId);
+    // Any encrypted off-device identity backup.
+    await getDb().delete(identityBackups).where(eq(identityBackups.userId, userId));
+    // And the record that the person had deleted it (an archived account keeps its row).
+    await getDb().delete(identityBackupOptOuts).where(eq(identityBackupOptOuts.userId, userId));
+    // The Oxy Keychain (ADR 0063): its vault and, by cascade, every roster entry,
+    // member, wrap, item and enrollment. Here and not only by the `users`
+    // cascade, because an archived account keeps its row.
+    await getDb().delete(keychainVaults).where(eq(keychainVaults.accountId, userId));
+    // Aid decisions about this person. Here and not only by the `users`
+    // cascade, because an archived account keeps its row.
+    await getDb().delete(aidDecisions).where(eq(aidDecisions.applicantAccountId, userId));
+    // Every session and every device-session holding, so a deleted account
+    // cannot keep minting tokens from a retained secret.
+    await sessionService.deactivateAllUserSessions(userId);
+    await deviceSessionService.purgeAccountFromAllDevices(userId);
+    // Follow edges, blocks, restrictions, and each counterparty's counts — before
+    // the row goes, because a cascade tells nobody whose graph just changed.
+    await userService.purgeUserSocialGraph(userId);
+
+    if (holds.blocksHardDelete) {
+      // RETAIN AND ARCHIVE: receipts, ledger entries, invoices and payments are
+      // kept by law, and the row they reference with them. `archived` resolves
+      // to no access anywhere (`accountService.resolveEffectiveAccess`); the
+      // profile is not anonymised — releasing a handle is a separate decision.
+      // The event commits with the archive, never without it. Uploads are
+      // optional data, not financial records: the archive deletes the asset rows
+      // itself (the `users` cascade never fires here) and records their storage
+      // for deletion, in the same commit.
+      let archivedEvent: RecordedAccountEvent | undefined;
+      let archivedStorage: RecordedAccountStorageDeletion | undefined;
+      let archivedApplications: DeletedApplicationContent[] = [];
+      let settledOrganizations: OrganizationSuccessionResult | undefined;
+      await archiveAccountForRetention(userId, {
+        withinTransaction: async (tx) => {
+          settledOrganizations = await settleSoleOwnedOrganizations(
+            tx,
+            userId,
+            options.organizations,
+          );
+          archivedEvent = await recordAccountDeletedEvent(tx, { userId, username, retained: true });
+          // Its applications go first, the way a developer's delete does (ADR 0043 D8).
+          archivedApplications = await deleteAccountApplications(tx, userId);
+          archivedStorage = await recordAccountStorageDeletion(tx, userId, {
+            removeAssetRows: true,
+          });
+        },
+      });
+      userCache.invalidate(userId);
+      await graphCache.invalidate(userId);
+      fileCache.invalidateMany(archivedStorage?.fileIds ?? []);
+      for (const content of archivedApplications) invalidateDeletedApplicationFiles(content);
+      announceOrganizationSuccession(settledOrganizations);
+      logger.info('Account archived with retained financial records', {
+        userId,
+        username,
+        retainedRecords: holds.retainedRecords,
+        accountEventId: archivedEvent?.eventId,
+        accountEventRecipients: archivedEvent?.recipients,
+        storageDeletionFiles: archivedStorage?.fileIds.length ?? 0,
+        storageDeletionTargets: archivedStorage?.targets ?? 0,
+      });
+      return {
+        retained: true,
+        retainedRecords: holds.retainedRecords,
+        accountEventId: archivedEvent?.eventId,
+        organizations: settledOrganizations?.outcomes ?? [],
+      };
+    }
+
+    // The event is recorded in the SAME transaction and before the row goes: its
+    // recipients are read from the account's grants and sessions, which cascade
+    // with it. So the event exists exactly when the deletion committed. The
+    // uploads' asset rows cascade too, so their storage keys are recorded for
+    // deletion first, in the same transaction; `accountStorageDeletion.worker.ts`
+    // deletes the objects.
+    const { deletedEvent, storage, deletedApplications, settled } = await getDb().transaction(
+      async (tx) => {
+        // Before the person's own rows go: it reads their memberships.
+        const settled = await settleSoleOwnedOrganizations(tx, userId, options.organizations);
+        const recorded = await recordAccountDeletedEvent(tx, { userId, username, retained: false });
+        // Its applications go first, the way a developer's delete does (ADR 0043
+        // D8): their references are removed and their files tombstoned and owed,
+        // so the rows below can go and the `users` cascade never meets
+        // `files.owner_application_id`'s RESTRICT.
+        const deletedApplications = await deleteAccountApplications(tx, userId);
+        const recordedStorage = await recordAccountStorageDeletion(tx, userId, {
+          removeAssetRows: false,
+        });
+        // An empty, never-used wallet is not a hold; it goes with the account.
+        await deleteDisposableWallets(tx, userId, holds.disposableWalletIds);
+        // Their role vocabulary goes as its own statement, so the `users` delete's
+        // cascade and SET NULL actions cannot race each other on it.
+        await deleteAccountApplicationRoleVocabulary(tx, userId);
+        await tx.delete(users).where(eq(users.id, userId));
+        return { deletedEvent: recorded, storage: recordedStorage, deletedApplications, settled };
+      },
+    );
+    userCache.invalidate(userId);
+    await graphCache.invalidate(userId);
+    fileCache.invalidateMany(storage.fileIds);
+    for (const content of deletedApplications) invalidateDeletedApplicationFiles(content);
+    announceOrganizationSuccession(settled);
+    logger.info('Account deleted', {
+      userId,
+      username,
+      accountEventId: deletedEvent.eventId,
+      accountEventRecipients: deletedEvent.recipients,
+      storageDeletionFiles: storage.fileIds.length,
+      storageDeletionTargets: storage.targets,
+    });
+    return {
+      retained: false,
+      accountEventId: deletedEvent.eventId,
+      organizations: settled.outcomes,
+    };
   } catch (error) {
     logger.error(
       'Account deletion failed after closure began; the completed steps are not undone and the same deletion can be re-run',
@@ -157,123 +273,4 @@ export async function deleteAccount(
     );
     throw error;
   }
-}
-
-async function completeAccountDeletion(
-  userId: string,
-  username: string | null,
-  options: { organizations?: OrganizationDeletionChoices },
-  holds: AccountFinancialHolds,
-): Promise<AccountDeletionResult> {
-  // Mailboxes, messages and S3 attachments.
-  await emailService.deleteAllUserData(userId);
-  // Any encrypted off-device identity backup.
-  await getDb().delete(identityBackups).where(eq(identityBackups.userId, userId));
-  // And the record that the person had deleted it (an archived account keeps its row).
-  await getDb().delete(identityBackupOptOuts).where(eq(identityBackupOptOuts.userId, userId));
-  // The Oxy Keychain (ADR 0063): its vault and, by cascade, every roster entry,
-  // member, wrap, item and enrollment. Here and not only by the `users`
-  // cascade, because an archived account keeps its row.
-  await getDb().delete(keychainVaults).where(eq(keychainVaults.accountId, userId));
-  // Aid decisions about this person. Here and not only by the `users`
-  // cascade, because an archived account keeps its row.
-  await getDb().delete(aidDecisions).where(eq(aidDecisions.applicantAccountId, userId));
-  // Every session and every device-session holding, so a deleted account
-  // cannot keep minting tokens from a retained secret.
-  await sessionService.deactivateAllUserSessions(userId);
-  await deviceSessionService.purgeAccountFromAllDevices(userId);
-  // Follow edges, blocks, restrictions, and each counterparty's counts — before
-  // the row goes, because a cascade tells nobody whose graph just changed.
-  await userService.purgeUserSocialGraph(userId);
-
-  if (holds.blocksHardDelete) {
-    // RETAIN AND ARCHIVE: receipts, ledger entries, invoices and payments are
-    // kept by law, and the row they reference with them. `archived` resolves
-    // to no access anywhere (`accountService.resolveEffectiveAccess`); the
-    // profile is not anonymised — releasing a handle is a separate decision.
-    // The event commits with the archive, never without it. Uploads are
-    // optional data, not financial records: the archive deletes the asset rows
-    // itself (the `users` cascade never fires here) and records their storage
-    // for deletion, in the same commit.
-    let archivedEvent: RecordedAccountEvent | undefined;
-    let archivedStorage: RecordedAccountStorageDeletion | undefined;
-    let archivedApplications: DeletedApplicationContent[] = [];
-    let settledOrganizations: OrganizationSuccessionResult | undefined;
-    await archiveAccountForRetention(userId, {
-      withinTransaction: async (tx) => {
-        settledOrganizations = await settleSoleOwnedOrganizations(
-          tx,
-          userId,
-          options.organizations,
-        );
-        archivedEvent = await recordAccountDeletedEvent(tx, { userId, username, retained: true });
-        // Its applications go first, the way a developer's delete does (ADR 0043 D8).
-        archivedApplications = await deleteAccountApplications(tx, userId);
-        archivedStorage = await recordAccountStorageDeletion(tx, userId, { removeAssetRows: true });
-      },
-    });
-    userCache.invalidate(userId);
-    await graphCache.invalidate(userId);
-    fileCache.invalidateMany(archivedStorage?.fileIds ?? []);
-    for (const content of archivedApplications) invalidateDeletedApplicationFiles(content);
-    announceOrganizationSuccession(settledOrganizations);
-    logger.info('Account archived with retained financial records', {
-      userId,
-      username,
-      retainedRecords: holds.retainedRecords,
-      accountEventId: archivedEvent?.eventId,
-      accountEventRecipients: archivedEvent?.recipients,
-      storageDeletionFiles: archivedStorage?.fileIds.length ?? 0,
-      storageDeletionTargets: archivedStorage?.targets ?? 0,
-    });
-    return {
-      retained: true,
-      retainedRecords: holds.retainedRecords,
-      accountEventId: archivedEvent?.eventId,
-      organizations: settledOrganizations?.outcomes ?? [],
-    };
-  }
-
-  // The event is recorded in the SAME transaction and before the row goes: its
-  // recipients are read from the account's grants and sessions, which cascade
-  // with it. So the event exists exactly when the deletion committed. The
-  // uploads' asset rows cascade too, so their storage keys are recorded for
-  // deletion first, in the same transaction; `accountStorageDeletion.worker.ts`
-  // deletes the objects.
-  const { deletedEvent, storage, deletedApplications, settled } = await getDb().transaction(
-    async (tx) => {
-      // Before the person's own rows go: it reads their memberships.
-      const settled = await settleSoleOwnedOrganizations(tx, userId, options.organizations);
-      const recorded = await recordAccountDeletedEvent(tx, { userId, username, retained: false });
-      // Its applications go first, the way a developer's delete does (ADR 0043
-      // D8): their references are removed and their files tombstoned and owed,
-      // so the rows below can go and the `users` cascade never meets
-      // `files.owner_application_id`'s RESTRICT.
-      const deletedApplications = await deleteAccountApplications(tx, userId);
-      const recordedStorage = await recordAccountStorageDeletion(tx, userId, {
-        removeAssetRows: false,
-      });
-      // An empty, never-used wallet is not a hold; it goes with the account.
-      await deleteDisposableWallets(tx, userId, holds.disposableWalletIds);
-      // Their role vocabulary goes as its own statement, so the `users` delete's
-      // cascade and SET NULL actions cannot race each other on it.
-      await deleteAccountApplicationRoleVocabulary(tx, userId);
-      await tx.delete(users).where(eq(users.id, userId));
-      return { deletedEvent: recorded, storage: recordedStorage, deletedApplications, settled };
-    },
-  );
-  userCache.invalidate(userId);
-  await graphCache.invalidate(userId);
-  fileCache.invalidateMany(storage.fileIds);
-  for (const content of deletedApplications) invalidateDeletedApplicationFiles(content);
-  announceOrganizationSuccession(settled);
-  logger.info('Account deleted', {
-    userId,
-    username,
-    accountEventId: deletedEvent.eventId,
-    accountEventRecipients: deletedEvent.recipients,
-    storageDeletionFiles: storage.fileIds.length,
-    storageDeletionTargets: storage.targets,
-  });
-  return { retained: false, accountEventId: deletedEvent.eventId, organizations: settled.outcomes };
 }
