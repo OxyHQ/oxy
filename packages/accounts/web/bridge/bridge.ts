@@ -1,6 +1,6 @@
 /**
- * `/bridge`: how an official Oxy web app joins the browser's ONE device session (ADR 0029 D2), the page `auth.oxy.so/bridge` was
- * (`packages/auth/lib/bridge.ts`), now one of accounts.oxy.so's own pages (bloom.json `web.pages`): no app, no UI.
+ * The standalone accounts.oxy.so/bridge page lets an official Oxy web app
+ * join the browser's shared device session (ADR 0029 D2).
  *
  * Different domains share no storage, so the browser's Oxy device lives on this origin. An app holding no device credential opens
  * this page from a sign-in press (never on load); it closes in well under a second:

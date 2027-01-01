@@ -15,7 +15,7 @@ import {
   runBridge,
   type BridgeDeps,
   type BridgeRequest,
-} from '../../bloom/web/bridge';
+} from '../../web/bridge/bridge';
 
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const QUERY = `?client_id=oxy_dk_1&redirect_uri=${encodeURIComponent('https://mention.earth/')}&state=st-1&code_challenge=${CHALLENGE}&code_challenge_method=S256`;
