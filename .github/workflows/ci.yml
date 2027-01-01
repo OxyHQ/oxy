@@ -1671,6 +1671,17 @@ jobs:
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' && steps.build-splash.outcome == 'success' }}
         run: bun run test
         working-directory: ./packages/accounts
+      # Verify the same Expo, identity and bridge documents as the production
+      # job. The export checks the Worker against those files and CSP hashes.
+      - name: 'Accounts Tests: typecheck and verify web export'
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' && steps.build-splash.outcome == 'success' }}
+        working-directory: ./packages/accounts
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_OFFLINE: '1'
+        run: |
+          bun run typecheck
+          bun run build
 
       # Console developer portal (Vitest — Vite + RN Web)
       #

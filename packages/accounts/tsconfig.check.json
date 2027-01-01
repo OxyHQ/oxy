@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./*"],
+      "@oxy.so/services/ui/client": ["./node_modules/@oxy.so/services/src/ui/client.ts"]
+    }
+  }
+}
