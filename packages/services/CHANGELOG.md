@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.0.1
+
+- **Oxy One lists Gemies, not Alia, in its bundled products.** The plans screen names the assistant app's subscription "Gemies" and its tier benefits "Gemies Go", "Gemies Pro", "Gemies Max" and "Gemies Ultra" (`oneAppName("alia")`, `onePersonalAppBenefits`), as `@oxy.so/contracts` 7.31.1 now labels them. Display text only: the app id `alia`, the tiers and every billing identifier are unchanged.
+
 ## 18.0.0
 
 - React, React Native and Expo entry points, native modules and plugins return alongside

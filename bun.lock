@@ -497,7 +497,7 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.31.0",
+      "version": "7.31.1",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -746,7 +746,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "18.0.0",
+      "version": "18.0.1",
       "dependencies": {
         "@oxy.so/contracts": "workspace:^",
         "@peable.to/sdk": "^7.0.0",

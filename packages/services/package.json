@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/services",
-  "version": "18.0.0",
+  "version": "18.0.1",
   "description": "Oxy account UI for React Native, Expo and web, with the existing Bloom package for legacy clients.",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",
