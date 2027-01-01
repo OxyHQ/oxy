@@ -22,9 +22,16 @@
  * - Only active local PERSONAL accounts, never a federated, bot, agent,
  *   organization or already-closed account (an organization's own lifecycle
  *   ends at archived; a bot is settled with its owner).
- * - Never the operator, a staff account, an account that itself holds
- *   `accounts.moderate`, or one that owns an application (a developer's
- *   applications are not a moderation call).
+ * - Never the operator, a staff account or an account that itself holds
+ *   `accounts.moderate`.
+ * - An account that owns an application is refused (a developer's applications
+ *   are not a moderation call) — unless the run says `--with-applications`, the
+ *   explicit decision that the account is junk and so are its applications.
+ *   Then the applications are deleted by the account's own deletion, exactly as
+ *   `DELETE /users/me` deletes a developer's (ADR 0043 D8; an organization only
+ *   this account owns is closed with it) — never transferred, never deleted any
+ *   other way. They are listed in the plan, and the run still refuses one that
+ *   is official or internal, or that another account has signed in to.
  * - Financial holds refuse it, exactly as the route does.
  * - ANY refusal in the plan stops the run before anything is deleted, and each
  *   deletion re-reads its row under `FOR UPDATE` first (`recheckPlannedAccount`).
@@ -42,12 +49,15 @@
  *     --operator nate --reason "spam burst 2026-12" <id>...            # dry run
  *   node packages/api/dist/scripts/moderation-delete-accounts.js \
  *     --operator nate --reason "spam burst 2026-12" <id>... --confirm  # delete
+ *   ... --with-applications   # also takes accounts that own applications
  */
 
-import { and, eq, ne } from '@oxy.so/db/drizzle';
+import { and, eq, inArray, ne } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis } from '../config/redis';
+import { applicationAccountRegistrations } from '../db/schema/applicationAccountRegistrations';
 import { applications } from '../db/schema/applications';
+import { sessions } from '../db/schema/sessions';
 import { users } from '../db/schema/users';
 import { deleteAccount, type AccountDeletionResult } from '../services/accountDeletion.service';
 import { resolveApplicationPermissions } from '../services/applicationRoles.service';
@@ -75,10 +85,12 @@ export interface ModerationDeleteArgs {
   operator: string;
   reason: string;
   confirm: boolean;
+  /** Also take accounts that own applications, deleting those with the account. */
+  withApplications: boolean;
 }
 
 const USAGE =
-  'Usage: moderation-delete-accounts --operator <username|id> --reason <text> <username|id>... [--confirm]';
+  'Usage: moderation-delete-accounts --operator <username|id> --reason <text> <username|id>... [--with-applications] [--confirm]';
 
 /** `argv` without the node binary and script path. */
 export function parseModerationDeleteArgs(argv: readonly string[]): ModerationDeleteArgs {
@@ -86,10 +98,13 @@ export function parseModerationDeleteArgs(argv: readonly string[]): ModerationDe
   let operator = '';
   let reason = '';
   let confirm = false;
+  let withApplications = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--confirm') {
       confirm = true;
+    } else if (arg === '--with-applications') {
+      withApplications = true;
     } else if (arg === '--operator' || arg === '--reason') {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith('--')) {
@@ -111,7 +126,7 @@ export function parseModerationDeleteArgs(argv: readonly string[]): ModerationDe
     );
   }
   if (identifiers.length === 0) throw new Error(`Name at least one account. ${USAGE}`);
-  return { identifiers, operator, reason, confirm };
+  return { identifiers, operator, reason, confirm, withApplications };
 }
 
 async function holdsModerationKey(userId: string): Promise<boolean> {
@@ -144,46 +159,140 @@ export async function resolveModerationOperator(
   return { id: account.id, username: account.username };
 }
 
+/** An application the account owns, as the plan lists it and the deletion will delete it. */
+export interface OwnedApplication {
+  id: string;
+  name: string;
+}
+
+interface OwnedApplicationRow extends OwnedApplication {
+  isOfficial: boolean;
+  isInternal: boolean;
+}
+
+/** The account's applications that are not yet deleted, in a stable order. */
+async function ownedApplications(accountId: string): Promise<OwnedApplicationRow[]> {
+  return getDb()
+    .select({
+      id: applications.id,
+      name: applications.name,
+      isOfficial: applications.isOfficial,
+      isInternal: applications.isInternal,
+    })
+    .from(applications)
+    .where(and(eq(applications.ownerAccountId, accountId), ne(applications.status, 'deleted')))
+    .orderBy(applications.id);
+}
+
+/**
+ * Why `--with-applications` may not take these applications: an official or
+ * internal one is Oxy's, and one another account has registered with or signed
+ * in to has a user who is not the owner. Only an application used by nobody
+ * but its junk owner goes.
+ */
+async function applicationsRefusal(
+  accountId: string,
+  owned: readonly OwnedApplicationRow[],
+): Promise<string | null> {
+  const kept = owned.find((application) => application.isOfficial || application.isInternal);
+  if (kept) return `owns ${kept.id}, an official or internal application`;
+  const ids = owned.map((application) => application.id);
+  const [registered] = await getDb()
+    .select({ applicationId: applicationAccountRegistrations.applicationId })
+    .from(applicationAccountRegistrations)
+    .where(
+      and(
+        inArray(applicationAccountRegistrations.applicationId, ids),
+        ne(applicationAccountRegistrations.userId, accountId),
+      ),
+    )
+    .limit(1);
+  if (registered) return `application ${registered.applicationId} has other accounts registered`;
+  const [signedIn] = await getDb()
+    .select({ applicationId: sessions.applicationId })
+    .from(sessions)
+    .where(and(inArray(sessions.applicationId, ids), ne(sessions.userId, accountId)))
+    .limit(1);
+  if (signedIn) return `application ${signedIn.applicationId} has other accounts signed in`;
+  return null;
+}
+
+interface ModerationCheck {
+  /** Why moderation may not take the account, or null. */
+  refusal: string | null;
+  /** The applications the deletion would delete with it (empty unless `withApplications`). */
+  applications: OwnedApplication[];
+}
+
 /** Why moderation may not take this planned account, beyond the shared plan's rules. */
-async function moderationRefusal(accountId: string, operatorId: string): Promise<string | null> {
-  if (accountId === operatorId) return 'is the operator';
+async function checkModerationTarget(
+  accountId: string,
+  operatorId: string,
+  withApplications: boolean,
+): Promise<ModerationCheck> {
+  const refused = (refusal: string): ModerationCheck => ({ refusal, applications: [] });
+  if (accountId === operatorId) return refused('is the operator');
   const [row] = await getDb()
     .select({ isStaff: users.isStaff })
     .from(users)
     .where(eq(users.id, accountId))
     .limit(1);
-  if (row?.isStaff) return 'is a staff account';
-  const [owned] = await getDb()
-    .select({ id: applications.id })
-    .from(applications)
-    .where(and(eq(applications.ownerAccountId, accountId), ne(applications.status, 'deleted')))
-    .limit(1);
-  if (owned) return 'owns an application';
-  if (await holdsModerationKey(accountId)) return `holds ${ACCOUNTS_MODERATE_PERMISSION}`;
-  return null;
+  if (row?.isStaff) return refused('is a staff account');
+  if (await holdsModerationKey(accountId)) return refused(`holds ${ACCOUNTS_MODERATE_PERMISSION}`);
+  const owned = await ownedApplications(accountId);
+  if (owned.length === 0) return { refusal: null, applications: [] };
+  if (!withApplications) {
+    return refused('owns an application (--with-applications deletes it with the account)');
+  }
+  const refusal = await applicationsRefusal(accountId, owned);
+  if (refusal) return refused(refusal);
+  return {
+    refusal: null,
+    applications: owned.map(({ id, name }) => ({ id, name })),
+  };
+}
+
+/** Same applications, whatever the order. */
+function sameApplications(
+  planned: readonly OwnedApplication[],
+  now: readonly OwnedApplication[],
+): boolean {
+  const ids = (list: readonly OwnedApplication[]) => list.map((entry) => entry.id).sort();
+  return JSON.stringify(ids(planned)) === JSON.stringify(ids(now));
+}
+
+/** The shared plan plus, per planned account, the applications its deletion takes. */
+export interface ModerationPlan extends DeletionPlan {
+  applications: Record<string, OwnedApplication[]>;
 }
 
 /** The shared plan, narrowed by the moderation rules. Reads only. */
 export async function planModerationDeletions(
   identifiers: readonly string[],
   operator: ModerationOperator,
-): Promise<DeletionPlan> {
+  withApplications = false,
+): Promise<ModerationPlan> {
   const plan = await planAccountDeletions(identifiers, MODERATION_POLICY);
   const planned: DeletionPlan['planned'] = [];
   const refused: RefusedDeletion[] = [...plan.refused];
+  const taken: ModerationPlan['applications'] = {};
   for (const entry of plan.planned) {
-    const reason = await moderationRefusal(entry.id, operator.id);
-    if (reason) refused.push({ identifier: entry.identifier, reason });
-    else planned.push(entry);
+    const check = await checkModerationTarget(entry.id, operator.id, withApplications);
+    if (check.refusal) {
+      refused.push({ identifier: entry.identifier, reason: check.refusal });
+      continue;
+    }
+    planned.push(entry);
+    if (check.applications.length > 0) taken[entry.id] = check.applications;
   }
-  return { planned, refused };
+  return { planned, refused, applications: taken };
 }
 
 export interface ModerationDeleteReport {
   confirm: boolean;
   operator: ModerationOperator | null;
   reason: string;
-  plan: DeletionPlan;
+  plan: ModerationPlan;
   results: { id: string; username: string | null; result: AccountDeletionResult }[];
   /** The operator could not be resolved or lost the key, or an account changed; the run stopped. */
   aborted?: RefusedDeletion;
@@ -202,12 +311,12 @@ export async function runModerationDeletions(
       confirm: args.confirm,
       operator: null,
       reason: args.reason,
-      plan: { planned: [], refused: [] },
+      plan: { planned: [], refused: [], applications: {} },
       results: [],
       aborted: { identifier: args.operator, reason: operator.reason },
     };
   }
-  const plan = await planModerationDeletions(args.identifiers, operator);
+  const plan = await planModerationDeletions(args.identifiers, operator, args.withApplications);
   const report: ModerationDeleteReport = {
     confirm: args.confirm,
     operator,
@@ -225,9 +334,14 @@ export async function runModerationDeletions(
       };
       return report;
     }
+    const plannedApplications = plan.applications[account.id] ?? [];
+    const now = await checkModerationTarget(account.id, operator.id, args.withApplications);
     const changed =
       (await recheckPlannedAccount(account, MODERATION_POLICY)) ??
-      (await moderationRefusal(account.id, operator.id));
+      now.refusal ??
+      (sameApplications(plannedApplications, now.applications)
+        ? null
+        : 'its applications are not the ones planned');
     if (changed) {
       report.aborted = {
         identifier: account.identifier,
@@ -241,6 +355,7 @@ export async function runModerationDeletions(
       username: account.username,
       operatorId: operator.id,
       reason: args.reason,
+      applicationIds: plannedApplications.map((application) => application.id),
       retained: result.retained,
       accountEventId: result.accountEventId,
     });
