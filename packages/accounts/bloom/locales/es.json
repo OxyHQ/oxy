@@ -57,7 +57,7 @@
       "security": "Seguridad",
       "activity": "Actividad",
       "email": "Correo",
-      "alia": "Alia"
+      "gemies": "Gemies"
     },
     "sections": {
       "recommendations": "Recomendaciones",
@@ -582,13 +582,13 @@
     "revokeMcpConfirmMessage": "Todos los access y refresh tokens de esta conexión ligada al recurso dejarán de funcionar."
   },
   "agency": {
-    "title": "Alia y agentes",
+    "title": "Gemies y agentes",
     "subtitle": "Controla el acceso delegado, la autonomía, el trabajo activo y el historial de auditoría.",
     "account": "Cuenta o propietaria del recurso",
     "appAutonomy": "Autonomía por app",
     "appAutonomyHint": "Siempre prevalece la política más restrictiva. Una skill nunca concede acceso.",
     "accountCapabilityPolicy": "Capacidades de la cuenta",
-    "accountCapabilityPolicyHint": "Desactiva una capacidad para denegarla en toda acción de Alia y agentes sobre esta cuenta.",
+    "accountCapabilityPolicyHint": "Desactiva una capacidad para denegarla en toda acción de Gemies y agentes sobre esta cuenta.",
     "delegatedAccess": "Acceso delegado a agentes",
     "delegatedAccessHint": "Los agentes nacen sin acceso. Cada grant queda ligado a una cuenta, recurso y versión firmada del catálogo.",
     "activeRuns": "Autoridad de ejecución activa",
@@ -774,7 +774,7 @@
     "home": "Inicio",
     "personalInfo": "Información personal",
     "security": "Seguridad e inicio de sesión",
-    "agency": "Alia y agentes",
+    "agency": "Gemies y agentes",
     "activity": "Actividad",
     "devices": "Tus dispositivos",
     "data": "Datos y privacidad",
@@ -913,8 +913,8 @@
     }
   },
   "alia": {
-    "ask": "Preguntar a Alia",
-    "askHint": "Abre un chat con Alia, la asistente",
+    "ask": "Preguntar a Gemies",
+    "askHint": "Abre un chat con Gemies",
     "clientContext": "La persona usa Oxy Accounts (accounts.oxy.so), la aplicación donde gestiona su cuenta de Oxy: información personal, seguridad e inicio de sesión, dispositivos y sesiones, aplicaciones conectadas, datos y privacidad, almacenamiento, pagos y cuentas familiares o gestionadas. Ayúdala a entender y usar estos ajustes. Desde aquí no puedes ver ni cambiar nada de su cuenta.",
     "suggestion": {
       "security": "¿Cómo hago mi cuenta más segura?",

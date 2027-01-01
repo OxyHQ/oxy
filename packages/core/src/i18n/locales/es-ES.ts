@@ -1169,9 +1169,9 @@ const dict = {
       subtitle: 'Encuentra respuestas a preguntas comunes',
     },
     alia: {
-      title: 'Pide ayuda a Alia',
+      title: 'Pide ayuda a Gemies',
       subtitle: 'Obtén ayuda con tu cuenta de Oxy',
-      openError: 'No se pudo abrir Alia. Inténtalo de nuevo.',
+      openError: 'No se pudo abrir Gemies. Inténtalo de nuevo.',
     },
     contact: {
       title: 'Contactar con soporte',
@@ -1809,7 +1809,7 @@ const dict = {
     monthlyPrice: '{{price}}/mes',
     payAsYouGo: 'Créditos cuando los necesites',
     credits: '{{count}} créditos cada mes',
-    creditsDescription: 'Para Alia y la API de Oxy.',
+    creditsDescription: 'Para Gemies y la API de Oxy.',
     storage: '{{amount}} de almacenamiento compartido',
     storageDescription: 'Espacio para fotos, archivos, audio y correos.',
     apps: 'Tus apps, juntas',

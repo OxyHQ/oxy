@@ -71,9 +71,9 @@ const appGroups: { title: string; apps: WelcomeApp[] }[] = [
     title: 'AI, search and the web',
     apps: [
       {
-        name: 'Alia',
-        description: 'Your assistant for questions, ideas and everyday tasks.',
-        image: 'alia-mark.svg',
+        name: 'Gemies',
+        description: 'Create your own Gemies and let them work together.',
+        image: 'gemies.png',
       },
       {
         name: 'Clarity',

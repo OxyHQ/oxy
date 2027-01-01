@@ -57,7 +57,7 @@
       "security": "Security",
       "activity": "Activity",
       "email": "Email",
-      "alia": "Alia"
+      "gemies": "Gemies"
     },
     "sections": {
       "recommendations": "Recommendations",
@@ -582,13 +582,13 @@
     "revokeMcpConfirmMessage": "Every access and refresh token for this resource-bound connection will stop working."
   },
   "agency": {
-    "title": "Alia & agents",
+    "title": "Gemies & agents",
     "subtitle": "Control delegated access, autonomy, active work and audit history.",
     "account": "Account or resource owner",
     "appAutonomy": "App autonomy",
     "appAutonomyHint": "The most restrictive policy always wins. App access is never created by a skill.",
     "accountCapabilityPolicy": "Account capabilities",
-    "accountCapabilityPolicyHint": "Turn off a capability to deny it for every Alia and agent action on this account.",
+    "accountCapabilityPolicyHint": "Turn off a capability to deny it for every Gemies and agent action on this account.",
     "delegatedAccess": "Delegated agent access",
     "delegatedAccessHint": "Agents start with no access. Every grant is bound to one account, app resource and signed catalog version.",
     "activeRuns": "Active execution authority",
@@ -774,7 +774,7 @@
     "home": "Home",
     "personalInfo": "Personal info",
     "security": "Security & sign-in",
-    "agency": "Alia & agents",
+    "agency": "Gemies & agents",
     "activity": "Activity",
     "devices": "Your devices",
     "data": "Data & privacy",
@@ -913,8 +913,8 @@
     }
   },
   "alia": {
-    "ask": "Ask Alia",
-    "askHint": "Opens a chat with Alia, the assistant",
+    "ask": "Ask Gemies",
+    "askHint": "Opens a chat with Gemies",
     "clientContext": "The person is using Oxy Accounts (accounts.oxy.so), the app where they manage their Oxy account: personal info, security and sign-in, devices and sessions, connected apps, data and privacy, storage, payments and family or managed accounts. Help them understand and use these settings. You cannot see or change anything in their account from here.",
     "suggestion": {
       "security": "How do I make my account more secure?",
