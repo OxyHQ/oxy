@@ -1,21 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Post-deploy smoke gate for accounts.oxy.so: every inline script the origin
- * SERVES is allowed by the CSP the origin SERVES.
- *
- * Why a live gate when the Bloom Worker derives the hashes from the build's own
- * page (`web.security`, Bloom ADR 0013)? Because that only guarantees they agree
- * at the Worker. Everything after it is unguarded: an edge rule that replaces the
- * header. A blocked inline script leaves a working-looking app (the page
- * still boots from its entry module) with the theme painted late and the
- * strings catalog missing; the only symptom is a console error nobody is
- * looking at. That is what this turns red.
- *
- * Public, unauthenticated GET only. No cookies, no secrets.
- *
- * Usage:
- *   bun run packages/accounts/bloom/scripts/smoke-csp.ts
- *   SMOKE_TARGET=https://accounts.oxy.so bun run packages/accounts/bloom/scripts/smoke-csp.ts
+ * Probe the CSP the live Accounts Worker serves, including any edge rules
+ * between the Worker and the browser. Only public unauthenticated GETs.
+ * For local verification set SMOKE_TARGET to the local Worker origin.
  */
 
 import { cspSourcesFor, extractInlineScripts, inlineScriptCspHash } from '@oxy.so/core/server';
@@ -52,11 +39,8 @@ const scriptSources = elemSources.length > 0 ? elemSources : cspSourcesFor(polic
 
 const inlineScripts = extractInlineScripts(html);
 
-// Vacuity floor. "0 inline scripts, 0 of them blocked" is the same PASS as a
-// correctly-hashed policy, so a build that stops writing its inline scripts
-// (the Bloom page's theme prepaint, boot guard and strings catalog) would
-// silently retire this gate. Removing it must be a decision, not a
-// side effect.
+// The Expo document includes its own inline bootstrap. An empty match
+// would make this hash check vacuous.
 record(
   'served HTML contains at least one inline script',
   inlineScripts.length > 0,
@@ -105,11 +89,9 @@ record(
   '',
 );
 
-// The effect, not just the header: the page boots the Bloom app, whose inline
-// scripts the hashes are for (the theme's prepaint runs before the first paint).
 record(
-  "the served HTML is the Bloom app's page (its entry module and root)",
-  html.includes('/entry.js') && html.includes('id="root"'),
+  'serves the Expo management app and its versioned entry',
+  /src="\/_expo\/static\/js\/web\/entry-[a-f0-9]+\.js"/.test(html) && html.includes('id="root"'),
   '',
 );
 

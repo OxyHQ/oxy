@@ -1,9 +1,6 @@
-/**
- * `/bridge` (ADR 0029 D2), auth.oxy.so's `lib/__tests__/bridge.test.ts` with the same cases: the query it accepts, the device it
- * proves or registers, and the one message it posts, only to the app's own origin; and the store it shares with the accounts app's
- * session (core's `WebCredentialStore`). `bun test web` in packages/accounts/bloom.
- */
-import { describe, expect, it, mock } from 'bun:test';
+/** @jest-environment node */
+// The bridge is standalone. Exercise its request validation, isolated device
+// store, and one message to the exact redirect origin using local fixtures.
 import {
   BRIDGE_CODE_MESSAGE_TYPE,
   BRIDGE_ERROR_MESSAGE_TYPE,
@@ -18,7 +15,7 @@ import {
   runBridge,
   type BridgeDeps,
   type BridgeRequest,
-} from './bridge';
+} from '../../bloom/web/bridge';
 
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const QUERY = `?client_id=oxy_dk_1&redirect_uri=${encodeURIComponent('https://mention.earth/')}&state=st-1&code_challenge=${CHALLENGE}&code_challenge_method=S256`;
@@ -74,8 +71,8 @@ describe('parseBridgeRequest', () => {
 describe('runBridge', () => {
   it("proves auth.oxy.so's stored device", async () => {
     const store = memoryStore({ deviceId: 'dev-1', deviceSecret: 'auth-secret' });
-    const registerDevice = mock(async () => ({ deviceId: 'never', deviceSecret: 'never' }));
-    const requestJoinCode = mock(async () => ({ code: 'code-1' }));
+    const registerDevice = jest.fn(async () => ({ deviceId: 'never', deviceSecret: 'never' }));
+    const requestJoinCode = jest.fn(async () => ({ code: 'code-1' }));
     const message = await runBridge({ store, registerDevice, requestJoinCode }, REQUEST);
     expect(message).toEqual({ type: BRIDGE_CODE_MESSAGE_TYPE, code: 'code-1', state: 'st-1' });
     expect(registerDevice).not.toHaveBeenCalled();
@@ -111,7 +108,7 @@ describe('runBridge', () => {
 
   it('replaces a credential the API no longer knows, once', async () => {
     const store = memoryStore({ deviceId: 'dev-dead', deviceSecret: 'dead' });
-    const requestJoinCode = mock(async (input: { deviceId: string }) => {
+    const requestJoinCode = jest.fn(async (input: { deviceId: string }) => {
       if (input.deviceId === 'dev-dead') throw new BridgeApiError(401, 'invalid_device_secret');
       return { code: 'code-2' };
     });
@@ -164,7 +161,7 @@ describe('deliverBridgeMessage', () => {
   const message = { type: BRIDGE_CODE_MESSAGE_TYPE, code: 'c', state: 's' } as const;
 
   it('posts only to the named origin, never to *', () => {
-    const postMessage = mock(() => undefined);
+    const postMessage = jest.fn(() => undefined);
     expect(deliverBridgeMessage({ postMessage }, message, 'https://mention.earth')).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(message, 'https://mention.earth');
     expect(deliverBridgeMessage({ postMessage }, message, '*')).toBe(false);
@@ -176,7 +173,7 @@ describe('deliverBridgeMessage', () => {
 
 describe('createBridgeApi', () => {
   it('posts JSON without credentials and unwraps { data }', async () => {
-    const fetchImpl = mock(
+    const fetchImpl = jest.fn(
       async () =>
         new Response(JSON.stringify({ data: { code: 'c1', expiresIn: 60 } }), { status: 200 }),
     );
@@ -197,7 +194,7 @@ describe('createBridgeApi', () => {
   });
 
   it("surfaces the API's error code", async () => {
-    const fetchImpl = mock(
+    const fetchImpl = jest.fn(
       async () => new Response(JSON.stringify({ error: 'invalid_device_secret' }), { status: 401 }),
     );
     const api = createBridgeApi('https://api.oxy.so', fetchImpl as unknown as typeof fetch);

@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "scripts": {
     "start": "RCT_METRO_PORT=8102 expo start",
-    "build": "node scripts/export-web.js && bun ../core/scripts/writePagesHeaders.ts dist",
+    "build": "node scripts/export-web.js && bun run build:identity && bun scripts/build-policy.ts && bun run test:web-export",
+    "build:identity": "tsc --noEmit -p web/identity/tsconfig.json && node scripts/build-identity.mjs",
+    "test:web-export": "node --test scripts/worker-export.test.mjs",
     "web": "RCT_METRO_PORT=8102 expo start --web",
     "android": "RCT_METRO_PORT=8102 expo run:android",
     "ios": "RCT_METRO_PORT=8102 expo run:ios",
@@ -90,15 +92,18 @@
     "@testing-library/react": "^16.3.3",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@typescript-eslint/parser": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-expo": "catalog:",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "catalog:",
+    "react-router-dom": "^7.18.7",
     "tailwindcss": "4.3.5",
     "ts-jest": "^29.4.15",
     "typescript": "catalog:",
-    "typescript-native": "catalog:"
+    "typescript-native": "catalog:",
+    "zod": "catalog:"
   },
   "private": true,
   "expo": {

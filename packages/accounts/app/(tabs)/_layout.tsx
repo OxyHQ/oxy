@@ -1,12 +1,12 @@
 import { Slot, useRouter, usePathname } from 'expo-router';
 import { Drawer } from 'expo-router/drawer';
-import React, { useRef, useCallback, useState } from 'react';
+import { type ComponentRef, useRef, useCallback, useState } from 'react';
 import {
   View,
   StyleSheet,
   Platform,
   useWindowDimensions,
-  TextInput,
+  type TextInput,
   TouchableOpacity,
   type ViewStyle,
 } from 'react-native';
@@ -23,6 +23,7 @@ import { useHapticFeedback } from '@oxy.so/bloom/hooks';
 import { useSearchNavigation } from '@/hooks/use-search-navigation';
 import { useTranslation } from '@/lib/i18n';
 import { ErrorFallback } from '@/components/error-fallback';
+import SignInScreen from '@/components/sign-in-screen';
 import { DRAWER_SCREENS } from '@/constants/drawer-screens';
 import { floatingPosition } from '@/constants/styles';
 import Animated, {
@@ -42,6 +43,14 @@ const HIDDEN_DRAWER_ITEM: { drawerItemStyle: ViewStyle } = {
 };
 
 export default function TabLayout() {
+  const { isAuthResolved, isAuthenticated } = useOxy();
+  if (Platform.OS === 'web' && (!isAuthResolved || !isAuthenticated)) {
+    return <SignInScreen />;
+  }
+  return <ManagementLayout />;
+}
+
+function ManagementLayout() {
   const { mode } = useTheme();
   const { toggleTheme } = useThemeMode();
   const colors = useColors();
@@ -51,13 +60,6 @@ export default function TabLayout() {
   const isDesktop = Platform.OS === 'web' && width >= 768;
   const { t } = useTranslation();
 
-  // Auth gate: the entire `(tabs)` group is a protected zone. Unauthenticated
-  // users belong in `(auth)`. We derive the redirect during render (no
-  // useEffect) so the protected screens never mount with `user === undefined`,
-  // which avoids any TanStack queries firing with no session and the
-  // associated "loading forever" UX. We render a neutral spinner during the
-  // initial `isLoading` window so a freshly-launched authenticated user
-  // doesn't briefly bounce through `(auth)`.
   const { isAuthenticated, isLoading: authLoading, showBottomSheet, refreshSessions } = useOxy();
 
   // --- Animated background color transition ---
@@ -85,7 +87,7 @@ export default function TabLayout() {
     backgroundColor: interpolateColor(bgProgress.value, [0, 1], [fromColor.value, toColor.value]),
   }));
 
-  const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // Use custom hook for search navigation management (has side effects)
   useSearchNavigation({ searchInputRef });
@@ -148,13 +150,8 @@ export default function TabLayout() {
     };
   }, []);
 
-  // Protected zone. The root Stack (`app/_layout.tsx`) is the SOLE authority
-  // for the `(auth)`↔`(tabs)` swap and only mounts this group once the session
-  // is resolved AND authenticated, so in steady state the user is always
-  // signed in here. The branches below are defensive for the brief transition
-  // frame around a sign-out: render a neutral backdrop (NOT a cross-group
-  // <Redirect>) so we never compete with the root for the swap — a second
-  // authority on the same signal is the documented blank-screen race.
+  // During native sign-out the root Stack owns the swap. Never issue a
+  // competing redirect or mount a screen that could query without a session.
   if (authLoading && !isAuthenticated) {
     return (
       <Animated.View style={[styles.container, animatedBgStyle, styles.gateCenter]}>

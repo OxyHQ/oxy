@@ -128,30 +128,6 @@ jest.mock('@oxy.so/services', () => ({
   }),
 }));
 
-// --- mock @oxy.so/bloom (Text, useTheme) so the real CountryPicker works ---
-jest.mock('@oxy.so/bloom', () => ({
-  Text: ({
-    children,
-    style,
-  }: {
-    children: React.ReactNode;
-    style?: Record<string, string | number>;
-  }) => <span data-bloom-text={JSON.stringify(style)}>{children}</span>,
-  useTheme: () => ({
-    mode: 'light',
-    colors: {
-      background: '#fff',
-      text: '#000',
-      border: '#ccc',
-      primary: '#007aff',
-      primaryWithTint: '#e0e8ff',
-    },
-    gradients: {},
-    isDark: false,
-    isLight: true,
-  }),
-}));
-
 import { PersonalPlansCard } from '@/components/payments/PersonalPlansCard';
 beforeEach(() => {
   mockSource.status = 'active';

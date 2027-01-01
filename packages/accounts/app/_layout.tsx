@@ -256,19 +256,10 @@ function AppStackContent() {
   const navTheme = useNavigationTheme();
   const { isAuthenticated, isAuthResolved } = useOxy();
 
-  // Accounts is a management-only app: identity CREATION lives in Commons, so
-  // the `(auth)` group is sign-in only. The root Stack is the SOLE authority
-  // for the `(auth)`↔`(tabs)` swap, and it keys PURELY on session — never on a
-  // local identity key (Accounts holds none).
-  //
-  // Until cold boot resolves the session (`isAuthResolved === false`) we treat
-  // the user as needing auth and render `(auth)`; the sign-in screen shows a
-  // neutral backdrop during that window so a returning user does not flash the
-  // sign-in form before their session is restored. Once resolved, the swap is
-  // driven by `isAuthenticated` alone. Each group sits under a `Stack.Protected`
-  // guard (Expo Router 58 removed `Stack.Screen redirect`), and exactly one
-  // guard is true at any time, so exactly one group is reachable.
-  const needsAuth = isAuthResolved ? !isAuthenticated : true;
+  // Native swaps route groups. On web, switching groups would erase a deep
+  // link on every cold boot. TabLayout gates the entire management tree
+  // in place until the SDK confirms the session.
+  const needsAuth = Platform.OS !== 'web' && (!isAuthResolved || !isAuthenticated);
 
   // No `<SafeAreaProvider>` here: this subtree renders inside the provider
   // above, which mounts one itself (on both the ready and the boot-shell
@@ -283,6 +274,7 @@ function AppStackContent() {
           <Stack.Protected guard={needsAuth}>
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           </Stack.Protected>
+          <Stack.Screen name="invitation" options={{ headerShown: Platform.OS !== 'web' }} />
         </Stack>
       </ThemeProvider>
     </ScrollProvider>

@@ -12,9 +12,8 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
-import { View, Pressable, type StyleProp, type ViewStyle } from 'react-native';
-import { ScrollView } from 'react-native';
-import { Text, useTheme } from '@oxy.so/bloom';
+import { View, Pressable, ScrollView, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { useTheme } from '@oxy.so/bloom/theme';
 import { ALL_COUNTRY_CODES } from './countryList';
 
 export function CountryPicker({
@@ -52,6 +51,7 @@ export function CountryPicker({
     <View style={style}>
       <Text
         style={{
+          color: theme.colors.text,
           fontSize: 14,
           fontWeight: '600',
           marginBottom: 6,
@@ -106,13 +106,13 @@ export function CountryPicker({
                   style={{
                     paddingVertical: 8,
                     paddingHorizontal: 12,
-                    backgroundColor: selected ? theme.colors.primaryWithTint : undefined,
+                    backgroundColor: selected ? theme.colors.primarySubtle : undefined,
                   }}
                 >
                   <Text
                     style={{
                       fontSize: 14,
-                      color: selected ? theme.colors.primary : theme.colors.text,
+                      color: selected ? theme.colors.primarySubtleForeground : theme.colors.text,
                     }}
                   >
                     {labelFor(code) || code}
