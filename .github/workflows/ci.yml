@@ -1029,6 +1029,7 @@ jobs:
           node --test .github/scripts/android-smoke.test.mjs
           node --test .github/scripts/bloom-pin.test.mjs
           node --test .github/scripts/sdk-consumers.test.mjs
+          node --test .github/scripts/retry-downloads.test.mjs
           node --test .github/scripts/dep-pin.test.mjs
           node --test .github/scripts/oxy-autobump.test.mjs
           bash .github/scripts/test-run-external-identity-reconciliation.sh

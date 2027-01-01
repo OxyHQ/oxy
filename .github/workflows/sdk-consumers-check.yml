@@ -9,6 +9,11 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
+  # Once a day on main, every consumer: it writes the Gradle cache pull requests read (a merge-queue entry's cache is its own
+  # branch's), so a pull request does not download the consumers' dependencies from Maven Central each time.
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
