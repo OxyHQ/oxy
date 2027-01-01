@@ -25,10 +25,10 @@ jest.mock('../../services/variantService', () => ({
   },
 }));
 jest.mock('../../services/s3ServiceSingleton', () => ({ s3Service: {} }));
-const mockProtection = jest.fn(async (_enabled: boolean) => {});
+const mockProtection = jest.fn(async (_enabled: boolean) => true);
 jest.mock('../../services/taskProtection', () => ({
   setTaskProtection: (enabled: boolean) => mockProtection(enabled),
-  TASK_PROTECTION_MINUTES: 120,
+  TASK_PROTECTION_MINUTES: 2_880,
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

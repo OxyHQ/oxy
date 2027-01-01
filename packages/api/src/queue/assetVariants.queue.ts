@@ -18,7 +18,10 @@
  *
  * A claim lasts {@link CLAIM_MS} and is renewed every {@link HEARTBEAT_MS} while
  * the job runs, however long that is. A task holding a large encode is protected
- * from scale-in and deployments (`services/taskProtection.ts`). A worker told to
+ * from scale-in and deployments for the longest window ECS allows, and asks for
+ * it again when ECS refuses (`services/taskProtection.ts`, `taskProtectionHold.ts`):
+ * a rolling deployment makes ECS refuse RENEWALS, so the first window must outlast
+ * the encode. The protection is released when the job ends or fails. A worker told to
  * stop hands its claims back at once; one that is killed loses them when they
  * run out. Either way another worker picks the job up.
  *
@@ -49,7 +52,7 @@ import {
 } from '../services/renditionRequests';
 import { renditionNeedsEncoder } from '../services/renditionPlan';
 import { s3Service } from '../services/s3ServiceSingleton';
-import { setTaskProtection, TASK_PROTECTION_MINUTES } from '../services/taskProtection';
+import { TaskProtectionHold } from '../services/taskProtectionHold';
 import { VariantService } from '../services/variantService';
 import { observeAssetJob } from '../services/workerActivity.service';
 import { emfPublisher } from '../utils/emfPublishers';
@@ -188,8 +191,8 @@ let pools: Pool[] = [];
 let heartbeat: NodeJS.Timeout | null = null;
 let metrics: NodeJS.Timeout | null = null;
 let stopping = false;
-/** When the running encode was protected; null while the task is unprotected. */
-let protectedAt: number | null = null;
+/** The scale-in protection of the running encode (`services/taskProtectionHold.ts`). */
+const encodeProtection = new TaskProtectionHold();
 let claimErrors = new ThrottledErrorLog('Asset variant requests could not be claimed');
 let settleErrors = new ThrottledErrorLog('Asset variant request could not be settled');
 
@@ -247,10 +250,7 @@ async function runClaim(pool: Pool, running: Running): Promise<void> {
     }
     observeAssetJob(process.env.AWS_REGION);
     protect = pool.heavy && file.size >= PROTECTED_ENCODE_MIN_BYTES;
-    if (protect) {
-      await setTaskProtection(true);
-      protectedAt = Date.now();
-    }
+    if (protect) await encodeProtection.acquire();
     startedAt = Date.now();
     await getVariantService().generateVariants(claim.fileId);
     await finish(running, () => settleRenditionRequest(claim));
@@ -273,8 +273,7 @@ async function runClaim(pool: Pool, running: Running): Promise<void> {
     );
   } finally {
     if (protect) {
-      protectedAt = null;
-      await setTaskProtection(false);
+      await encodeProtection.release();
       if (Date.now() - startedAt >= HEAVY_REST_MS) await idle(pool, HEAVY_REST_MS);
     }
   }
@@ -337,11 +336,8 @@ async function beat(): Promise<void> {
     [...pool.running].filter((running) => !running.released).map((running) => running.claim),
   );
   await conclude(() => extendRenditionClaims(claims, CLAIM_MS));
-  // An encode longer than the protection's expiry renews it half way through.
-  if (protectedAt !== null && Date.now() - protectedAt >= (TASK_PROTECTION_MINUTES / 2) * 60_000) {
-    protectedAt = Date.now();
-    await setTaskProtection(true);
-  }
+  // A protection ECS has not given yet is asked for again, and a held one is renewed half way through.
+  await encodeProtection.maintain();
 }
 
 /**
@@ -439,10 +435,7 @@ export async function stopAssetVariantWorker(graceMs = SHUTDOWN_GRACE_MS): Promi
 
   if (heartbeat) clearInterval(heartbeat);
   heartbeat = null;
-  if (protectedAt !== null) {
-    protectedAt = null;
-    await setTaskProtection(false);
-  }
+  await encodeProtection.release();
   pools = [];
 }
 
