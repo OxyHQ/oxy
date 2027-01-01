@@ -1,5 +1,13 @@
 # Changelog — `@oxy.so/core`
 
+## 7.95.3
+
+Same `@oxy.so/contracts` (7.31.0).
+
+### Changed
+
+- **Help & Support and Oxy One say Gemies, not Alia.** Alia the standalone app is retired and Gemies (gemies.ai) is where the assistant lives. The account center's help row reads "Ask Gemies for help" (`help.alia.title`, `help.alia.openError`) and Oxy One's credits line "For Gemies and the Oxy API." (`oxyOne.creditsDescription`), in English and Spanish, the only languages that carry these screens; the other languages fall back to English, which now says Gemies. Catalog key names are unchanged.
+
 ## 7.95.2
 
 Same `@oxy.so/contracts` (7.31.0).

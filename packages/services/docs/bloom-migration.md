@@ -43,7 +43,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | Notifications | M O | done | `NotificationsScreen` |
 | LanguageSelector | M G | done | `LanguageSelectorScreen` |
 | ConnectedApps | | done | `ConnectedAppsScreen` (a list on the page's background, `AccountScreenFrame`'s `surface`, as `TrustLeaderboardScreen`) |
-| HelpSupport | | done | `HelpSupportScreen` (Ask Alia when the app passes it) |
+| HelpSupport | | done | `HelpSupportScreen` (Ask Gemies when the app passes it) |
 | ReportBug | | done | `ReportBugScreen` |
 | LegalDocuments | | done | `LegalDocumentsScreen` |
 | SearchSettings | | done | `SearchSettingsScreen` |

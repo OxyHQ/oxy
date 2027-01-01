@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.4.2
+
+- **Help & Support and Oxy One say Gemies, not Alia.** Alia the standalone app is retired and Gemies (gemies.ai) is where the assistant lives. The account center's help row reads "Ask Gemies for help" and its error "Could not open Gemies. Please try again."; Oxy One's credits line reads "For Gemies and the Oxy API." English and Spanish (the languages that carry these strings; the others fall back to English). Catalog key names (`help.alia.*`) and the `askAlia` parameters are unchanged.
+
 ## 17.2.0
 
 - **Usernames are lowercase (oxy ADR 0074).** The sign-up and the account center's username fields refuse a capital with "Usernames are lowercase. Use lowercase letters, numbers, - and _." while the person types, and show the same sentence when the server refuses one (`USERNAME_NOT_LOWERCASE`). A capital typed stays in the field; nothing is folded. `checkUsernameDraft`, `matchesUsernamePattern` and `describeUsernameRefusal` follow `@oxy.so/contracts` 7.24.0. New catalog key `usernamePolicy.lowercase`.

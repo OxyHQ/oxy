@@ -45,7 +45,7 @@ export function HomeHeader({
       { label: t('home.searchChips.security'), query: 'security' },
       { label: t('home.searchChips.activity'), query: 'activity' },
       { label: t('home.searchChips.email'), query: 'email' },
-      { label: t('home.searchChips.alia'), query: 'alia' },
+      { label: t('home.searchChips.gemies'), query: 'gemies' },
     ],
     [t],
   );
