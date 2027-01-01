@@ -37,6 +37,7 @@
 import { and, eq, inArray, isNull, ne, sql } from '@oxy.so/db/drizzle';
 import { applyPublicPrefix } from '../config/cdn';
 import { type DatabaseOrTransaction, getDb, type Transaction } from '../config/postgres';
+import { applicationRolePermissions } from '../db/schema/applicationRoles';
 import { applications } from '../db/schema/applications';
 import { fileIngests } from '../db/schema/fileIngests';
 import { filePlaySessions } from '../db/schema/filePlaySessions';
@@ -151,6 +152,46 @@ export async function deleteAccountApplications(
     deleted.push(await deleteApplicationContent(tx, application.id));
   }
   return deleted;
+}
+
+/**
+ * Remove the role vocabulary (and, by cascade, the grants) of every application
+ * `accountId` owns — the step that makes the account's HARD delete independent of
+ * the database's referential-trigger order.
+ *
+ * `DELETE FROM users` cascades to the account's applications and, through them,
+ * to their `application_role_permissions` rows, while the same rows'
+ * `declared_by_user_id` and `retired_by_user_id` are `ON DELETE SET NULL` on the
+ * same `users` row. PostgreSQL fires those referential triggers in trigger-NAME
+ * order, and the names embed the constraint OIDs. When both SET NULL updates run
+ * before the owner cascade, the second one rewrites a row version this
+ * transaction already wrote, PostgreSQL re-checks its `application_id` foreign
+ * key, and the application is already gone in the same statement: 23503, for
+ * ever, on that database (`accountDeletionRolePermissions.test.ts` forces the
+ * order). Deleting the rows first, as their own statement, leaves nothing for
+ * the SET NULL to touch; nothing is lost that the cascade would not have removed
+ * in the same commit. The grantee and attribution columns on rows of OTHER
+ * accounts' applications are untouched and still clear through their own
+ * `ON DELETE` actions.
+ *
+ * Only the hard delete calls this. An archived account keeps its `users` row, its
+ * soft-deleted applications and their vocabulary as history.
+ */
+export async function deleteAccountApplicationRoleVocabulary(
+  tx: Transaction,
+  accountId: string,
+): Promise<void> {
+  await tx
+    .delete(applicationRolePermissions)
+    .where(
+      inArray(
+        applicationRolePermissions.applicationId,
+        tx
+          .select({ id: applications.id })
+          .from(applications)
+          .where(eq(applications.ownerAccountId, accountId)),
+      ),
+    );
 }
 
 /** A `deleted` application that still owns live files or holds references. */
