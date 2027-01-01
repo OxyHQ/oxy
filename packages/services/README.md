@@ -6,7 +6,7 @@ resources and manifest used by clients on the 17.x line.
 
 ## React and Expo
 
-Install Services 18 with `@oxy.so/core` 7.95.3 or later in the 7.x line. Apps using the Oxy Expo preset
+Install Services 18 with `@oxy.so/core` 7.95.4 or later in the 7.x line. Apps using the Oxy Expo preset
 need `@oxy.so/app-preset` 6.9.5 or later. Match the React and Expo peers in `package.json`. Existing
 15.x apps can update when their other SDKs accept 18.x. Keep a single `OxyProvider` at the root with
 the app's registered client ID. Open the existing account dialog from a child of that provider.

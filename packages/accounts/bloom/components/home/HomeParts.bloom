@@ -21,7 +21,7 @@ let heroSizes = defineTokens({ avatarSize: { hero: 100 }, space: { heroWidth: 60
 let HERO_ANIMATION = "/lottie/welcomeheader_background_op1.json"
 
 /// The search's suggestions under the hero (`chips`): what each searches for.
-let SEARCH_CHIPS: [String] = ["devices", "security", "activity", "email", "alia"]
+let SEARCH_CHIPS: [String] = ["devices", "security", "activity", "email", "gemies"]
 
 /// The recent activity cards the home shows (`MAX_HOME_ACTIVITY_CARDS`).
 let HOME_ACTIVITY_CARDS = 3

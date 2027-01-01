@@ -512,7 +512,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.95.3",
+      "version": "7.95.4",
       "dependencies": {
         "@noble/ciphers": "^2.5.0",
         "@noble/curves": "catalog:",
@@ -971,7 +971,7 @@
     "@lottiefiles/dotlottie-react": "^0.22.3",
     "@noble/curves": "2.5.0",
     "@oxy.so/bloom": "24.5.0",
-    "@oxy.so/core": "^7.95.3",
+    "@oxy.so/core": "^7.95.4",
     "@rolldown/plugin-babel": "^0.3.2",
     "@shopify/react-native-skia": "2.14.0",
     "@tanstack/query-async-storage-persister": "^5.108",

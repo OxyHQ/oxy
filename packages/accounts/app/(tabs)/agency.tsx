@@ -705,7 +705,7 @@ export default function AgencySettingsScreen() {
                     {event.appId} ·{' '}
                     {event.executor.type === 'agent'
                       ? accountName(event.executor.accountId)
-                      : 'Alia'}
+                      : 'Gemies'}
                   </ThemedText>
                   <ThemedText style={styles.meta}>{event.policyDecision.reason}</ThemedText>
                 </View>

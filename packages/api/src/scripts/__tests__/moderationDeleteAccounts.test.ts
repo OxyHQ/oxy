@@ -1,13 +1,14 @@
 /**
  * The moderation deletion path's gate, against a REAL Postgres: only an
  * operator holding `accounts.moderate` may decide, it may take an account with
- * an email (which `delete-accounts.ts` never does), and it still refuses what
- * moderation must not touch. The deletion workflow itself has the route's and
+ * an email (which `delete-accounts.ts` never does), it still refuses what
+ * moderation must not touch, and it takes an application owner only with the
+ * explicit `--with-applications`, deleting those applications with the account. The deletion workflow itself has the route's and
  * `deleteAccounts.test.ts`'s tests; its side systems are stubbed as there.
  */
 
 import { randomUUID } from 'node:crypto';
-import { inArray } from '@oxy.so/db/drizzle';
+import { eq, inArray } from '@oxy.so/db/drizzle';
 
 jest.mock('../../services/email.service', () => ({
   emailService: { deleteAllUserData: jest.fn().mockResolvedValue(undefined) },
@@ -33,6 +34,8 @@ jest.mock('../../utils/userCache', () => ({
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { applicationAccountRegistrations } from '../../db/schema/applicationAccountRegistrations';
+import { applications } from '../../db/schema/applications';
 import { users } from '../../db/schema/users';
 import * as roles from '../../services/applicationRoles.service';
 import { parseDeleteAccountsArgs, planAccountDeletions } from '../delete-accounts';
@@ -57,6 +60,25 @@ async function account(
     .values({ color: 'teal', username, ...values })
     .returning({ id: users.id });
   return { id: row.id, username };
+}
+
+async function application(
+  ownerAccountId: string,
+  values: Partial<typeof applications.$inferInsert> = {},
+): Promise<string> {
+  const [row] = await getDb()
+    .insert(applications)
+    .values({ name: 'Probe app', ownerAccountId, ...values })
+    .returning({ id: applications.id });
+  return row.id;
+}
+
+async function applicationStatus(id: string): Promise<string | undefined> {
+  const [row] = await getDb()
+    .select({ status: applications.status })
+    .from(applications)
+    .where(eq(applications.id, id));
+  return row?.status;
 }
 
 async function exists(ids: string[]): Promise<string[]> {
@@ -95,7 +117,18 @@ describe('parseModerationDeleteArgs', () => {
       operator: 'nate',
       reason: 'spam',
       confirm: false,
+      withApplications: false,
     });
+    expect(
+      parseModerationDeleteArgs([
+        '--operator',
+        'nate',
+        '--reason',
+        'spam',
+        'x',
+        '--with-applications',
+      ]).withApplications,
+    ).toBe(true);
     expect(() => parseModerationDeleteArgs(['--reason', 'spam', 'x'])).toThrow(/operator/);
     expect(() => parseModerationDeleteArgs(['--operator', 'nate', 'x'])).toThrow(/reason/);
     expect(() => parseModerationDeleteArgs(['--operator', 'nate', '--reason', 'spam'])).toThrow(
@@ -127,6 +160,7 @@ describe('runModerationDeletions', () => {
       operator: operator.username,
       reason: 'spam',
       confirm: true,
+      withApplications: false,
     });
 
     expect(report.operator).toBeNull();
@@ -146,6 +180,7 @@ describe('runModerationDeletions', () => {
       operator: operator.id,
       reason: 'spam',
       confirm: true,
+      withApplications: false,
     });
 
     expect(report.results).toEqual([]);
@@ -171,6 +206,7 @@ describe('runModerationDeletions', () => {
       operator: operator.username,
       reason: 'spam',
       confirm: false,
+      withApplications: false,
     });
     expect(dry.plan.planned.map((entry) => entry.id)).toEqual([spam.id]);
     expect(dry.results).toEqual([]);
@@ -182,6 +218,7 @@ describe('runModerationDeletions', () => {
       operator: operator.username,
       reason: 'spam',
       confirm: true,
+      withApplications: false,
     });
     expect(report.operator).toEqual({ id: operator.id, username: operator.username });
     expect(report.results).toEqual([
@@ -192,5 +229,115 @@ describe('runModerationDeletions', () => {
       },
     ]);
     expect(await exists([spam.id])).toEqual([]);
+  });
+  describe('an account that owns applications', () => {
+    it('is refused unless the run says --with-applications, and nothing is deleted', async () => {
+      const operator = await account();
+      const owner = await account();
+      const appId = await application(owner.id);
+      keyHolders(new Set([operator.id]));
+
+      const report = await runModerationDeletions({
+        identifiers: [owner.id],
+        operator: operator.id,
+        reason: 'probe accounts',
+        confirm: true,
+        withApplications: false,
+      });
+
+      expect(report.results).toEqual([]);
+      expect(report.plan.refused).toEqual([
+        { identifier: owner.id, reason: expect.stringMatching(/^owns an application/) },
+      ]);
+      expect(await exists([owner.id])).toEqual([owner.id]);
+      expect(await applicationStatus(appId)).toBe('active');
+    });
+
+    it('lists the applications in a dry run, then deletes them with the account', async () => {
+      const operator = await account();
+      const owner = await account();
+      const first = await application(owner.id, { name: 'probe one' });
+      const second = await application(owner.id, { name: 'probe two' });
+      keyHolders(new Set([operator.id]));
+      const run = (confirm: boolean) =>
+        runModerationDeletions({
+          identifiers: [owner.id],
+          operator: operator.id,
+          reason: 'probe accounts',
+          confirm,
+          withApplications: true,
+        });
+
+      const dry = await run(false);
+      expect(dry.plan.refused).toEqual([]);
+      expect(dry.plan.applications[owner.id]).toEqual(
+        expect.arrayContaining([
+          { id: first, name: 'probe one' },
+          { id: second, name: 'probe two' },
+        ]),
+      );
+      expect(dry.results).toEqual([]);
+      expect(await exists([owner.id])).toEqual([owner.id]);
+      expect(await applicationStatus(first)).toBe('active');
+
+      const report = await run(true);
+      expect(report.aborted).toBeUndefined();
+      expect(report.results).toHaveLength(1);
+      expect(await exists([owner.id])).toEqual([]);
+      // Its applications were deleted first (their files tombstoned, ADR 0043 D8),
+      // then their rows went with the account: none is left, none was transferred.
+      expect(await applicationStatus(first)).toBeUndefined();
+      expect(await applicationStatus(second)).toBeUndefined();
+    });
+
+    it('still refuses an official or internal application, and one other accounts use', async () => {
+      const operator = await account();
+      const official = await account();
+      const internal = await account();
+      const shared = await account();
+      const user = await account();
+      await application(official.id, { isOfficial: true });
+      await application(internal.id, { isInternal: true });
+      const sharedApp = await application(shared.id);
+      await getDb()
+        .insert(applicationAccountRegistrations)
+        .values({ applicationId: sharedApp, userId: user.id });
+      keyHolders(new Set([operator.id]));
+
+      const report = await runModerationDeletions({
+        identifiers: [official.id, internal.id, shared.id],
+        operator: operator.id,
+        reason: 'probe accounts',
+        confirm: true,
+        withApplications: true,
+      });
+
+      expect(report.results).toEqual([]);
+      expect(report.plan.refused).toEqual([
+        { identifier: official.id, reason: expect.stringMatching(/official or internal/) },
+        { identifier: internal.id, reason: expect.stringMatching(/official or internal/) },
+        { identifier: shared.id, reason: expect.stringMatching(/other accounts registered/) },
+      ]);
+      expect(await exists([official.id, internal.id, shared.id])).toHaveLength(3);
+      expect(await applicationStatus(sharedApp)).toBe('active');
+    });
+
+    it('never widens what else moderation refuses: a staff owner stays', async () => {
+      const operator = await account();
+      const staff = await account({ isStaff: true });
+      await application(staff.id);
+      keyHolders(new Set([operator.id]));
+
+      const report = await runModerationDeletions({
+        identifiers: [staff.id],
+        operator: operator.id,
+        reason: 'probe accounts',
+        confirm: true,
+        withApplications: true,
+      });
+
+      expect(report.plan.refused).toEqual([{ identifier: staff.id, reason: 'is a staff account' }]);
+      expect(await exists([staff.id])).toEqual([staff.id]);
+    });
   });
 });
