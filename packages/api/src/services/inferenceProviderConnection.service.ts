@@ -74,7 +74,12 @@ import { inferenceProviders } from '../db/schema/inferenceProviders';
 import { userAncestors } from '../db/schema/userAncestors';
 import { users } from '../db/schema/users';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
+import {
+  ACCOUNTS_MODERATE_PERMISSION,
+  OXY_ACCOUNTS_APPLICATION_ID,
+} from '../scripts/seedOxyApplicationsSpecs';
 import { logger } from '../utils/logger';
+import { resolveApplicationPermissions } from './applicationRoles.service';
 import {
   KaanaCredentialConflictError,
   KaanaCredentialOutcomeNotFoundError,
@@ -144,6 +149,14 @@ export function toProviderConnection(row: InferenceProviderConnectionRow): Provi
  * open surface on the audit table, and this type is what closes it.
  */
 type AuditMetadataValue = string | number | boolean | null;
+
+/**
+ * Extra, primitive-only detail a caller adds to the `revoked` audit row of the
+ * operation it drives — the operator path's decision and reason
+ * ({@link resolveStuckProviderConnection}). Same closed value type as every
+ * other audit field, so it is not a place a credential could be put.
+ */
+type AuditDetail = Readonly<Record<string, AuditMetadataValue>>;
 
 interface AuditEntry {
   readonly connectionId: string;
@@ -983,6 +996,8 @@ export async function revokeProviderConnection(
   input: {
     readonly connectionId: string;
     readonly actor: ProviderConnectionActor;
+    /** Recorded on the `revoked` audit row when this call is the one that applies it. */
+    readonly auditDetail?: AuditDetail;
   },
   control?: KaanaCredentialControl,
 ): Promise<RevokeProviderConnectionResult> {
@@ -1076,7 +1091,7 @@ export async function revokeProviderConnection(
   try {
     return {
       status: 'revoked',
-      connection: await applyCredentialOperation(operationId, outcome),
+      connection: await applyCredentialOperation(operationId, outcome, input.auditDetail),
       credentialRevoked: true,
     };
   } catch (error) {
@@ -1116,6 +1131,7 @@ export async function reconcileProviderConnection(
   connectionId: string,
   control: KaanaCredentialControl,
   secret?: ProviderCredentialValue,
+  auditDetail?: AuditDetail,
 ): Promise<ReconcileProviderConnectionResult> {
   const existing = await getProviderConnectionRow(connectionId);
   if (existing === undefined) return { status: 'unknown-connection' };
@@ -1225,13 +1241,366 @@ export async function reconcileProviderConnection(
     return {
       status: 'reconciled',
       action: operation.action,
-      connection: await applyCredentialOperation(operation.id, outcome),
+      connection: await applyCredentialOperation(operation.id, outcome, auditDetail),
     };
   } catch (error) {
     void error;
     await markCredentialOperation(connectionId, operation.id, 'reconciliation');
     return { status: 'reconciliation-required' };
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Operator resolution of a connection stuck in custody reconciliation       */
+/* -------------------------------------------------------------------------- */
+
+/** Bounds on the operator's stated reason, which lands in the audit trail. */
+export const STUCK_CONNECTION_REASON_MIN_LENGTH = 3;
+export const STUCK_CONNECTION_REASON_MAX_LENGTH = 500;
+
+/**
+ * How long an unresolved operation must have been quiet before an operator may
+ * close it. A `create` is `pending` while the signed request to Kaana is in
+ * flight (its own timeout is 10 s); anything younger than this may still be
+ * about to succeed, and closing it would race a live request.
+ */
+export const STUCK_OPERATION_MIN_QUIET_MS = 15 * 60_000;
+
+/**
+ * The custody states an unresolved operation leaves a connection in: `reconcile`
+ * once a request failed or went unanswered, and `pending` when the process died
+ * between committing the row and hearing from Kaana. Neither is routable.
+ */
+const STUCK_CUSTODY_STATES: readonly InferenceProviderConnectionRow['custodyState'][] = [
+  'pending',
+  'reconcile',
+];
+
+/** Who decided, and why. Both land on the audit row. */
+export interface StuckConnectionOperator {
+  /** `users.id` of an account that holds `accounts.moderate` on Oxy Accounts. */
+  readonly accountId: string;
+  readonly reason: string;
+}
+
+export type ResolveStuckProviderConnectionResult =
+  /**
+   * Kaana has no record of the create and never acknowledged a credential. The
+   * connection is retired locally; NOTHING was revoked at Kaana, because there
+   * was nothing to revoke. The connection keeps its `custodyState` (never
+   * `revoked`) and no handle — it does not claim an acknowledgement that never
+   * happened.
+   */
+  | { readonly status: 'abandoned'; readonly connection: ProviderConnection }
+  /** Kaana did hold the credential (or a revoke was pending); it is now revoked with its acknowledgement. */
+  | { readonly status: 'revoked'; readonly connection: ProviderConnection }
+  | StuckConnectionRefusal
+  | { readonly status: 'operator-not-authorised' }
+  | { readonly status: 'invalid-reason' };
+
+/** The one-line reason rules: printable, single-line, bounded. */
+function isAcceptableOperatorReason(reason: string): boolean {
+  return (
+    reason.length >= STUCK_CONNECTION_REASON_MIN_LENGTH &&
+    reason.length <= STUCK_CONNECTION_REASON_MAX_LENGTH &&
+    reason === reason.trim() &&
+    // eslint-disable-next-line no-control-regex -- refusing control characters is the point
+    !/[\u0000-\u001f\u007f]/.test(reason)
+  );
+}
+
+async function operatorHoldsModerationKey(accountId: string): Promise<boolean> {
+  const answer = await resolveApplicationPermissions(OXY_ACCOUNTS_APPLICATION_ID, accountId);
+  return answer?.permissions.includes(ACCOUNTS_MODERATE_PERMISSION) ?? false;
+}
+
+async function unresolvedOperation(
+  connectionId: string,
+): Promise<InferenceProviderCredentialOperationRow | undefined> {
+  const [operation] = await getDb()
+    .select()
+    .from(inferenceProviderCredentialOperations)
+    .where(
+      and(
+        eq(inferenceProviderCredentialOperations.connectionId, connectionId),
+        inArray(inferenceProviderCredentialOperations.state, [
+          'pending',
+          'reconciliation',
+          'manual',
+        ]),
+      ),
+    )
+    .limit(1);
+  return operation;
+}
+
+/**
+ * Close a `create` that Kaana has no record of — the honest terminal state.
+ *
+ * Under one lock, and only if the connection is still exactly what the caller
+ * saw (`reconcile`, no handle, the same unresolved `create`, quiet long enough):
+ * the operation becomes `abandoned`, the connection `revoked` (so it leaves the
+ * scope-claiming statuses and is never routable), and a `revoked` audit row
+ * states plainly that no credential was revoked and custody was never confirmed.
+ * `custody_state` is left as it was and no handle is invented.
+ */
+async function abandonUnconfirmedCreate(
+  connectionId: string,
+  operationId: string,
+  operator: StuckConnectionOperator,
+  now: number,
+): Promise<ResolveStuckProviderConnectionResult> {
+  return getDb().transaction(async (tx) => {
+    const existing = await lockProviderConnectionRow(tx, connectionId);
+    if (existing === undefined) return { status: 'unknown-connection' as const };
+    if (
+      !STUCK_CUSTODY_STATES.includes(existing.custodyState) ||
+      existing.credentialHandle !== null ||
+      existing.credentialRevision !== null ||
+      existing.status === 'revoked'
+    ) {
+      return { status: 'not-stuck' as const };
+    }
+    const [operation] = await tx
+      .select()
+      .from(inferenceProviderCredentialOperations)
+      .where(eq(inferenceProviderCredentialOperations.id, operationId))
+      .limit(1)
+      .for('update');
+    if (
+      operation === undefined ||
+      operation.connectionId !== connectionId ||
+      operation.action !== 'create' ||
+      !['pending', 'reconciliation'].includes(operation.state)
+    ) {
+      return { status: 'not-stuck' as const };
+    }
+    if (now - operation.updatedAt.getTime() < STUCK_OPERATION_MIN_QUIET_MS) {
+      return { status: 'too-recent' as const };
+    }
+
+    await tx
+      .update(inferenceProviderCredentialOperations)
+      .set({ state: 'abandoned' })
+      .where(eq(inferenceProviderCredentialOperations.id, operation.id));
+    const [row] = await tx
+      .update(inferenceProviderConnections)
+      .set({ status: 'revoked' })
+      .where(eq(inferenceProviderConnections.id, existing.id))
+      .returning();
+    if (row === undefined) throw new Error('locked provider connection could not be retired');
+    await appendAuditEvent(tx, {
+      connectionId: row.id,
+      ownerAccountId: row.ownerAccountId,
+      environment: row.environment,
+      eventType: 'revoked',
+      actor: { kind: 'platform' },
+      metadata: {
+        previousStatus: existing.status,
+        credentialRevoked: false,
+        custodyConfirmed: false,
+        resolution: 'abandoned-never-in-custody',
+        operationId: operation.id,
+        operatorAccountId: operator.accountId,
+        reason: operator.reason,
+      },
+    });
+    return { status: 'abandoned' as const, connection: toProviderConnection(row) };
+  });
+}
+
+/** Why an operator may not (yet) resolve a connection; each names a different next step. */
+export type StuckConnectionRefusal =
+  | { readonly status: 'unknown-connection' }
+  /** Not pending or in `reconcile`, or already resolved: nothing for an operator to do. */
+  | { readonly status: 'not-stuck' }
+  | { readonly status: 'no-unresolved-operation' }
+  /** A stuck rotate needs the owner's credential or a Kaana-side decision. */
+  | { readonly status: 'not-resolvable'; readonly action: 'create' | 'rotate' | 'revoke' }
+  /** Kaana recorded a conflict; somebody must read Kaana's side. */
+  | { readonly status: 'manual-required' }
+  /** The operation is too recent to tell "stuck" from "in flight". */
+  | { readonly status: 'too-recent' }
+  /** Kaana could not be asked, or did not acknowledge the revoke; nothing was faked. */
+  | { readonly status: 'kaana-unavailable' };
+
+/** What Kaana said about the stuck operation, and so what resolving it would do. */
+type StuckExamination =
+  | { readonly kind: 'refused'; readonly refusal: StuckConnectionRefusal }
+  /** A revoke whose handle is known; the replay asks Kaana and needs no plaintext. */
+  | { readonly kind: 'revoke'; readonly operation: InferenceProviderCredentialOperationRow }
+  /** A create Kaana has no record of. */
+  | { readonly kind: 'no-record'; readonly operation: InferenceProviderCredentialOperationRow }
+  /** A create Kaana applied: it holds the credential. */
+  | {
+      readonly kind: 'held';
+      readonly operation: InferenceProviderCredentialOperationRow;
+      readonly outcome: KaanaCredentialOutcome;
+    };
+
+/**
+ * Read-only: classify a connection for an operator. The one write-free Kaana
+ * call is the signed outcome lookup the owner's reconcile makes first too.
+ */
+async function examineStuckConnection(
+  connectionId: string,
+  control: KaanaCredentialControl,
+  now: number,
+): Promise<StuckExamination> {
+  const refused = (refusal: StuckConnectionRefusal): StuckExamination => ({
+    kind: 'refused',
+    refusal,
+  });
+  const existing = await getProviderConnectionRow(connectionId);
+  if (existing === undefined) return refused({ status: 'unknown-connection' });
+  if (!STUCK_CUSTODY_STATES.includes(existing.custodyState))
+    return refused({ status: 'not-stuck' });
+  const operation = await unresolvedOperation(connectionId);
+  if (operation === undefined) return refused({ status: 'no-unresolved-operation' });
+  if (operation.state === 'manual') return refused({ status: 'manual-required' });
+  if (now - operation.updatedAt.getTime() < STUCK_OPERATION_MIN_QUIET_MS) {
+    return refused({ status: 'too-recent' });
+  }
+  if (operation.action === 'revoke') return { kind: 'revoke', operation };
+  if (
+    operation.action !== 'create' ||
+    existing.credentialHandle !== null ||
+    existing.credentialRevision !== null
+  ) {
+    return refused({ status: 'not-resolvable', action: operation.action });
+  }
+
+  let outcome: KaanaCredentialOutcome;
+  try {
+    outcome = await control.outcome(outcomeRequestForOperation(operation));
+  } catch (error) {
+    if (error instanceof KaanaCredentialOutcomeNotFoundError)
+      return { kind: 'no-record', operation };
+    if (error instanceof KaanaCredentialConflictError) {
+      await markCredentialOperation(connectionId, operation.id, 'manual');
+      return refused({ status: 'manual-required' });
+    }
+    return refused({ status: 'kaana-unavailable' });
+  }
+  if (!credentialOutcomeMatchesOperation(operation, outcome)) {
+    return refused({ status: 'kaana-unavailable' });
+  }
+  return { kind: 'held', operation, outcome };
+}
+
+/** What {@link inspectStuckProviderConnection} says resolving would do. */
+export type StuckConnectionPreview =
+  | { readonly status: 'would-abandon' }
+  | { readonly status: 'would-revoke-at-kaana' }
+  | { readonly status: 'would-replay-revoke' }
+  | StuckConnectionRefusal;
+
+/**
+ * What {@link resolveStuckProviderConnection} would do to this connection,
+ * changing nothing — for an operator's dry run.
+ */
+export async function inspectStuckProviderConnection(
+  connectionId: string,
+  control: KaanaCredentialControl,
+  now: number = Date.now(),
+): Promise<StuckConnectionPreview> {
+  const examined = await examineStuckConnection(connectionId, control, now);
+  switch (examined.kind) {
+    case 'refused':
+      return examined.refusal;
+    case 'revoke':
+      return { status: 'would-replay-revoke' };
+    case 'no-record':
+      return { status: 'would-abandon' };
+    case 'held':
+      return { status: 'would-revoke-at-kaana' };
+  }
+}
+
+/**
+ * Resolve or revoke a connection stuck in custody reconciliation, on an
+ * operator's decision (moderation; `accounts.moderate` on Oxy Accounts).
+ *
+ * The owner routes are untouched and not weakened: an owner still revokes their
+ * own connections, and the owner-only `reconcile` route is never reachable from
+ * here. This exists for a connection whose OWNER cannot or will not act — a
+ * junk account — so that the account can then be deleted
+ * (`accountDeletion.service`). It decides nothing on Kaana's behalf. It asks
+ * Kaana for the exact outcome of the operation that is stuck, and only then:
+ *
+ *  - **Kaana has the credential** (an `applied` create): the outcome is
+ *    committed exactly as reconciliation would, and the connection is then
+ *    revoked through the normal signed revoke. Kaana's acknowledgement is
+ *    required; without it the connection stays in `reconcile` and the result is
+ *    `kaana-unavailable`.
+ *  - **Kaana has no record of the create** (an explicit 404): no credential was
+ *    ever confirmed in custody — there is no handle and the plaintext is not
+ *    stored, so it cannot be replayed either. The create is `abandoned` and the
+ *    connection retired locally ({@link abandonUnconfirmedCreate}); the audit
+ *    row says nothing was revoked.
+ *  - **A stuck revoke** (a handle exists): replayed through the existing
+ *    reconciliation, which needs no plaintext.
+ *  - **A stuck rotate, a Kaana conflict, any error reading Kaana**: unchanged,
+ *    and reported as such. Guessing is what the custody ledger exists to refuse.
+ *
+ * Attribution: `actor` is `platform` (no person is behind the signed Kaana
+ * request, and the audit CHECK permits no id on that kind); the operator's
+ * account id and reason are in the `revoked` row's `metadata`. The reason is
+ * operator-written free text that the audit route shows to the account owner, so
+ * it is bounded to one printable line and never credential material.
+ *
+ * The permission is re-read HERE rather than trusted from the caller: this
+ * function is the boundary, and a script that forgot to check would otherwise
+ * be an unauthenticated revoke.
+ */
+export async function resolveStuckProviderConnection(
+  input: { readonly connectionId: string; readonly operator: StuckConnectionOperator },
+  control: KaanaCredentialControl,
+  now: number = Date.now(),
+): Promise<ResolveStuckProviderConnectionResult> {
+  const { connectionId, operator } = input;
+  if (!isAcceptableOperatorReason(operator.reason)) return { status: 'invalid-reason' };
+  if (!(await operatorHoldsModerationKey(operator.accountId))) {
+    return { status: 'operator-not-authorised' };
+  }
+
+  const examined = await examineStuckConnection(connectionId, control, now);
+  if (examined.kind === 'refused') return examined.refusal;
+  const { operation } = examined;
+
+  const auditDetail: AuditDetail = {
+    resolution: 'operator-resolved',
+    operationId: operation.id,
+    operatorAccountId: operator.accountId,
+    reason: operator.reason,
+  };
+
+  if (examined.kind === 'revoke') {
+    const result = await reconcileProviderConnection(connectionId, control, undefined, auditDetail);
+    if (result.status === 'reconciled') return { status: 'revoked', connection: result.connection };
+    if (result.status === 'manual-required') return { status: 'manual-required' };
+    return { status: 'kaana-unavailable' };
+  }
+  if (examined.kind === 'no-record') {
+    return abandonUnconfirmedCreate(connectionId, operation.id, operator, now);
+  }
+
+  // Kaana DOES hold this credential. Commit what it acknowledged, then revoke it
+  // for real; the connection is never retired without Kaana's acknowledgement.
+  try {
+    await applyCredentialOperation(operation.id, examined.outcome);
+  } catch (error) {
+    void error;
+    await markCredentialOperation(connectionId, operation.id, 'reconciliation');
+    return { status: 'kaana-unavailable' };
+  }
+  const revoked = await revokeProviderConnection(
+    { connectionId, actor: { kind: 'platform' }, auditDetail },
+    control,
+  );
+  if (revoked.status === 'revoked') return { status: 'revoked', connection: revoked.connection };
+  if (revoked.status === 'custody-manual') return { status: 'manual-required' };
+  return { status: 'kaana-unavailable' };
 }
 
 /** Outcomes of recording a validation verdict. */
@@ -1407,6 +1776,7 @@ function credentialOutcomeMatchesOperation(
 async function applyCredentialOperation(
   operationId: string,
   outcome: KaanaCredentialOutcome,
+  auditDetail?: AuditDetail,
 ): Promise<ProviderConnection> {
   return getDb().transaction(async (tx) => {
     const [operation] = await tx
@@ -1588,6 +1958,7 @@ async function applyCredentialOperation(
             previousStatus: operation.previousConnectionStatus,
             credentialRevoked: true,
             credentialRevision: outcome.revision,
+            ...auditDetail,
           },
         });
         break;

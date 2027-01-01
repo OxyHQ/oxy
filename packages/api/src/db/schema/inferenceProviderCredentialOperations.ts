@@ -31,11 +31,23 @@ export const PROVIDER_CREDENTIAL_OPERATION_ACTIONS = ['create', 'rotate', 'revok
 export type ProviderCredentialOperationAction =
   (typeof PROVIDER_CREDENTIAL_OPERATION_ACTIONS)[number];
 
+/**
+ * `abandoned` is the one terminal state that is NOT an acknowledged outcome:
+ * an operator, having asked Kaana for the exact outcome and been told it has no
+ * record of this operation id, closed a `create` that never reached custody.
+ * There is no handle to revoke and no plaintext left to replay, so the local
+ * connection is retired without anything having been revoked at Kaana — see
+ * `abandonUnconfirmedCreate` in `inferenceProviderConnection.service.ts`. It
+ * leaves the unresolved-operation fence (the partial unique index below names
+ * its states), can no longer be applied by a late reconciliation, and is what
+ * `accountFinancialHolds` reads to know no Kaana credential can exist.
+ */
 export const PROVIDER_CREDENTIAL_OPERATION_STATES = [
   'pending',
   'reconciliation',
   'manual',
   'applied',
+  'abandoned',
 ] as const;
 
 export type ProviderCredentialOperationState =

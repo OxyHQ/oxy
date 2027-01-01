@@ -60,6 +60,7 @@ import { executeRows } from '@oxy.so/db';
 import { getDb, type Transaction } from '../config/postgres';
 import { LIVE_PRODUCT_PLAN_STATUSES } from '@oxy.so/contracts';
 import { inferenceProviderConnections } from '../db/schema/inferenceProviderConnections';
+import { inferenceProviderCredentialOperations } from '../db/schema/inferenceProviderCredentialOperations';
 import { accessSubscriptionSources } from '../db/schema/productAccess';
 import { users } from '../db/schema/users';
 import { sessions } from '../db/schema/sessions';
@@ -202,6 +203,33 @@ export interface AccountFinancialHolds {
   readonly blocksHardDelete: boolean;
 }
 
+/**
+ * A provider connection whose credential Kaana may still hold — the one test
+ * the deletion holds, the closure fence and an application's deletion all ask.
+ *
+ * Only terminal `custody_state = 'revoked'` is an acknowledged deletion by
+ * Kaana. The single other terminal state is a `create` that never reached
+ * custody: no handle, and its operation `abandoned` by an operator after Kaana
+ * answered it has no record of that operation id
+ * (`resolveStuckProviderConnection`). Nothing can be in Kaana custody for it —
+ * there is no handle to route, revoke or rotate and no plaintext to replay — so
+ * it is not a hold. The handle test is belt and braces: an `abandoned` create
+ * that somehow carried a handle would still hold.
+ */
+export const providerCustodyOutstanding = sql`(
+  ${inferenceProviderConnections.custodyState} <> 'revoked'
+  and not (
+    ${inferenceProviderConnections.credentialHandle} is null
+    and exists (
+      select 1
+      from ${inferenceProviderCredentialOperations}
+      where ${inferenceProviderCredentialOperations.connectionId} = ${inferenceProviderConnections.id}
+        and ${inferenceProviderCredentialOperations.action} = 'create'
+        and ${inferenceProviderCredentialOperations.state} = 'abandoned'
+    )
+  )
+)`;
+
 function pendingCheckoutOperations(db: DatabaseOrTransaction, accountId: string) {
   return executeRows<{ id: string }>(
     db,
@@ -306,15 +334,18 @@ export async function describeAccountFinancialHolds(
 
   // The local serving status is fenced to `revoked` BEFORE the signed Kaana
   // operation, so it cannot prove the secret was removed. Only terminal
-  // `custody_state = 'revoked'` is an acknowledged deletion by Kaana;
-  // pending/reconcile/ready all keep the account on hold.
+  // `custody_state = 'revoked'` is an acknowledged deletion by Kaana, or a
+  // create an operator abandoned after Kaana had no record of it
+  // ({@link providerCustodyOutstanding}); pending/reconcile/ready all keep the
+  // account on hold.
   const providerConnections = await executeRows<{ id: string }>(
     db,
     sql`
-      select id
-      from inference_provider_connections
-      where owner_account_id = ${accountId} and custody_state <> 'revoked'
-      order by id
+      select ${inferenceProviderConnections.id} as id
+      from ${inferenceProviderConnections}
+      where ${inferenceProviderConnections.ownerAccountId} = ${accountId}
+        and ${providerCustodyOutstanding}
+      order by ${inferenceProviderConnections.id}
     `,
   );
 
@@ -516,7 +547,7 @@ async function establishAccountClosureFence(
       .from(inferenceProviderConnections)
       .where(
         sql`${inferenceProviderConnections.ownerAccountId} = ${account.id}
-          and ${inferenceProviderConnections.custodyState} <> 'revoked'`,
+          and ${providerCustodyOutstanding}`,
       )
       .orderBy(inferenceProviderConnections.id);
     if (outstandingCustody.length > 0) {

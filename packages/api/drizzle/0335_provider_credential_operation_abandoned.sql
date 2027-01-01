@@ -1,0 +1,5 @@
+-- oxy:deploy-phase=pre
+-- oxy:lock-review=inference_provider_credential_operations holds one row per BYOK custody mutation (a handful, none per request); widening the CHECK rescans that table in a moment and nothing hot reads it
+-- An operator may close a provider-credential `create` that Kaana has no record of: the new terminal state `abandoned` (no handle, nothing revoked). PRE: the image that writes it needs the wider CHECK first; an older image never reads the value.
+ALTER TABLE "inference_provider_credential_operations" DROP CONSTRAINT "inference_provider_credential_operations_state_check";--> statement-breakpoint
+ALTER TABLE "inference_provider_credential_operations" ADD CONSTRAINT "inference_provider_credential_operations_state_check" CHECK ("inference_provider_credential_operations"."state" in ('pending', 'reconciliation', 'manual', 'applied', 'abandoned'));

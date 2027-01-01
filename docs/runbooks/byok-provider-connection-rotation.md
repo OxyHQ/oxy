@@ -222,6 +222,14 @@ Lifecycle `status = revoked` with `custodyState = reconcile` is intentionally
 still a blocker: Oxy has stopped routing, but Kaana custody is not yet proven
 revoked.
 
+A junk account whose owner will not act, and whose connection is stuck in
+`reconcile` (typically a create with no handle), is closed by an operator with
+`moderation-delete-accounts.ts --resolve-provider-connections` (dry run first;
+the operator holds `accounts.moderate`). It asks Kaana first, revokes what
+Kaana holds with its acknowledgement, and closes a create Kaana has no record of
+as `abandoned` without claiming a revocation. See "Operator resolution of a
+stuck connection" in `docs/inference/byok.md`.
+
 ## Rollback and break-glass
 
 - **Disable → enable** is the only direct rollback.

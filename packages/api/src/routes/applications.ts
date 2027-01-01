@@ -74,6 +74,7 @@ import {
   deleteApplicationBodySchema,
   filesWebhookBodySchema,
 } from '../schemas/application.schemas';
+import { providerCustodyOutstanding } from '../services/accountFinancialHolds.service';
 import { deleteApplicationContent } from '../services/applicationDeletion.service';
 import { assetService } from '../services/assetServiceSingleton';
 import { newFileWebhookSecret, sealFileWebhookSecret } from '../services/fileEvents.service';
@@ -1120,7 +1121,7 @@ router.delete(
         .where(
           and(
             eq(inferenceProviderConnections.applicationId, locked.id),
-            ne(inferenceProviderConnections.custodyState, 'revoked'),
+            providerCustodyOutstanding,
           ),
         )
         .limit(1);

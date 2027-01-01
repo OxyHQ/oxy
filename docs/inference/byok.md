@@ -130,7 +130,11 @@ identity, actor, requested handle/revision where applicable and `pending` state.
 It contains no plaintext, base64,
 ciphertext, fingerprint, hash or environment-secret reference. Its terminal
 state is `applied`; an uncertain operation is `reconciliation`, while a
-confirmed conflict is `manual`.
+confirmed conflict is `manual`. The one other terminal state is `abandoned`:
+an operator closed a `create` after Kaana answered that it has no record of the
+operation (see "Operator resolution of a stuck connection" below). It is not an
+acknowledgement: there is no handle, nothing was revoked, and it can never be
+applied later.
 
 An authorized inference route may carry
 `customerProviderCredential = {credentialHandle, credentialRevision,
@@ -189,6 +193,41 @@ Recovery never mints a replacement operation, substitutes an ID, submits a new
 create/rotate, guesses whether Kaana applied a request, or edits a database row
 manually. Until the exact operation reaches `applied`, the connection remains
 non-routable.
+
+
+## Operator resolution of a stuck connection (moderation)
+
+Recovery above is the OWNER's: a create or rotate needs the credential the
+owner re-enters. A junk account's owner never will, and a connection whose
+create never got an answer has no handle to revoke, so the account could not be
+deleted (`deleteAccount` refuses while Kaana may hold a credential).
+
+`resolveStuckProviderConnection` (`services/inferenceProviderConnection.service.ts`)
+is the operator path, reached only from
+`moderation-delete-accounts.ts --resolve-provider-connections`. It re-checks that
+the operator holds `accounts.moderate` on Oxy Accounts, requires a one-line
+reason, refuses an operation quieter than 15 minutes (it may still be in
+flight), and then asks Kaana for the exact outcome first:
+
+- **Kaana holds the credential** (`applied` create): the outcome is committed and
+  the connection revoked through the normal signed revoke. Without Kaana's
+  acknowledgement it stays in `reconcile`.
+- **Kaana has no record (an explicit `404`)**: no credential was ever confirmed
+  in custody. The create becomes `abandoned` and the connection `revoked`, with
+  `custody_state` unchanged and no handle. Nothing is revoked at Kaana, and the
+  audit row says so (`credentialRevoked: false`, `custodyConfirmed: false`).
+- **A stuck revoke** is replayed through the owner's reconciliation (no
+  plaintext needed).
+- A stuck **rotate**, a `manual` conflict, a `ready` connection or any error
+  reading Kaana is left exactly as it is.
+
+The audit row is `revoked`, actor kind `platform` (no person is behind the signed
+request, and the table's CHECK permits no id on that kind), with
+`operatorAccountId` and `reason` in `metadata`. The reason is shown to the
+account owner like the rest of the trail. The account-deletion hold
+(`providerCustodyOutstanding`) treats a handle-less create with an `abandoned`
+operation as no longer holding Kaana custody; every other non-`revoked` custody
+state still holds.
 
 ## Account and application closure fences
 

@@ -25,7 +25,16 @@
  * - Never the operator, a staff account, an account that itself holds
  *   `accounts.moderate`, or one that owns an application (a developer's
  *   applications are not a moderation call).
- * - Financial holds refuse it, exactly as the route does.
+ * - Financial holds refuse it, exactly as the route does. That includes a live
+ *   BYOK provider connection, which is the OWNER's to revoke — except, with
+ *   `--resolve-provider-connections`, the ones stuck in custody reconciliation
+ *   that the owner cannot revoke at all (a create Kaana never acknowledged).
+ *   Those go through `resolveStuckProviderConnection`: Kaana is asked for the
+ *   exact outcome first, a credential it holds is revoked with its
+ *   acknowledgement, and one it has no record of is closed as never-in-custody,
+ *   each with the operator and the reason on the connection's audit trail. A
+ *   `ready` connection is never touched, and an account holding one stays
+ *   refused. Needs Kaana's signed credential control (the API task's own env).
  * - ANY refusal in the plan stops the run before anything is deleted, and each
  *   deletion re-reads its row under `FOR UPDATE` first (`recheckPlannedAccount`).
  *
@@ -42,6 +51,7 @@
  *     --operator nate --reason "spam burst 2026-12" <id>...            # dry run
  *   node packages/api/dist/scripts/moderation-delete-accounts.js \
  *     --operator nate --reason "spam burst 2026-12" <id>... --confirm  # delete
+ *   ... --resolve-provider-connections   # also settle connections stuck in reconcile
  */
 
 import { and, eq, ne } from '@oxy.so/db/drizzle';
@@ -51,6 +61,11 @@ import { applications } from '../db/schema/applications';
 import { users } from '../db/schema/users';
 import { deleteAccount, type AccountDeletionResult } from '../services/accountDeletion.service';
 import { resolveApplicationPermissions } from '../services/applicationRoles.service';
+import {
+  KaanaCredentialControlUnavailableError,
+  requireKaanaCredentialControl,
+  type KaanaCredentialControl,
+} from '../services/kaanaCredentialControl';
 import { logger } from '../utils/logger';
 import { resolveOperatorAccount } from '../utils/resolveUserIdentifier';
 import {
@@ -60,6 +75,12 @@ import {
   type DeletionPolicy,
   type RefusedDeletion,
 } from './delete-accounts';
+import {
+  providerConnectionPlanner,
+  resolveAccountProviderConnections,
+  type ProviderConnectionPlans,
+  type ResolvedProviderConnection,
+} from './moderationProviderConnections';
 import {
   ACCOUNTS_MODERATE_PERMISSION,
   OXY_ACCOUNTS_APPLICATION_ID,
@@ -75,10 +96,12 @@ export interface ModerationDeleteArgs {
   operator: string;
   reason: string;
   confirm: boolean;
+  /** Also settle provider connections stuck in custody reconciliation before deleting. */
+  resolveProviderConnections?: boolean;
 }
 
 const USAGE =
-  'Usage: moderation-delete-accounts --operator <username|id> --reason <text> <username|id>... [--confirm]';
+  'Usage: moderation-delete-accounts --operator <username|id> --reason <text> <username|id>... [--resolve-provider-connections] [--confirm]';
 
 /** `argv` without the node binary and script path. */
 export function parseModerationDeleteArgs(argv: readonly string[]): ModerationDeleteArgs {
@@ -86,10 +109,13 @@ export function parseModerationDeleteArgs(argv: readonly string[]): ModerationDe
   let operator = '';
   let reason = '';
   let confirm = false;
+  let resolveProviderConnections = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--confirm') {
       confirm = true;
+    } else if (arg === '--resolve-provider-connections') {
+      resolveProviderConnections = true;
     } else if (arg === '--operator' || arg === '--reason') {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith('--')) {
@@ -111,7 +137,13 @@ export function parseModerationDeleteArgs(argv: readonly string[]): ModerationDe
     );
   }
   if (identifiers.length === 0) throw new Error(`Name at least one account. ${USAGE}`);
-  return { identifiers, operator, reason, confirm };
+  return {
+    identifiers,
+    operator,
+    reason,
+    confirm,
+    ...(resolveProviderConnections && { resolveProviderConnections }),
+  };
 }
 
 async function holdsModerationKey(userId: string): Promise<boolean> {
@@ -167,8 +199,12 @@ async function moderationRefusal(accountId: string, operatorId: string): Promise
 export async function planModerationDeletions(
   identifiers: readonly string[],
   operator: ModerationOperator,
+  settlesProviderConnections?: DeletionPolicy['settlesProviderConnections'],
 ): Promise<DeletionPlan> {
-  const plan = await planAccountDeletions(identifiers, MODERATION_POLICY);
+  const plan = await planAccountDeletions(identifiers, {
+    ...MODERATION_POLICY,
+    settlesProviderConnections,
+  });
   const planned: DeletionPlan['planned'] = [];
   const refused: RefusedDeletion[] = [...plan.refused];
   for (const entry of plan.planned) {
@@ -184,7 +220,15 @@ export interface ModerationDeleteReport {
   operator: ModerationOperator | null;
   reason: string;
   plan: DeletionPlan;
-  results: { id: string; username: string | null; result: AccountDeletionResult }[];
+  /** With `--resolve-provider-connections`: each account's connections that hold it, and what happens to them. */
+  providerConnections: ProviderConnectionPlans;
+  results: {
+    id: string;
+    username: string | null;
+    result: AccountDeletionResult;
+    /** The provider connections settled just before the deletion; absent when there were none. */
+    resolvedProviderConnections?: ResolvedProviderConnection[];
+  }[];
   /** The operator could not be resolved or lost the key, or an account changed; the run stopped. */
   aborted?: RefusedDeletion;
 }
@@ -195,6 +239,8 @@ export interface ModerationDeleteReport {
  */
 export async function runModerationDeletions(
   args: ModerationDeleteArgs,
+  /** Kaana's signed credential control; resolved from the environment when needed and not given. */
+  kaanaControl?: KaanaCredentialControl,
 ): Promise<ModerationDeleteReport> {
   const operator = await resolveModerationOperator(args.operator);
   if ('reason' in operator) {
@@ -203,16 +249,36 @@ export async function runModerationDeletions(
       operator: null,
       reason: args.reason,
       plan: { planned: [], refused: [] },
+      providerConnections: {},
       results: [],
       aborted: { identifier: args.operator, reason: operator.reason },
     };
   }
-  const plan = await planModerationDeletions(args.identifiers, operator);
+  let control: KaanaCredentialControl | undefined;
+  if (args.resolveProviderConnections) {
+    try {
+      control = kaanaControl ?? requireKaanaCredentialControl();
+    } catch (error) {
+      if (!(error instanceof KaanaCredentialControlUnavailableError)) throw error;
+      return {
+        confirm: args.confirm,
+        operator,
+        reason: args.reason,
+        plan: { planned: [], refused: [] },
+        providerConnections: {},
+        results: [],
+        aborted: { identifier: args.operator, reason: error.message },
+      };
+    }
+  }
+  const planner = control ? providerConnectionPlanner(control) : undefined;
+  const plan = await planModerationDeletions(args.identifiers, operator, planner?.settles);
   const report: ModerationDeleteReport = {
     confirm: args.confirm,
     operator,
     reason: args.reason,
     plan,
+    providerConnections: planner?.plans ?? {},
     results: [],
   };
   if (!args.confirm || plan.refused.length > 0) return report;
@@ -235,6 +301,29 @@ export async function runModerationDeletions(
       };
       return report;
     }
+    let resolvedProviderConnections: ResolvedProviderConnection[] = [];
+    const connectionPlan = report.providerConnections[account.id];
+    if (control && connectionPlan) {
+      const settled = await resolveAccountProviderConnections(
+        connectionPlan,
+        { accountId: operator.id, reason: args.reason },
+        control,
+      );
+      resolvedProviderConnections = settled.resolved;
+      logger.info('Provider connections settled by moderation decision', {
+        userId: account.id,
+        operatorId: operator.id,
+        reason: args.reason,
+        connections: settled.resolved,
+      });
+      if (settled.failed) {
+        report.aborted = {
+          identifier: account.identifier,
+          reason: `provider connection ${settled.failed.connectionId} was not settled: ${settled.failed.result}`,
+        };
+        return report;
+      }
+    }
     const result = await deleteAccount(account.id, account.username);
     logger.info('Account deleted by moderation decision', {
       userId: account.id,
@@ -244,7 +333,12 @@ export async function runModerationDeletions(
       retained: result.retained,
       accountEventId: result.accountEventId,
     });
-    report.results.push({ id: account.id, username: account.username, result });
+    report.results.push({
+      id: account.id,
+      username: account.username,
+      result,
+      ...(resolvedProviderConnections.length > 0 && { resolvedProviderConnections }),
+    });
   }
   return report;
 }
