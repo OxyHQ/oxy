@@ -225,14 +225,12 @@ public struct OxyTVProfiles: View {
       // Add profile, where an empty row started.
       .id(everyone.count)
       .focused($rowFocused)
+      // The remote's Back, on the row rather than the screen's root: a root's would be a screen's, with a bar and its back arrow.
+      .onBack { onDone() }
     }
     .justify(.center)
     .frame(width: .full, height: .full)
     .background(.page)
-    // The whole screen: no bar over it (a TV's Back is its remote's) and no scroll (it fits).
-    .topToolbar(false)
-    .screenScroll(.none)
-    .onBack { onDone() }
     .task { await account.refreshDirectory() }
     .task(id: everyone.count) { rowFocused = true }
   }
