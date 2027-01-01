@@ -33,6 +33,12 @@ const GRAPH_TTL = 2 * 60 * 1000;
 const STATUS_TTL = 60 * 1000;
 
 /**
+ * Cached `mutuals(userId)` pages, of ANY user: "followers you know" is computed
+ * from the viewer's follows, so one follow can change it on every profile.
+ */
+const MUTUALS_KEY = /^GET:\/users\/[^/]+\/mutuals[: ]/;
+
+/**
  * Maximum number of ids sent per `POST /users/follow-status/bulk` request.
  * Matches the server-side `MAX_BULK_FOLLOW` cap.
  */
@@ -451,18 +457,28 @@ export class FollowsApi {
    */
   private invalidate(targetUserIds: readonly string[]): void {
     const keys: string[] = ['GET:/users/me/graph'];
-    const prefixes: string[] = ['GET:/profiles/username/', 'GET:/profiles/resolve'];
+    const prefixes: string[] = [
+      'GET:/profiles/username/',
+      'GET:/profiles/resolve',
+      // The viewer's graph as ids; each `limit` is its own entry.
+      'GET:/users/mutual-ids',
+      'GET:/users/follows-of-follows-ids',
+    ];
     for (const id of targetUserIds) {
       const user = oxyUserByIdPath(id);
       keys.push(`GET:${user}/follow-status`);
       // Profiles embed the viewer-relative `relationship`.
       keys.push(oxyUserByIdCacheKey(id));
-      // The target gained or lost a follower, and "followers you know" with it.
-      prefixes.push(`GET:${user}/followers`, `GET:${user}/mutuals`);
+      // The target gained or lost a follower.
+      prefixes.push(`GET:${user}/followers`);
     }
     // The viewer's own following list changed.
     const viewerId = this.ctx.oxy.session.userId;
     if (viewerId) prefixes.push(`GET:${oxyUserByIdPath(viewerId)}/following`);
-    this.ctx.http.invalidateCache({ keys, prefixes });
+    this.ctx.http.invalidateCache({
+      keys,
+      prefixes,
+      matching: (key) => MUTUALS_KEY.test(key),
+    });
   }
 }

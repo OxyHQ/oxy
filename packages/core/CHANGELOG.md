@@ -30,6 +30,7 @@ Same `@oxy.so/contracts` (7.31.0).
 
 ### Fixed
 
+- **A follow or unfollow refreshes every read of the viewer's graph.** `follows.follow`, `unfollow`, `followMany` and `unfollowMany` left `follows.mutualIds()`, `follows.followsOfFollowsIds()` and `follows.mutuals()` of any profile but the written one cached for up to two minutes. The next read now goes to the server.
 - **One `@noble/hashes` in an app that installs core.** `@noble/curves` and `@scure/bip39` each pin `@noble/hashes` exactly, and core's ranges (`@noble/hashes ^2.5.0`, `@noble/curves ^2.5.0`, `@scure/bip39 ^2.4.0`) resolved to two families, so Homiio's web export bundled `@noble/hashes` twice (~8 KB gzip). Core now pins the three exactly from one family (`2.5.0`), and `nobleHashesOneCopy.test.ts` fails when a bump moves one without the others. An app drops any override it carried for it.
 
 ## 7.93.0
