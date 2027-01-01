@@ -468,14 +468,16 @@ jobs:
     # refuses a missing or empty shard either way.
     needs: [api-test, api-test-rescue]
     if: ${{ !cancelled() && (needs.api-test.result == 'success' || needs.api-test-rescue.result == 'success') }}
-    # The light lane (see scope).
+    # The light lane (see scope); `api-coverage-rescue` below reruns it hosted when it failed there.
     runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
-    permissions:
+    outputs: *lane-outputs
+    permissions: &api-coverage-permissions
       contents: read
     # Fixed steps only (checkout/bun/node 19s, install 30s, download 15s, merge
     # 5s, upload 10s); a backstop for a wedged runner.
     timeout-minutes: 10
-    steps:
+    steps: &api-coverage-steps
+      - *lane-step
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -540,6 +542,19 @@ jobs:
             ./packages/api/coverage/partition
           if-no-files-found: error
           retention-days: 14
+
+  # api-coverage's rescue: reruns it hosted when it failed on the Seldon light
+  # pool (the house network drops connections: EHOSTUNREACH to github.com at
+  # Setup Bun and at the artifact download/upload, runs 53137405805 and
+  # 53140189095); a genuine failure fails again. Same name and steps.
+  api-coverage-rescue:
+    name: API Coverage
+    needs: [api-test, api-test-rescue, api-coverage]
+    if: ${{ !cancelled() && needs.api-coverage.result == 'failure' && (needs.api-coverage.outputs.lane == 'seldon' || (needs.api-coverage.outputs.lane == '' && vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions: *api-coverage-permissions
+    timeout-minutes: 10
+    steps: *api-coverage-steps
 
   # Build check. Scoped with the API suite: it builds exactly packages/api and
   # its workspace closure, which is what `scope` decides `api` on.
@@ -745,16 +760,18 @@ jobs:
   # token of every other job in this file, including the coverage artifact upload.
   guards:
     name: Guards
-    # The light lane (see scope).
+    # The light lane (see scope); `guards-rescue` below reruns it hosted when it failed there.
     runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
-    permissions:
+    outputs: *lane-outputs
+    permissions: &guards-permissions
       contents: read
       actions: read # Explicit session authorization: conditional scoped provenance GETs.
     # A backstop over the step caps below: the no-install phase (~2m), the
     # install (30s), the API checks' dependency-closure step (10m cap) and the
     # builds, lint and remaining guards (~3m) at their observed maxima.
     timeout-minutes: 45 # Includes bounded inspection wait and streaming OCI verification.
-    steps:
+    steps: &guards-steps
+      - *lane-step
       - name: Checkout code
         uses: actions/checkout@v7
         with:
@@ -1355,6 +1372,19 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bun scripts/check-openapi-fresh.mjs
 
+  # guards' rescue: reruns it hosted when it failed on the Seldon light pool
+  # (the house network drops connections: the checkout could not reach
+  # github.com, runs 53134722735 and 53137405805); a genuine failure fails
+  # again. Same name and steps.
+  guards-rescue:
+    name: Guards
+    needs: [guards]
+    if: ${{ !cancelled() && needs.guards.result == 'failure' && (needs.guards.outputs.lane == 'seldon' || (needs.guards.outputs.lane == '' && vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions: *guards-permissions
+    timeout-minutes: 45
+    steps: *guards-steps
+
   # The platform packages' suites: contracts, db, protocol, core, ship, node,
   # and federation, on one runner with one install.
   #
@@ -1885,9 +1915,11 @@ jobs:
     needs:
       - scope
       - guards
+      - guards-rescue
       - api-test
       - api-test-rescue
       - api-coverage
+      - api-coverage-rescue
       - api-build
       - api-build-rescue
       - api-image
