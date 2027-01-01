@@ -1,7 +1,8 @@
 // The device sign-in: one screen for every platform (a TV, the web, a phone) that signs this app in from another device. It
 // shows the request `OxyAccount.qr` holds: the QR (Commons on the phone scans it), and for a phone without Commons the approval
 // page's address and the short code to type there, `XXXX-XXXX`, drawn large enough to read across a room. The account's one QR
-// request drives it (`account.requestQR()`): asked for when the screen shows, replaced when it expires, ended when it goes.
+// request drives it (`account.showQR()`): asked for when the first such screen shows, replaced when it expires, ended when the
+// last one goes.
 //
 // It draws in the theme the app sets (a TV's dark scheme included); only the QR's plate is white, which a scanner needs. Nothing
 // on it takes the focus until a request fails, when "Show a new code" is the one control, so a D-pad lands on it.
@@ -178,11 +179,13 @@ public struct OxyDeviceSignIn: View {
         .frame(width: .full)
       }
     }
+    // The request is the screens' that show it (several can at once, as a TV's pages do): this one's leaving ends it only
+    // when no other shows it.
     .task {
-      if account.qr == none && !account.pending {
-        await account.requestQR()
-      }
+      account.showQR()
+      defer { account.hideQR() }
       asked = true
+      await Task.cancellation
     }
     // A code only lives a few minutes: an expired one is replaced, not reported.
     .onChange(of: account.error) { _, failure in
@@ -190,7 +193,6 @@ public struct OxyDeviceSignIn: View {
         Task { await account.requestQR() }
       }
     }
-    .onDisappear { account.cancelSignIn() }
   }
 }
 
