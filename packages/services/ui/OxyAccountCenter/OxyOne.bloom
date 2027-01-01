@@ -123,7 +123,7 @@ public func oneAppTier(_ app: String, _ tier: String, creator: Bool = false) -> 
 public func oneAppName(_ app: String) -> String {
   switch app {
   case "alia":
-    return "Alia"
+    return "Gemies"
   case "mention":
     return "Mention"
   case "mercaria":
@@ -154,12 +154,12 @@ public func oneBundledApps(_ audience: String) -> [String] {
 }
 
 /// A personal tier's app benefits as they are named (`OXY_ONE_PERSONAL_BENEFITS[tier]`' capabilities but Oxy One's own): Mention
-/// Plus, Alia at the tier, the Plus of Inbox, Clarity and Homiio where the tier includes it, and Noted+ shared storage; none for Free.
+/// Plus, Gemies at the tier, the Plus of Inbox, Clarity and Homiio where the tier includes it, and Noted+ shared storage; none for Free.
 public func onePersonalAppBenefits(_ tier: String) -> [String] {
   if tier == "Free" {
     return []
   }
-  var names = ["Mention Plus", "Alia \(tier)"]
+  var names = ["Mention Plus", "Gemies \(tier)"]
   for app in ["inbox", "clarity", "homiio"] {
     if oneAppTier(app, tier) == "Plus" {
       names.append("\(oneAppName(app)) Plus")

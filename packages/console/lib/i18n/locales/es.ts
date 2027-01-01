@@ -265,7 +265,7 @@ const es: LocaleDict = {
       accessBody:
         'Estos scopes limitan las claves de API y los clientes externos registrados en esta aplicación. No controlan el acceso de los workloads de Oxy. Cada credencial selecciona sus scopes dentro de este límite; los clientes OAuth externos también requieren consentimiento del usuario.',
       paymentsTitle: 'API de pagos',
-      aliaTitle: 'API de chat e inferencia de Alia',
+      aliaTitle: 'API de chat e inferencia de Gemies',
       aliaBody:
         'Habilita ambos scopes para claves de API externas. El uso se factura a esta aplicación.',
       saveAccess: 'Guardar productos de API externos',
@@ -2336,7 +2336,7 @@ const es: LocaleDict = {
       descriptionLabel: 'Describe tus casos de uso (opcional)',
       options: {
         'build-with-api': 'Crear con la API de Oxy',
-        'ai-models': 'Usar los modelos Alia y Kaana',
+        'ai-models': 'Usar los modelos de Gemies y Kaana',
         'publish-apps': 'Publicar apps y actualizaciones',
         'billing-credits': 'Gestionar facturación y créditos',
         'explore-platform': 'Explorar la plataforma',

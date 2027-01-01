@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.31.1
+
+Display text only.
+
+- **Oxy One names its assistant subscription "Gemies".** `OXY_ONE_APP_SUBSCRIPTIONS.alia.name` is "Gemies" and the personal and creator/business benefit labels read "Gemies Go", "Gemies Pro", "Gemies Max" and "Gemies Ultra" instead of "Alia <tier>". The app id `alia`, the tiers, the capability keys, the `alia_credit` unit and the `monthly_credits` quota are unchanged.
+
 ## 7.30.0
 
 Additive.
