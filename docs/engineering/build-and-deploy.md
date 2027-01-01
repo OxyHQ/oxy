@@ -250,9 +250,9 @@ all read it. Bloom's `main` never reaches an app by itself.
 - **An app change that needs a newer Bloom moves the pin in the same pull request.** Write the Bloom commit, once it is on
   Bloom's `main`, into `pins/Bloom.pin`. `BLOOM_WAIT_FOR=<Bloom PR> git push` waits for the Bloom pull request, then fails unless the
   pin contains its merge.
-- **Libraries are checked against Bloom's `main`.** oxy's `core` and `services` (`ci.yml` `bloom-packages`) and Allo's
-  engine and SDK are checked against Bloom's head; each app reads them at the commit it pins ([the SDK pins](#the-sdk-pins)).
-  Bloom checks the apps against its own changes (`compile-apps.sh`, CI's apps job), so the forward check lives there.
+- **Core and Services retain their compiler checks.** The `bloom-packages` job in `ci.yml` checks both
+  libraries against the last compiler tree. The [SDK consumer guard](#the-sdk-consumer-guard) also
+  checks the branches that still compile these libraries by path.
 
 Why: Bloom #2066 changed the existing bottom bar in place. Mention's web deploy built against Bloom's `main` as it moved, so
 mention.org's mobile bottom bar broke with no change of Mention's (fixed by Bloom #2089).
@@ -262,7 +262,7 @@ mention.org's mobile bottom bar broke with no change of Mention's (fixed by Bloo
 Every repository an app reads by path (`bloom.json`'s `"path"`: oxy's `core` and `services`, Gemies' SDK, Allo's SDK and
 engine, Clarity's SDK) is pinned the same way as Bloom: `pins/<Repo>.pin` beside the app's `bloom.json`, one commit each.
 CI, every deploy (the web; the Android release's `bloom-refs` and `UPSTREAM`), and the pre-push check build with those
-commits and never with a branch head. Mention reads them through `.github/scripts/sdk-pins.sh`.
+commits. Expo clients such as Mention and Accounts use the JavaScript packages.
 
 - **One pull request per repository moves its pin.** `.github/workflows/dep-pin.yml` (this repo) is the Bloom pin's workflow
   with an input `repo` (and `line`: `bloom` for Gemies). It opens `pin-<Repo>/<base>`, keeps a person's migration commits and
@@ -310,7 +310,8 @@ job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
   (its `main` ruleset, merge queue included), Allo (`main`'s branch protection), Gemies (its `bloom` ruleset) and Clarity (its
   `main` ruleset).
 - **An SDK names the Bloom it is written against: `bloomPin`** in `consumers.json`, the file in the SDK repository holding that
-  Bloom commit (Allo's `packages/frontend/pins/Bloom.pin`, Gemies' `packages/native/pins/Bloom.pin` on `bloom`). With it every consumer
+  Bloom commit. Oxy keeps this pin in `tooling/bloom/pins/Bloom.pin`, updated by `bloom-pin-sdk.yml`.
+  Gemies keeps it in `packages/native/pins/Bloom.pin` on `bloom`. With it every consumer
   is checked with the compiler, BloomUI and BloomSocial of that commit (built from source and cached by commit; `BLOOM_SDK_ROOT`
   points BloomUI and BloomSocial at it), not with the consumer's published toolchain. An SDK that adopts a new Bloom piece then
   passes as soon as Bloom's `main` has it, without waiting for a Bloom release and every consumer's toolchain bump. A consumer

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import path from 'node:path';
 import {
@@ -19,6 +20,10 @@ import {
   toolchainLag,
   validateConfig,
 } from './sdk-consumers.mjs';
+
+const read = (file) => readFileSync(path.resolve(import.meta.dirname, '../..', file), 'utf8');
+const hostApp = 'docs/auth/examples/oxy-host-app';
+const hostManifest = `${hostApp}/bloom.json`;
 
 const mention = {
   sdk: 'Allo',
@@ -69,7 +74,7 @@ test("paths land in the owner's tree: Mention's checkout and its oxy link", () =
       sub: 'packages/services',
     },
   );
-  assert.deepEqual(reach('oxy', 'packages/accounts/bloom/bloom.json', '../../core'), {
+  assert.deepEqual(reach('oxy', hostManifest, '../../../../packages/core'), {
     repo: 'oxy',
     sub: 'packages/core',
   });
@@ -134,20 +139,30 @@ test("the SDK's own app may be listed; it is stale once it no longer reads the S
   const config = {
     sdk: 'oxy',
     paths: ['packages/core'],
-    consumers: [
-      { repo: 'oxy', line: 'main', app: 'packages/accounts/bloom', pin: '-', platforms: ['web'] },
-    ],
+    consumers: [{ repo: 'oxy', line: 'main', app: hostApp, platforms: ['web'] }],
   };
   const reads = [
     {
       repo: 'oxy',
       line: '(this change)',
-      file: 'packages/accounts/bloom/bloom.json',
-      json: { dependencies: { OxyCore: { path: '../../core' } } },
+      file: hostManifest,
+      json: parseJsonc(read(hostManifest)),
     },
   ];
   assert.deepEqual(honesty(config, readersOf('oxy', reads)), { missing: [], stale: [] });
   assert.equal(honesty(config, []).stale.length, 1);
+});
+
+test('the Oxy inventory resolves its compiler pin and every local app in this checkout', () => {
+  const config = parseJsonc(read('consumers.json'));
+  assert.deepEqual(validateConfig(config, 'oxy'), []);
+  assert.match(read(config.bloomPin).trim(), /^[0-9a-f]{40}$/);
+  for (const { repo, app, line } of config.consumers) {
+    if (repo !== config.sdk) continue;
+    const file = `${app}/bloom.json`;
+    const readers = readersOf(config.sdk, [{ repo, line, file, json: parseJsonc(read(file)) }]);
+    assert.ok(readers.length > 0, `${file} must read the SDK by path`);
+  }
 });
 
 test('consumers.json is validated', () => {
@@ -169,7 +184,7 @@ test('consumers.json is validated', () => {
   const own = {
     sdk: 'oxy',
     paths: ['packages/core'],
-    consumers: [{ repo: 'oxy', line: 'main', app: 'packages/accounts/bloom', platforms: ['web'] }],
+    consumers: [{ repo: 'oxy', line: 'main', app: hostApp, platforms: ['web'] }],
   };
   assert.deepEqual(validateConfig(own, 'oxy'), []);
 });

@@ -2,23 +2,18 @@
   "$comment": "consumers lists apps compiling these paths from bloom.json. expoConsumers lists the active Expo clients whose Core and Services imports are checked against the packed JS declarations and runtime entry points.",
   "sdk": "oxy",
   "paths": ["packages/core", "packages/services"],
-  "bloomPin": "packages/accounts/bloom/pins/Bloom.pin",
+  "bloomPin": "tooling/bloom/pins/Bloom.pin",
   "expoConsumers": [
     { "repo": "Allo", "line": "main", "app": "packages/frontend" },
     { "repo": "Gemies", "line": "main", "app": "packages/app" },
     { "repo": "Inbox", "line": "main", "app": "packages/frontend" },
     { "repo": "Homiio", "line": "main", "app": "packages/frontend" },
+    { "repo": "Mention", "line": "main", "app": "packages/frontend" },
+    { "repo": "oxy", "line": "main", "app": "packages/accounts" },
     { "repo": "Syra", "line": "main", "app": "packages/frontend" },
     { "repo": "Syra", "line": "main", "app": "packages/studio" }
   ],
   "consumers": [
-    {
-      "repo": "Mention",
-      "line": "main",
-      "app": "packages/frontend",
-      "pin": "packages/frontend/pins/oxy.pin",
-      "platforms": ["web", "android"]
-    },
     {
       "repo": "Gemies",
       "line": "bloom",
@@ -40,12 +35,6 @@
       "pin": "packages/orbit/pins/oxy.pin",
       "platforms": ["web"],
       "pendingPlatforms": { "android": "https://github.com/OxyHQ/Peable/issues/370" }
-    },
-    {
-      "repo": "oxy",
-      "line": "main",
-      "app": "packages/accounts/bloom",
-      "platforms": ["web"]
     },
     {
       "repo": "Homiio",

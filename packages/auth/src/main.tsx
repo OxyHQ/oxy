@@ -91,7 +91,7 @@ function App() {
             />
             <Route
               path="/settings/sessions"
-              element={<ExternalRedirect url="https://accounts.oxy.so/sessions" />}
+              element={<ExternalRedirect url="https://accounts.oxy.so/security" />}
             />
 
             <Route path="*" element={<Navigate to="/login" replace />} />
