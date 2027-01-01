@@ -31,6 +31,7 @@ Personal accounts can track their access requests in Manage Account. The review 
 - `reviewClaim(claimId,{decision:'approved'|'rejected',evidenceReference})` requires fresh staff authority and independent review. Approval grants owner membership on the existing account ID atomically.
 - `curate(accountId,{changes?,status?:'active'|'inactive'|'suppressed',evidenceReference})` lets staff correct neutral facts or moderate visibility. It does not claim the account. Claimed factual edits remain with its managers.
 - `merge(sourceId,{targetAccountId,evidenceReference})` is staff-only and rejects a source with ownership/operating history or pending claims.
+- Without a staff session, an operator merges duplicates with `packages/api/src/scripts/merge-directory-organizations.ts --operator <user> --reason <text> <source>=<target>... [--confirm]`: the same `mergeOrganizations`, so every refusal above applies, with the operator (who must hold `accounts.moderate` on Oxy Accounts, ADR 0056) recorded as the reviewer and `--reason` as the evidence reference. Dry run by default: each pair runs through the service in a transaction that is rolled back. An account cannot be both a source and a target in one run.
 
 Evidence references must point to the private reviewed case or immutable source archive. They are absent from public organization responses. User-facing errors use the shared closed lower-snake-code schema. A missing entity is indistinguishable from a suppressed/private entity to public clients.
 
