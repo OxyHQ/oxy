@@ -42,12 +42,12 @@ name: CI build cache
 # One runner for ~2-4 minutes per merge; superseded by the next push to main.
 #
 # THE BLOOM COMPILER. `ci.yml`'s `bloom-packages` checks core and services with
-# a compiler built from OxyHQ/Bloom's `main`, restored by Bloom's commit
+# a compiler built from the pinned OxyHQ/Bloom commit, restored by Bloom's commit
 # (`bloomc-bin-<os>-<toolchain>-<sha>`, the key deploy-cloudflare.yml's
 # Accounts deploy also saves). The `bloom-compiler` job builds that commit's
 # compiler when no entry holds it (~3 minutes) and saves it under main's scope,
 # so pull requests and queue entries until Bloom's next merge skip cargo. It
-# builds Bloom's `main` from its own checkout, first-party source, with no
+# builds the pinned Bloom compiler from its own checkout, first-party source, with no
 # credentials; on a hit it builds nothing.
 on:
   push:
@@ -131,7 +131,7 @@ jobs:
             .
 
   bloom-compiler:
-    name: Build and save the Bloom compiler of Bloom's main
+    name: Build and save the pinned Bloom compiler
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -141,7 +141,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: OxyHQ/Bloom
-          ref: main
+          ref: 6459cbb7cd2482bd95f67c55e42700c294c4889e # Last compiler tree before the Expo restoration
           path: Bloom
           persist-credentials: false
       - name: Bloom's commit

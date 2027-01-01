@@ -377,7 +377,11 @@ export async function layout({ config, index, root, log = () => {} }) {
   const ensure = async (repo) => {
     if (laid.has(repo)) return;
     const pin = pinOf(repo);
-    const line = (repo === c.repo ? c.line : LINES[repo]) ?? 'main';
+    // Consumers with an explicit pin still decide their own compiler. A legacy consumer
+    // without one needs a source tree that contains the compiler.
+    const line =
+      (repo === c.repo ? c.line : LINES[repo]) ??
+      (repo === 'Bloom' ? '6459cbb7cd2482bd95f67c55e42700c294c4889e' : 'main');
     log(`${repo}: ${pin ? `${pin.file} (${pin.sha.slice(0, 12)})` : `${line}'s head`}`);
     const sha = await checkout(repo, pin?.sha ?? line, path.join(root, treeDir(repo)));
     laid.set(repo, { sha, from: pin ? `${c.repo}'s ${pin.file}` : `${line}'s head (no pin)` });
