@@ -605,10 +605,8 @@ const AvatarCropScreen: React.FC<AvatarCropScreenProps> = ({
     [panGesture, pinchGesture],
   );
 
-  // Deps list every shared value the mapper reads so it re-runs on web (RN-Web
-  // has no worklets plugin — a mapper omitting its driver SVs freezes at the
-  // first frame, which would leave the button-driven zoom stuck). Native
-  // auto-tracks and ignores the extra deps, so this is safe cross-platform.
+  // Web without the Worklets plugin needs the shared values to keep button
+  // zoom and the entrance spring updating. Native tracks the worklet closure.
   const imageAnimatedStyle = useAnimatedStyle(
     () => ({
       transform: [
@@ -617,16 +615,14 @@ const AvatarCropScreen: React.FC<AvatarCropScreenProps> = ({
         { scale: scale.value },
       ],
     }),
-    [translateX, translateY, scale],
+    Platform.OS === 'web' ? [translateX, translateY, scale] : undefined,
   );
 
-  // `[entrance]` in deps so the ref-callback-driven entrance spring ticks on
-  // RN-Web (no worklets plugin); native auto-tracks and ignores the extra dep.
   const cropFrameAnimatedStyle = useAnimatedStyle(
     () => ({
       transform: [{ scale: entrance.value }],
     }),
-    [entrance],
+    Platform.OS === 'web' ? [entrance] : undefined,
   );
 
   const gridAnimatedStyle = useAnimatedStyle(() => ({

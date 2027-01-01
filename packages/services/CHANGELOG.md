@@ -1,5 +1,13 @@
 # Changelog
 
+## 18.0.2
+
+- The account switcher and avatar cropper let Reanimated track shared values on native
+  platforms. Web keeps explicit dependencies so zoom and entrance animations update
+  when the Worklets plugin is absent.
+- Services supports a shared copy of `@oxy.so/contracts` from 7.31.0 onwards within
+  version 7. The Gemies labels for Oxy One in Contracts ship in 7.31.1.
+
 ## 18.0.1
 
 - **Oxy One lists Gemies, not Alia, in its bundled products.** The plans screen names the assistant app's subscription "Gemies" and its tier benefits "Gemies Go", "Gemies Pro", "Gemies Max" and "Gemies Ultra" (`oneAppName("alia")`, `onePersonalAppBenefits`), as `@oxy.so/contracts` 7.31.1 now labels them. Display text only: the app id `alia`, the tiers and every billing identifier are unchanged.
