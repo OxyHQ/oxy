@@ -290,6 +290,32 @@ test("the QR alone shows the request with no other route, and a failed request l
   #expect(await account.phase == OxyAccountPhase.signedOut)
 }
 
+test("the QR is the screens' that show it: one asks, one that goes leaves it to another, and the last one ends it") {
+  let wire = Wire([
+    "/auth/session/create": [reply(201, CREATED), reply(201, CREATED)],
+  ])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport)
+  account.qrPollMs = 60000.0
+  await account.start()
+  await account.showQR()
+  // Busy from the call, so the screen draws the code's place, never a failure, until the request answers.
+  #expect(await account.pending == true)
+  var waited = 0
+  while await account.qr == none && waited < 200 {
+    try? await sleep(for: .milliseconds(5))
+    waited += 1
+  }
+  #expect(await account.qr?.authorizeCode == "ABCD-1234")
+  #expect(await account.pending == false)
+  await account.showQR()
+  await account.hideQR()
+  #expect(await account.qr?.authorizeCode == "ABCD-1234")
+  #expect(wire.sent.filter { s in s == "POST /auth/session/create" }.count == 1)
+  await account.hideQR()
+  #expect(await account.qr == none)
+}
+
 test("the account center opens on a screen, goes into another, comes back, and closes from its first one") {
   let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
   #expect(await account.screens.isEmpty)

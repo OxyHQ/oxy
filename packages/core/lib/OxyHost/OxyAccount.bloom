@@ -163,6 +163,8 @@ public final class OxyAccount {
   var listening = false
   var qrAttempt: Int = 0
   var qrTask: Task<Bool>? = none
+  /// How many screens show the QR now (`showQR`, `hideQR`).
+  var qrScreens: Int = 0
   /// How often the QR's request is polled (`OXY_QR_POLL_MS`).
   public var qrPollMs: Double = OXY_QR_POLL_MS
   /// The waits between asks while the server cannot be reached (`BOOT_RETRY_BACKOFF_MS`).
@@ -537,32 +539,29 @@ public final class OxyAccount {
       _ = self.backend.openBridge(redirectUri: self.redirectUri)
     }
     self.pending = true
+    // Reset however the call ends: a cancelled caller (a view that left) does not leave the account busy.
+    defer { self.pending = false }
     self.error = none
     self.commonsMissing = false
     self.cancelSignIn()
     if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
       await self.signedIn(activate: false)
-      self.pending = false
       return
     }
     do {
       if try await self.backend.signInWithOxy() {
         await self.signedIn()
-        self.pending = false
         return
       }
       self.commonsMissing = true
     } catch let failure as SignInFailure {
       self.error = failure
-      self.pending = false
       return
     } catch {
       self.error = signInFailure(none, 0)
-      self.pending = false
       return
     }
     await self.startQR()
-    self.pending = false
   }
 
   /// The QR alone, with no other route (`startInlineQr`): the request the account dialog's split card shows
@@ -572,10 +571,36 @@ public final class OxyAccount {
       return
     }
     self.pending = true
+    defer { self.pending = false }
     self.error = none
     self.cancelSignIn()
     await self.startQR()
-    self.pending = false
+  }
+
+  /// A screen shows the QR (the device sign-in): the account's one request is the screens', asked for by the first, kept while
+  /// any shows it, ended by the last (`hideQR`). It runs in the account's own task, so a screen that goes while it is asked
+  /// for does not end it for another, and it is busy (`pending`) from this call, so no screen reads a failure before it.
+  /// A view pairs them in its task: `account.showQR(); defer { account.hideQR() }; await Task.cancellation`.
+  public func showQR() {
+    self.qrScreens += 1
+    if self.qr != none || self.pending {
+      return
+    }
+    self.pending = true
+    self.error = none
+    self.cancelSignIn()
+    _ = Task.run { _ in
+      defer { self.pending = false }
+      await self.startQR()
+    }
+  }
+
+  /// A screen that showed the QR went (`showQR`): with the last one, the request ends.
+  public func hideQR() {
+    self.qrScreens = max(0, self.qrScreens - 1)
+    if self.qrScreens == 0 {
+      self.cancelSignIn()
+    }
   }
 
   /// Ends a QR waiting for approval (the person chose another way, or closed the sheet).
@@ -778,6 +803,7 @@ public final class OxyAccount {
       return
     }
     self.pending = true
+    defer { self.pending = false }
     self.error = none
     self.cancelSignIn()
     let leaving = self.session.userId
@@ -799,7 +825,6 @@ public final class OxyAccount {
     } else if self.directory != none {
       await self.refreshDirectory()
     }
-    self.pending = false
   }
 
   /// Opens the account center on `name` (`showBottomSheet(name)`): a stack of that screen alone; `fromMenu` when the account menu
