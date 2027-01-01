@@ -117,12 +117,20 @@ export interface DeletionPlan {
 export interface DeletionPolicy {
   allowKey?: boolean;
   allowEmail?: boolean;
+  /**
+   * Provider connections the caller will settle BEFORE it deletes — the ids it
+   * answers for an account are not holds in this plan (moderation resolves
+   * connections stuck in custody reconciliation:
+   * `moderation-delete-accounts.ts`). The deletion itself re-checks the holds,
+   * so a connection that is not actually settled by then still refuses it.
+   */
+  settlesProviderConnections?: (accountId: string) => Promise<readonly string[]>;
 }
 
 /** Resolve and check every identifier. Reads only. */
 export async function planAccountDeletions(
   identifiers: readonly string[],
-  { allowKey = false, allowEmail = false }: DeletionPolicy = {},
+  { allowKey = false, allowEmail = false, settlesProviderConnections }: DeletionPolicy = {},
 ): Promise<DeletionPlan> {
   const planned: PlannedDeletion[] = [];
   const refused: RefusedDeletion[] = [];
@@ -166,8 +174,14 @@ export async function planAccountDeletions(
     }
 
     const holds = await describeAccountFinancialHolds(account.id);
+    const settled = new Set(await (settlesProviderConnections?.(account.id) ?? []));
+    const remainingConnections = holds.liveProviderConnections.filter((id) => !settled.has(id));
     try {
-      assertAccountDeletable(holds);
+      assertAccountDeletable({
+        ...holds,
+        liveProviderConnections: remainingConnections,
+        hasLiveProviderConnection: remainingConnections.length > 0,
+      });
     } catch (error) {
       refused.push({ identifier, reason: error instanceof Error ? error.message : String(error) });
       continue;

@@ -32,6 +32,7 @@ import {
   type ProviderCredentialCustodyStateValue,
   type ProviderConnectionStatusValue,
 } from '../../db/schema/inferenceProviderConnections';
+import { inferenceProviderCredentialOperations } from '../../db/schema/inferenceProviderCredentialOperations';
 import { inferenceProviders } from '../../db/schema/inferenceProviders';
 import { priceVersions, priceVersionUnitPrices } from '../../db/schema/priceVersions';
 import { transactions } from '../../db/schema/transactions';
@@ -370,6 +371,92 @@ describe('a BYOK connection whose credential is still in the secret store', () =
     expect(holds.retainedRecords.map((record) => record.table)).toContain(
       'inference_provider_connections',
     );
+  });
+
+  describe('a create that never reached custody', () => {
+    /** A `create` with no handle, in the state an unanswered Kaana request leaves it in. */
+    async function seedUnconfirmedCreate(
+      accountId: string,
+      operationState: 'reconciliation' | 'abandoned',
+    ): Promise<string> {
+      const tag = randomUUID().replace(/-/g, '').slice(0, 10);
+      const provider = `prv${tag}`;
+      await getDb().insert(inferenceProviders).values({
+        slug: provider,
+        displayName: 'Holds Fixture Provider',
+        kind: 'customer_byok',
+        retainsPayloads: false,
+        retentionDays: 0,
+        trainsOnCustomerData: false,
+        zeroDataRetentionAvailable: true,
+      });
+      const id = uuidv7();
+      await getDb().insert(inferenceProviderConnections).values({
+        id,
+        provider,
+        ownerAccountId: accountId,
+        scopeKind: 'account',
+        environment: 'production',
+        status: 'revoked',
+        custodyState: 'reconcile',
+        validationState: 'unvalidated',
+      });
+      await getDb().insert(inferenceProviderCredentialOperations).values({
+        id: uuidv7(),
+        connectionId: id,
+        action: 'create',
+        provider,
+        ownerAccountId: accountId,
+        environment: 'production',
+        operationActor: 'platform',
+        state: operationState,
+      });
+      return id;
+    }
+
+    it('still holds while its operation is unresolved', async () => {
+      const accountId = await seedAccount();
+      const connectionId = await seedUnconfirmedCreate(accountId, 'reconciliation');
+
+      const holds = await describeAccountFinancialHolds(accountId);
+      expect(holds.liveProviderConnections).toEqual([connectionId]);
+    });
+
+    it('is not a hold once an operator abandoned it, and the closure fence agrees', async () => {
+      const accountId = await seedAccount();
+      await seedUnconfirmedCreate(accountId, 'abandoned');
+
+      const holds = await describeAccountFinancialHolds(accountId);
+      expect(holds.hasLiveProviderConnection).toBe(false);
+      await archiveAccountForRetention(accountId);
+      const [archived] = await getDb()
+        .select({ status: users.accountStatus })
+        .from(users)
+        .where(eq(users.id, accountId));
+      expect(archived.status).toBe('archived');
+    });
+
+    it('holds when the connection carries a handle, whatever its operation says', async () => {
+      const accountId = await seedAccount();
+      const connectionId = await seedProviderConnection(accountId, 'revoked', 'reconcile');
+      const [connection] = await getDb()
+        .select()
+        .from(inferenceProviderConnections)
+        .where(eq(inferenceProviderConnections.id, connectionId));
+      await getDb().insert(inferenceProviderCredentialOperations).values({
+        id: uuidv7(),
+        connectionId,
+        action: 'create',
+        provider: connection.provider,
+        ownerAccountId: accountId,
+        environment: 'production',
+        operationActor: 'platform',
+        state: 'abandoned',
+      });
+
+      const holds = await describeAccountFinancialHolds(accountId);
+      expect(holds.liveProviderConnections).toEqual([connectionId]);
+    });
   });
 
   it('refuses archival until custody is revoked, then establishes the archive fence', async () => {
