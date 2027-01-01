@@ -403,6 +403,7 @@ This replaces the race, repository by repository. It is the design approved on 2
 
 **What stays:**
 - the hosted `X-rescue` of each heavy job: the same display name, strategy and steps, run when `X` failed on Seldon;
+- the same for the two light jobs that fetch from github.com (`guards-rescue`, `api-coverage-rescue`, from 2027-01-01): the light pool lost its route to github.com (`EHOSTUNREACH`, `Failed to connect to github.com port 443`) at checkout, Setup Bun and the artifact download and upload in queue runs 53134722735, 53137405805 and 53140189095, and each one ejected a reviewed pull request from the merge queue. A genuine failure fails the rescue too, and `CI complete` still fails. `CI complete` and `scope` have no rescue;
 - the hosted `CI complete`.
 
 **The rescue's condition** reads where `X` ran from `X`'s own output `lane`, written by its first step from `runner.environment`. It does not read the variable, which may have changed since `X` was queued. Every shard of a matrix is routed at once, so any shard's `lane` speaks for all of them. If `X` failed before its first step, the output is empty and the variable decides.
