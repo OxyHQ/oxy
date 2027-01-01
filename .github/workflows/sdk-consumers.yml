@@ -11,7 +11,7 @@ name: SDK consumers
 # the consumer at the head of its line, each repository it reads by path at the consumer's pin of it (its line's head where it has
 # none yet), and this SDK at this change in place of its pin. It then runs the consumer's `bloom check --platform <platforms>` and
 # `bloom test` with the compiler the consumer uses: its published toolchain (Mention's `packages/frontend/toolchain`), else one built
-# from the Bloom commit its `bloom.pin` or `pins/Bloom.pin` names (Bloom's `main` where it has none), cached by commit. An SDK whose
+# from the Bloom commit its `bloom.pin` or `pins/Bloom.pin` names (the final compiler commit where it has none), cached by commit. An SDK whose
 # consumers.json names its `bloomPin` is checked instead with the compiler, BloomUI and BloomSocial of the Bloom commit that pin
 # names, built from source, for every consumer: an SDK that uses a new Bloom piece passes before a Bloom release carries it, and a
 # consumer whose toolchain lacks that Bloom gets a warning (its pin bump of the SDK, dep-pin.yml, moves its toolchain with it). Every

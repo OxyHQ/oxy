@@ -1788,7 +1788,7 @@ jobs:
   # packages-platform's services checks use the npm compiler), so it merged green
   # and every Mention pull request then failed its Android Kotlin compile.
   #
-  # The tree is the owner's: oxy beside OxyHQ/Bloom's `main`, so services'
+  # The tree is the owner's: oxy beside the pinned OxyHQ/Bloom commit, so services'
   # `bloom.json` finds BloomUI at `../../../Bloom/ui`. The compiler is built from
   # that Bloom commit (~3 minutes hosted) unless ci-build-cache.yml or
   # deploy-cloudflare.yml already saved it under main's scope, by Bloom's commit.
@@ -1818,7 +1818,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: OxyHQ/Bloom
-          ref: main
+          ref: 6459cbb7cd2482bd95f67c55e42700c294c4889e # Last compiler tree before the Expo restoration
           path: Bloom
           persist-credentials: false
       - name: The Bloom commit checked against
@@ -1827,7 +1827,7 @@ jobs:
           set -euo pipefail
           bloom_sha="$(git -C Bloom rev-parse HEAD)"
           echo "bloom=$bloom_sha" >>"$GITHUB_OUTPUT"
-          echo "OxyHQ/Bloom main: \`$bloom_sha\`" >>"$GITHUB_STEP_SUMMARY"
+          echo "OxyHQ/Bloom (pinned): \`$bloom_sha\`" >>"$GITHUB_STEP_SUMMARY"
       - name: Restore the compiler of this Bloom commit
         id: bloom-bin
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
