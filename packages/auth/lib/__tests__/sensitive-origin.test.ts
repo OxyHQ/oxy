@@ -76,8 +76,13 @@ describe('auth.oxy.so is a sensitive origin', () => {
   test('answers its own root in place: no client-side redirect to another origin', () => {
     const main = readFileSync(join(root, 'src/main.tsx'), 'utf8');
     // `/settings` and `/settings/sessions` moved to accounts.oxy.so for good; the root never leaves.
-    const redirects = [...main.matchAll(/<Route\s+path="([^"]+)"\s+element=\{<ExternalRedirect/g)];
-    expect(redirects.map((match) => match[1])).toEqual(['/settings', '/settings/sessions']);
+    const redirects = main.matchAll(
+      /<Route\s+path="([^"]+)"\s+element=\{<ExternalRedirect\s+url="([^"]+)"/g,
+    );
+    expect(Array.from(redirects, ([, path, url]) => [path, url])).toEqual([
+      ['/settings', 'https://accounts.oxy.so/security'],
+      ['/settings/sessions', 'https://accounts.oxy.so/security'],
+    ]);
     expect(main).toContain('<Route index element={<LoginPage />} />');
   });
 
