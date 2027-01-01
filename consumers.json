@@ -8,17 +8,11 @@
     { "repo": "Gemies", "line": "main", "app": "packages/app" },
     { "repo": "Inbox", "line": "main", "app": "packages/frontend" },
     { "repo": "Homiio", "line": "main", "app": "packages/frontend" },
+    { "repo": "Mention", "line": "main", "app": "packages/frontend" },
     { "repo": "Syra", "line": "main", "app": "packages/frontend" },
     { "repo": "Syra", "line": "main", "app": "packages/studio" }
   ],
   "consumers": [
-    {
-      "repo": "Mention",
-      "line": "main",
-      "app": "packages/frontend",
-      "pin": "packages/frontend/pins/oxy.pin",
-      "platforms": ["web", "android"]
-    },
     {
       "repo": "Gemies",
       "line": "bloom",
