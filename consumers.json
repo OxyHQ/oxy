@@ -1,18 +1,17 @@
 {
-  "$comment": "The apps that read oxy by path (bloom.json's \"path\"), checked on every pull request that changes what they compile of it: .github/workflows/sdk-consumers-check.yml, docs/engineering/build-and-deploy.md#the-sdk-consumer-guard. An app that starts reading oxy by path is added here, or its own CI fails (sdk-listed.yml) and this guard warns.",
+  "$comment": "consumers lists apps compiling these paths from bloom.json. expoConsumers lists the active Expo clients whose Core and Services imports are checked against the packed JS declarations and runtime entry points.",
   "sdk": "oxy",
   "paths": ["packages/core", "packages/services"],
   "bloomPin": "packages/accounts/bloom/pins/Bloom.pin",
+  "expoConsumers": [
+    { "repo": "Allo", "line": "main", "app": "packages/frontend" },
+    { "repo": "Gemies", "line": "main", "app": "packages/app" },
+    { "repo": "Inbox", "line": "main", "app": "packages/frontend" },
+    { "repo": "Homiio", "line": "main", "app": "packages/frontend" }
+  ],
   "consumers": [
     {
       "repo": "Mention",
-      "line": "main",
-      "app": "packages/frontend",
-      "pin": "packages/frontend/pins/oxy.pin",
-      "platforms": ["web", "android"]
-    },
-    {
-      "repo": "Allo",
       "line": "main",
       "app": "packages/frontend",
       "pin": "packages/frontend/pins/oxy.pin",

@@ -283,10 +283,15 @@ With [the SDK pins](#the-sdk-pins) an SDK change no longer breaks an app's `main
 pin-bump pull request after the SDK change merged. The guard moves that check onto the SDK's own pull request, as Bloom's `apps`
 job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
 
-- **`consumers.json`, at the SDK repository's root, lists every app that reads it by path:** `repo`, `line` (branch), `app`
-  (the folder of its `bloom.json`), `pin` (its pin of this SDK, which may not exist yet) and `platforms`. `paths` lists what the apps compile of the SDK. Callers today: oxy (`packages/core`,
-  `packages/services`: Mention, Allo, Gemies' native app, Inbox, Peable's Orbit and oxy's own accounts app), Allo (its SDK and
-  engine: Mention), Gemies on `bloom` (its SDK: Mention, oxy's accounts) and Clarity (its SDK: Mention).
+- In `consumers.json`, `expoConsumers` lists the Expo apps on their public default branches. The Services
+  build in `packages-apps` checks their static Core and Services imports and re-exports against this build's
+  declarations and runtime entry points. It reads only package manifests and source files. A consumer's
+  scripts never run in this job. To reproduce the check, build Core and Services, then run
+  `node .github/scripts/expo-consumers.mjs`. When an app migrates, move its entry for that branch from
+  `consumers` to `expoConsumers` and keep any other branch that still compiles a Bloom package.
+- The `consumers` list tracks apps that compile the SDK by path. Each row names the repository (`repo`),
+  branch (`line`), folder of its `bloom.json` (`app`), SDK pin (`pin`, if applicable) and `platforms`.
+  The top-level `paths` list identifies the SDK files those apps compile.
 - **`.github/workflows/sdk-consumers.yml` (this repo) is the reusable workflow.** The SDK calls it from its own
   `.github/workflows/sdk-consumers.yml` on `pull_request` (and `merge_group` where its base has a queue; oxy's caller is
   `sdk-consumers-check.yml`). One job per consumer lays out the owner's tree (Mention at `Mention/.worktrees/app` with its `oxy`

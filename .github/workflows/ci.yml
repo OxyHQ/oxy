@@ -1590,6 +1590,10 @@ jobs:
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
         run: bun run build
         working-directory: ./packages/services
+      - name: 'Services Tests: validate the Expo consumers of this build'
+        run: |
+          node --test .github/scripts/expo-consumers.test.mjs
+          node .github/scripts/expo-consumers.mjs
       - name: 'Services Tests: test'
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
         run: bun run test
