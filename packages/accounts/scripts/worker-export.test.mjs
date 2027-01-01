@@ -5,8 +5,9 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cspSourcesFor, extractInlineScripts, inlineScriptCspHash } from '@oxy.so/core/server';
 import worker from '../web/entry.mjs';
 
@@ -27,6 +28,22 @@ const pages = [
   'storage',
 ];
 const identity = ['/login', '/authorize', '/device', '/email-signin', '/mcp/link', '/bridge'];
+
+// The isolated linker can leave Gemies' TypeScript sources outside the app's
+// peer lookup path. Only tsc needs the hint. Verify it against the entry Expo
+// resolves from Accounts' installed Services package, including after upgrades.
+test('the Gemies peer for typechecking matches the installed React Native client', () => {
+  const root = resolve(import.meta.dirname, '..');
+  const config = JSON.parse(readFileSync(resolve(root, 'tsconfig.check.json'), 'utf8'));
+  const manifest = fileURLToPath(import.meta.resolve('@oxy.so/services/package.json'));
+  const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+  const entry = pkg.exports['./ui/client']['react-native'];
+  const paths = config.compilerOptions.paths['@oxy.so/services/ui/client'];
+  assert.deepEqual(
+    paths.map((path) => realpathSync(resolve(root, path))),
+    [realpathSync(resolve(dirname(manifest), entry))],
+  );
+});
 
 async function get(path, method = 'GET', fixture) {
   const files = [];

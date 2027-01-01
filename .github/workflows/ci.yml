@@ -1680,7 +1680,7 @@ jobs:
           EXPO_NO_TELEMETRY: '1'
           EXPO_OFFLINE: '1'
         run: |
-          bunx --no-install tsc --noEmit
+          bun run typecheck
           bun run build
 
       # Console developer portal (Vitest — Vite + RN Web)

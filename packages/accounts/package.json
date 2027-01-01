@@ -6,6 +6,7 @@
     "start": "RCT_METRO_PORT=8102 expo start",
     "build": "node scripts/export-web.js && bun run build:identity && bun scripts/build-policy.ts && bun run test:web-export",
     "build:identity": "tsc --noEmit -p web/identity/tsconfig.json && node scripts/build-identity.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test:web-export": "node --test scripts/worker-export.test.mjs",
     "web": "RCT_METRO_PORT=8102 expo start --web",
     "android": "RCT_METRO_PORT=8102 expo run:android",
