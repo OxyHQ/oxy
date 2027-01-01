@@ -41,7 +41,7 @@ jobs:
       race: ${{ steps.race.outputs.race }}
     steps:
       - id: race
-        uses: OxyHQ/oxy/.github/actions/seldon-race@d4bf4a34eed47cdae0bff7fc3bb8304794de5347 # main
+        uses: OxyHQ/oxy/.github/actions/seldon-race@bc1c5ed666557472bf6bcce5e5141685735a21d4 # main
         with:
           mode: start
           delay: ${{ inputs.delay }}
