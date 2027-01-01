@@ -150,13 +150,13 @@ jobs:
         if: inputs.bloom-toolchain != '' || inputs.repo != 'Bloom'
         with:
           bun-version-file: app/package.json
-      # Bloom's main with its history (no blobs but the fragments read): for Bloom's own pin the range since it; for another
+      # The last compiler commit with its history (no blobs but the fragments read): for Bloom's own pin the range since it; for another
       # repository's, the first Bloom release carrying the Bloom that repository is written against (dep-pin.mjs).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.pin-file != ''
         with:
           repository: OxyHQ/Bloom
-          ref: main
+          ref: 6459cbb7cd2482bd95f67c55e42700c294c4889e # Last compiler tree before the Expo restoration
           path: bloom
           fetch-depth: 0
           filter: blob:none
