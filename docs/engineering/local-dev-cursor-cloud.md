@@ -3,7 +3,7 @@
 > Moved out of `AGENTS.md` unchanged.
 
 
-Local dev is a **Bun workspace monorepo** (`bun@1.4.3`, on `PATH` via `/usr/local/bin/bun`). The startup update script runs only `bun install`. Everything below is not auto-run — do it per session as needed. Standard build/dev/test commands live in the root `README.md`, root `package.json` scripts, and the "Commands" section above; only the non-obvious local caveats are captured here.
+Local dev is a **Bun workspace monorepo** (`bun@1.4.5`, on `PATH` via `/usr/local/bin/bun`). The startup update script runs only `bun install`. Everything below is not auto-run — do it per session as needed. Standard build/dev/test commands live in the root `README.md`, root `package.json` scripts, and the "Commands" section above; only the non-obvious local caveats are captured here.
 
 **Local infra (not auto-started):**
 - **PostgreSQL (required for API + tests)** — start with `docker compose -f docker-compose.dev.yml up -d postgres` (or any local Postgres on `127.0.0.1:5432`). API tests create a throwaway database on every `bun run test` via `jest.globalSetup.ts` and need `TEST_DATABASE_URL` or `DATABASE_URL` pointing at it. Verify with `pg_isready -h 127.0.0.1 -p 5432`. A run stopped by SIGINT/SIGTERM/SIGHUP drops its databases on the way out; one killed outright is dropped by the next run against the same server: each carries an `oxy-jest owner=<host>/<pid>` comment and is owned through a session-level advisory lock its process holds, and only a labelled database whose lock is free is reaped (a pid cannot tell, since hostnames repeat across containers and WSL2 distros). An `oxy_test_*` database without that comment predates it and is never dropped automatically.

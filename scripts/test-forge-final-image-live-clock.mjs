@@ -7,7 +7,12 @@ import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { fixture, head, zip } from './forge-final-image-test-fixture.mjs';
-import { PINS_PATH, readZip, sha256 } from './forge-remediation-proof-proposal.mjs';
+import {
+  PINS_PATH,
+  readZip,
+  sha256,
+  TRUSTED_BUN_VERSION,
+} from './forge-remediation-proof-proposal.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = readFileSync(join(root, 'scripts/forge-final-image-collector.mjs'), 'utf8');
 const start = Date.parse('2026-10-02T12:00:00.000Z');
@@ -236,7 +241,7 @@ assertions++;
     git(origin, 'commit', '-qm', 'base');
     const base = git(origin, 'rev-parse', 'HEAD');
     git(origin, 'checkout', '-b', 'candidate');
-    put('package.json', JSON.stringify({ packageManager: 'bun@1.4.3' }));
+    put('package.json', JSON.stringify({ packageManager: `bun@${TRUSTED_BUN_VERSION}` }));
     put('patches/node-forge@1.4.0.patch', 'synthetic patch');
     put('bun.lock', 'synthetic lock');
     put('docs/security/forge-candidate/candidate-hashes.json', '{}');
@@ -341,7 +346,7 @@ assertions++;
           else throw new Error('Unexpected candidate fixture GET ' + path);
           return Buffer.from(JSON.stringify(value));
         }
-        if (args.join(' ') === '--version') return Buffer.from('1.4.3\n');
+        if (args.join(' ') === '--version') return Buffer.from(`${TRUSTED_BUN_VERSION}\n`);
         if (args.join(' ') === 'audit --json') return Buffer.from('{}');
         throw new Error('Unexpected candidate fixture command ' + program);
       };

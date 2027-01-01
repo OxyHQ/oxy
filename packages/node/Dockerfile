@@ -17,7 +17,7 @@
 ## subset (contracts + protocol + telemetry + core + node only), built from
 ## source on node:24-alpine + bun.
 ##
-## The node RUNS on Bun: the production stage is oven/bun:1.4.3-alpine and the
+## The node RUNS on Bun: the production stage is oven/bun:1.4.5-alpine and the
 ## store is Bun's built-in `bun:sqlite`, so no stage compiles a native addon
 ## (better-sqlite3 needed python3/make/g++ in both). Rolling back to Node is
 ## reverting the change that made this switch: it moved the store, this image
@@ -32,7 +32,7 @@
 # One platform-specific, digest-pinned Bun binary, as in the api Dockerfile.
 # `npm install -g bun` was unpinned and pulled the npm wrapper with every
 # @oven platform binary.
-FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373 AS bun-bin
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun-bin
 
 FROM node:24-alpine AS builder
 
@@ -46,6 +46,8 @@ WORKDIR /app
 # deterministically from the package.json versions). Mirrors the api Dockerfile.
 COPY package.json ./
 COPY vendor/expo-native/oxy.so-expo-cli-native-58.1.19+oxy.native.1.tgz vendor/expo-native/oxy.so-expo-code-signing-native-0.1.2.tgz ./vendor/expo-native/
+# bun-version-check: the Bun above against package.json `packageManager`, oxy's one pin.
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }'
 RUN node -e "const p=require('./package.json'); const catalog=p.workspaces?.catalog; const packages=['packages/contracts','packages/protocol','packages/telemetry','packages/core','packages/node']; p.workspaces=catalog?{packages,catalog}:packages; delete p.patchedDependencies; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));"
 
 # package.json files first for dependency resolution caching
@@ -76,7 +78,7 @@ RUN cd packages/node && bunx tsc
 # ── Production image: Bun ─────────────────────────────────────────
 # The same digest-pinned Bun as the builder's binary. Alpine (musl), like the
 # builder; nothing installed here is native. curl serves the HEALTHCHECK.
-FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
 
 RUN apk add --no-cache curl
 
@@ -84,6 +86,8 @@ WORKDIR /app
 
 COPY package.json ./
 COPY vendor/expo-native/oxy.so-expo-cli-native-58.1.19+oxy.native.1.tgz vendor/expo-native/oxy.so-expo-code-signing-native-0.1.2.tgz ./vendor/expo-native/
+# bun-version-check
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }'
 RUN bun -e "const p=require('./package.json'); const catalog=p.workspaces?.catalog; const packages=['packages/contracts','packages/protocol','packages/telemetry','packages/core','packages/node']; p.workspaces=catalog?{packages,catalog}:packages; delete p.patchedDependencies; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));"
 COPY packages/node/package.json packages/node/
 COPY packages/core/package.json packages/core/
