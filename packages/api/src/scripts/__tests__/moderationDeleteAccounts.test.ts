@@ -501,6 +501,125 @@ describe('runModerationDeletions --resolve-provider-connections', () => {
     });
   });
 
+  describe('an account that owns applications AND holds stuck connections', () => {
+    /** The owner of an application, with a stuck create at account scope and another at the application's. */
+    async function ownerOfAppWithStuckCreates(kaana: FakeKaana) {
+      const { owner, connectionId } = await ownerWithStuckCreate(kaana);
+      const appId = await application(owner.id, { name: 'stuck byok app' });
+      const [accountScoped] = await getDb()
+        .select({ provider: inferenceProviderConnections.provider })
+        .from(inferenceProviderConnections)
+        .where(eq(inferenceProviderConnections.id, connectionId));
+      kaana.failCreate = 'before-kaana';
+      const created = await createProviderConnection(
+        {
+          provider: accountScoped.provider,
+          ownerAccountId: owner.id,
+          scopeKind: 'application',
+          applicationId: appId,
+          environment: 'production',
+          secret: new ProviderCredentialValue('customer-provider-key'),
+          acknowledgeProviderTerms: false,
+          actor: { kind: 'user', userId: owner.id },
+        },
+        kaana,
+      );
+      kaana.failCreate = undefined;
+      if (created.status !== 'custody-reconcile') throw new Error('fixture did not get stuck');
+      await getDb()
+        .update(inferenceProviderCredentialOperations)
+        .set({ updatedAt: new Date(Date.now() - STUCK_OPERATION_MIN_QUIET_MS - 60_000) })
+        .where(eq(inferenceProviderCredentialOperations.connectionId, created.connectionId));
+      return { owner, appId, connectionIds: [connectionId, created.connectionId] };
+    }
+
+    const run = (
+      operator: string,
+      target: string,
+      flags: { applications: boolean; connections: boolean; confirm: boolean },
+      kaana: FakeKaana,
+    ) =>
+      runModerationDeletions(
+        {
+          identifiers: [target],
+          operator,
+          reason,
+          confirm: flags.confirm,
+          withApplications: flags.applications,
+          ...(flags.connections && { resolveProviderConnections: true }),
+        },
+        kaana,
+      );
+
+    it('needs both flags: either one alone still refuses it, and nothing changes', async () => {
+      const operator = await account();
+      const kaana = new FakeKaana();
+      const { owner, appId } = await ownerOfAppWithStuckCreates(kaana);
+      keyHolders(new Set([operator.id]));
+
+      const onlyConnections = await run(
+        operator.id,
+        owner.id,
+        { applications: false, confirm: true, connections: true },
+        kaana,
+      );
+      expect(onlyConnections.plan.refused).toEqual([
+        { identifier: owner.id, reason: expect.stringMatching(/^owns an application/) },
+      ]);
+      const onlyApplications = await run(
+        operator.id,
+        owner.id,
+        { applications: true, confirm: true, connections: false },
+        kaana,
+      );
+      expect(onlyApplications.plan.refused).toEqual([
+        { identifier: owner.id, reason: expect.stringMatching(/still holds provider credentials/) },
+      ]);
+      expect(await exists([owner.id])).toEqual([owner.id]);
+      expect(await applicationStatus(appId)).toBe('active');
+    });
+
+    it('dry-runs both, then closes every stuck create and deletes the applications with the account', async () => {
+      const operator = await account();
+      const kaana = new FakeKaana();
+      const { owner, appId, connectionIds } = await ownerOfAppWithStuckCreates(kaana);
+      keyHolders(new Set([operator.id]));
+      const both = { applications: true, connections: true };
+
+      const dry = await run(operator.id, owner.id, { ...both, confirm: false }, kaana);
+      expect(dry.plan.refused).toEqual([]);
+      expect(dry.plan.applications[owner.id]).toEqual([expect.objectContaining({ id: appId })]);
+      expect(dry.providerConnections[owner.id].map((entry) => entry.preview)).toEqual([
+        'would-abandon',
+        'would-abandon',
+      ]);
+      expect(await applicationStatus(appId)).toBe('active');
+
+      const report = await run(operator.id, owner.id, { ...both, confirm: true }, kaana);
+
+      expect(report.aborted).toBeUndefined();
+      expect(report.results).toEqual([
+        expect.objectContaining({
+          id: owner.id,
+          resolvedProviderConnections: expect.arrayContaining(
+            connectionIds.map((connectionId) => ({ connectionId, result: 'abandoned' })),
+          ),
+        }),
+      ]);
+      expect(await applicationStatus(appId)).toBe('deleted');
+      const [archived] = await getDb()
+        .select({ accountStatus: users.accountStatus })
+        .from(users)
+        .where(eq(users.id, owner.id));
+      expect(archived.accountStatus).toBe('archived');
+      const events = await getDb()
+        .select({ connectionId: inferenceProviderConnectionAuditEvents.connectionId })
+        .from(inferenceProviderConnectionAuditEvents)
+        .where(eq(inferenceProviderConnectionAuditEvents.ownerAccountId, owner.id));
+      expect(events.map((event) => event.connectionId).sort()).toEqual([...connectionIds].sort());
+    });
+  });
+
   it('never touches a ready connection: the owner must revoke it, flag or not', async () => {
     const operator = await account();
     const kaana = new FakeKaana();
