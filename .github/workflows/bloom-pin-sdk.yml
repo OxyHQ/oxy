@@ -1,0 +1,34 @@
+name: Bloom pin (SDK consumers)
+
+# The path consumers of Core and Services still use this compiler. Keep the
+# pin named by consumers.json up to date through the existing bump PR.
+
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_run:
+    workflows: [CI/CD Pipeline]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  bump:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
+    # Everything the called jobs ask for, `merge`'s checks and statuses included (it runs only on a base with no queue, but a
+    # caller that grants less fails to start: Mention's first run, 2026-12-14).
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      checks: read
+      statuses: read
+    uses: ./.github/workflows/bloom-pin.yml
+    with:
+      pin-file: tooling/bloom/pins/Bloom.pin
+      merge-queue: true
+    secrets:
+      BUN_BOT_CLIENT_ID: ${{ secrets.BUN_BOT_CLIENT_ID }}
+      BUN_BOT_PRIVATE_KEY: ${{ secrets.BUN_BOT_PRIVATE_KEY }}

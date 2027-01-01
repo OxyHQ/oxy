@@ -1,7 +1,7 @@
 name: SDK listed
 
-# oxy as a consumer: its accounts app reads Gemies' SDK by path, so Gemies' consumers.json lists it (sdk-listed.yml, this
-# repository's reusable workflow, called by path). docs/engineering/build-and-deploy.md#the-sdk-consumer-guard.
+# Verify that every external SDK read by path lists this repository's readers.
+# See docs/engineering/build-and-deploy.md#the-sdk-consumer-guard.
 
 on:
   pull_request:
