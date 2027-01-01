@@ -865,5 +865,13 @@ const dict = {
       withdrawalFailed: 'Cayma bildirimi gönderilemedi. Tekrar deneyin.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Kim izliyor?',
+      add: 'Profil ekle',
+      signOut: '{{name}} oturumunu kapat',
+      signOutTitle: "Bu TV'de {{name}} oturumu kapatılsın mı?",
+    },
+  },
 };
 export default dict;

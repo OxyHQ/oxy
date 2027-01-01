@@ -2782,5 +2782,13 @@ const dict = {
       withdrawalFailed: 'Could not submit your withdrawal. Try again.',
     },
   },
+  tv: {
+    profiles: {
+      title: "Who's watching?",
+      add: 'Add profile',
+      signOut: 'Sign out of {{name}}',
+      signOutTitle: 'Sign out of {{name}} on this TV?',
+    },
+  },
 };
 export default dict;

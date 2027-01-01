@@ -863,5 +863,13 @@ const dict = {
       withdrawalFailed: '撤回を送信できませんでした。もう一度お試しください。',
     },
   },
+  tv: {
+    profiles: {
+      title: '視聴するのは誰ですか？',
+      add: 'プロフィールを追加',
+      signOut: '{{name}}からログアウト',
+      signOutTitle: 'このテレビで{{name}}からログアウトしますか？',
+    },
+  },
 };
 export default dict;

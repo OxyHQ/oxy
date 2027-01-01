@@ -845,5 +845,13 @@ const dict = {
       withdrawalFailed: 'تعذّر إرسال طلب الانسحاب. حاول مرة أخرى.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'من يشاهد؟',
+      add: 'إضافة ملف شخصي',
+      signOut: 'تسجيل خروج {{name}}',
+      signOutTitle: 'هل تريد تسجيل خروج {{name}} على هذا التلفزيون؟',
+    },
+  },
 };
 export default dict;

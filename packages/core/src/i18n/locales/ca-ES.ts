@@ -908,5 +908,13 @@ const dict = {
       withdrawalFailed: 'No s’ha pogut enviar el desistiment. Torna-ho a provar.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Qui està mirant?',
+      add: 'Afegeix un perfil',
+      signOut: 'Tanca la sessió de {{name}}',
+      signOutTitle: 'Vols tancar la sessió de {{name}} en aquesta TV?',
+    },
+  },
 };
 export default dict;

@@ -867,5 +867,13 @@ const dict = {
       withdrawalFailed: 'Não foi possível enviar a desistência. Tente novamente.',
     },
   },
+  tv: {
+    profiles: {
+      title: 'Quem está a ver?',
+      add: 'Adicionar perfil',
+      signOut: 'Terminar a sessão de {{name}}',
+      signOutTitle: 'Terminar a sessão de {{name}} nesta TV?',
+    },
+  },
 };
 export default dict;
