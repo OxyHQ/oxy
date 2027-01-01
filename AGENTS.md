@@ -40,7 +40,7 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 
 **Package boundaries** — #package-boundaries
 - `@oxy.so/contracts` and `@oxy.so/core` never import `react`, `react-native` or `expo-*`.
-- `@oxy.so/services` is the Bloom package alone (17.0.0: no JavaScript, React or Expo); React and Expo apps pin 15.x until they are on Bloom. `@oxy.so/api` takes auth from `@oxy.so/core/server` only.
+- React and Expo apps use `@oxy.so/services` with `@oxy.so/bloom` — docs/engineering/oxy-sdk-usage.md#expo-and-react. `@oxy.so/api` takes auth from `@oxy.so/core/server` only.
 - A module naming an OPTIONAL peer never reaches the root barrel: own export subpath.
 - Never hand-write `declare module '<pkg>'` for a package with types or `@types/` — #ambient-shims
 - ESM builds of core and contracts contain no `require()` — #esm-builds
@@ -62,7 +62,7 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 - A username is lowercase; a capital is refused (`USERNAME_NOT_LOWERCASE`), never folded, and a capital in a profile URL is a 301 — docs/adr/0074
 - Zero cookies on every origin, `auth.oxy.so` included; no third-party cookies, iframes, FedCM, `prompt=none` or silent redirects.
 - The SDK never navigates the top-level window on its own; silent restore is deleted, not gated.
-- ONE Oxy account root with a registered `clientId` (Bloom: core's `OxyAccount` and services' `OxyAccountSheet`; React on 15.x: `OxyProvider`); no app-local restore or sign-in screen.
+- Use ONE Oxy account root with a registered `clientId` (`OxyProvider` in React, `OxyAccount` and `OxyAccountSheet` in existing `.bloom` clients). No app-local restore or sign-in screen.
 - An account without a key signs in inside the dialog by email code or link, optional password, optional TOTP; no passkey, no auth.oxy.so window but the bridge — docs/adr/0030
 - Passwords only through `password.service.ts` (scrypt); TOTP secrets sealed by `secretBox`, backup codes HMAC'd; never logged or returned — auth-and-identity.md#accounts-without-a-key--email-code-password-authenticator-adr-0030
 - Password, TOTP, Commons link and deletion need a fresh `reauth` for that action (password or emailed code, + TOTP) — docs/adr/0030
