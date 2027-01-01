@@ -83,6 +83,20 @@ test('every management URL selects its Expo document and permits only the emitte
     ['/devices/fixture', '/devices/[deviceId].html'],
     ...pages.map((name) => [`/${name}`, `/${name}.html`]),
   ]);
+  // All management pages share a policy. Only their emitted inline code
+  // and these exact script sources belong in its script-src directive.
+  const expectedScripts = new Set([
+    "'self'",
+    'https://static.cloudflareinsights.com',
+    'https://gemies.ai',
+    "'wasm-unsafe-eval'",
+  ]);
+  for (const file of routes.values()) {
+    const html = readFileSync(dist + file, 'utf8');
+    for (const script of extractInlineScripts(html)) {
+      expectedScripts.add(inlineScriptCspHash(script));
+    }
+  }
   for (const [path, file] of routes) {
     const { response, files } = await get(path);
     assert.equal(response.status, 200);
@@ -91,7 +105,7 @@ test('every management URL selects its Expo document and permits only the emitte
       [origin + file],
     );
     const { scripts } = checkHeaders(response);
-    assert(scripts.includes('https://gemies.ai'));
+    assert.deepEqual(new Set(scripts), expectedScripts, `Unexpected script-src on ${path}`);
     const html = await response.text();
     assert(html.includes('/_expo/static/js/web/entry-'));
     assert(!html.includes('/_identity/'));
