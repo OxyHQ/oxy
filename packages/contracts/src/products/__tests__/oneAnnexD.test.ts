@@ -27,7 +27,7 @@ type Row = [
 ];
 const personal: Row[] = [
   ['Free', 0, null, 2, 0, 0, []],
-  ['Go', 1500, 14400, 20, 4000, 5, ['Alia Go', 'Mention Plus', 'Noted +', 'Homiio Plus']],
+  ['Go', 1500, 14400, 20, 4000, 5, ['Gemies Go', 'Mention Plus', 'Noted +', 'Homiio Plus']],
   [
     'Pro',
     2999,
@@ -35,7 +35,7 @@ const personal: Row[] = [
     100,
     10000,
     10,
-    ['Alia Pro', 'Mention Plus', 'Noted +', 'Homiio Plus', 'Inbox Plus', 'Clarity Plus'],
+    ['Gemies Pro', 'Mention Plus', 'Noted +', 'Homiio Plus', 'Inbox Plus', 'Clarity Plus'],
   ],
   [
     'Max',
@@ -44,7 +44,7 @@ const personal: Row[] = [
     500,
     50000,
     15,
-    ['Alia Max', 'Mention Plus', 'Noted +', 'Homiio Plus', 'Inbox Plus', 'Clarity Plus'],
+    ['Gemies Max', 'Mention Plus', 'Noted +', 'Homiio Plus', 'Inbox Plus', 'Clarity Plus'],
   ],
   [
     'Ultra',
@@ -53,7 +53,7 @@ const personal: Row[] = [
     2000,
     200000,
     20,
-    ['Alia Ultra', 'Mention Plus', 'Noted +', 'Homiio Plus', 'Inbox Plus', 'Clarity Plus'],
+    ['Gemies Ultra', 'Mention Plus', 'Noted +', 'Homiio Plus', 'Inbox Plus', 'Clarity Plus'],
   ],
 ];
 const family: Row[] = [
@@ -63,7 +63,7 @@ const family: Row[] = [
   ['Ultra', 59900, 575040, 4000, 300000, 20, personal[4][6]],
 ];
 const creator: Row[] = [
-  ['Go', 2900, 27840, 20, 10000, 10, ['Alia Go', 'Mention Plus', 'Noted +', 'Mercaria Creator']],
+  ['Go', 2900, 27840, 20, 10000, 10, ['Gemies Go', 'Mention Plus', 'Noted +', 'Mercaria Creator']],
   [
     'Pro',
     6900,
@@ -71,7 +71,7 @@ const creator: Row[] = [
     100,
     25000,
     15,
-    ['Alia Pro', 'Mention Plus', 'Noted +', 'Mercaria Creator', 'Inbox Plus', 'Clarity Plus'],
+    ['Gemies Pro', 'Mention Plus', 'Noted +', 'Mercaria Creator', 'Inbox Plus', 'Clarity Plus'],
   ],
   [
     'Max',
@@ -80,7 +80,7 @@ const creator: Row[] = [
     500,
     60000,
     20,
-    ['Alia Max', 'Mention Plus', 'Noted +', 'Mercaria Creator', 'Inbox Plus', 'Clarity Plus'],
+    ['Gemies Max', 'Mention Plus', 'Noted +', 'Mercaria Creator', 'Inbox Plus', 'Clarity Plus'],
   ],
   [
     'Ultra',
@@ -89,7 +89,7 @@ const creator: Row[] = [
     2000,
     250000,
     25,
-    ['Alia Ultra', 'Mention Plus', 'Noted +', 'Mercaria Creator', 'Inbox Plus', 'Clarity Plus'],
+    ['Gemies Ultra', 'Mention Plus', 'Noted +', 'Mercaria Creator', 'Inbox Plus', 'Clarity Plus'],
   ],
 ];
 
@@ -138,10 +138,10 @@ describe('Terms of Service, section 25.2: plans and prices', () => {
     const plans = getOnePlanDefinitions('business');
     const names = (apps: readonly { name: string; tier: string }[]) =>
       apps.map((app) => `${app.name} ${app.tier}`);
-    expect(names(plans[0].apps)).toEqual(['Alia Go', 'Mention Plus', 'Noted +']);
+    expect(names(plans[0].apps)).toEqual(['Gemies Go', 'Mention Plus', 'Noted +']);
     for (const plan of plans.slice(1))
       expect(names(plan.apps)).toEqual([
-        `Alia ${plan.name}`,
+        `Gemies ${plan.name}`,
         'Mention Plus',
         'Noted +',
         'Inbox Plus',

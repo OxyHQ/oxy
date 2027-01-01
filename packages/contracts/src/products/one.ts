@@ -110,7 +110,7 @@ export function getOnePlans(
 /** Each product owns its tier names; an Oxy One level selects an app subscription.
  * Bundle inclusion is a proposal and does not activate product entitlements. */
 export const OXY_ONE_APP_SUBSCRIPTIONS = {
-  alia: { name: 'Alia', tiers: { Free: null, Go: 'Go', Pro: 'Pro', Max: 'Max', Ultra: 'Ultra' } },
+  alia: { name: 'Gemies', tiers: { Free: null, Go: 'Go', Pro: 'Pro', Max: 'Max', Ultra: 'Ultra' } },
   // Product-owned names; these bundle mappings remain a proposal.
   mention: {
     name: 'Mention',
@@ -178,7 +178,7 @@ function personalBenefits(
   if (tier !== 'free') {
     benefits.push(
       capability('mention', 'plus', 'Mention Plus'),
-      capability('alia', tier, `Alia ${tierName}`),
+      capability('alia', tier, `Gemies ${tierName}`),
       ...(['inbox', 'clarity', 'homiio'] as const).flatMap((appId) => {
         const app = OXY_ONE_APP_SUBSCRIPTIONS[appId];
         return app.tiers[tierName] === 'Plus'
@@ -418,7 +418,7 @@ export function oneOfferDefinitions(audience: 'creator' | 'business'): OneOfferD
         `${storage} shared storage`,
       ),
       capability('mention', 'plus', 'Mention Plus'),
-      capability('alia', key, `Alia ${tier}`),
+      capability('alia', key, `Gemies ${tier}`),
       capability('noted', 'plus_storage', 'Noted+ shared storage'),
       ...plan.apps
         .filter(
