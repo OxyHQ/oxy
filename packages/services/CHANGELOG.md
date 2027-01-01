@@ -5,6 +5,8 @@
 - The account switcher and avatar cropper let Reanimated track shared values on native
   platforms. Web keeps explicit dependencies so zoom and entrance animations update
   when the Worklets plugin is absent.
+- Services supports a shared copy of `@oxy.so/contracts` from 7.31.0 onwards within
+  version 7. The Gemies labels for Oxy One in Contracts ship in 7.31.1.
 
 ## 18.0.1
 

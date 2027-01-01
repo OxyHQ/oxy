@@ -195,7 +195,7 @@
     "generate:bloom-version": "bun scripts/bloom-version.mjs"
   },
   "dependencies": {
-    "@oxy.so/contracts": "workspace:^",
+    "@oxy.so/contracts": "workspace:^7.31.0",
     "color": "^5.0.3",
     "@peable.to/sdk": "^7.0.0",
     "qrcode": "^1.5.4",
