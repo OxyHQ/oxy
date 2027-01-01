@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   CLARITY_APPLICATION_ID,
   CLARITY_BACKEND_APPLICATION_ID,
@@ -11,7 +12,10 @@ import { ALLO_APPLICATION_ID, HOMIIO_APPLICATION_ID } from '../../scripts/seedOx
 import { accessAccount } from '../__fixtures__/productAccessFixtures';
 import { registerOxyOneAccessCatalogue } from '../oxyOneAccessRegistration.service';
 import { readServiceAuthorizedSubjectProductGrantSnapshot } from '../productAccessAuthorization.service';
-import { readRegisteredProduct } from '../productAccessPersistence.service';
+import {
+  readRegisteredProduct,
+  recordProductAccessPeriod,
+} from '../productAccessPersistence.service';
 import {
   EMPTY_PRODUCT_BILLING_CATALOGUE,
   productBillingCatalogueSchema,
@@ -154,4 +158,131 @@ it('registers Allo Plus offers only once the catalogue publishes their plans', a
     }),
   );
   expect(await stored()).toEqual(['allo_plus_annual', 'allo_plus_monthly']);
+});
+
+it('gives Homiio Plus two sources, the standalone offer and Oxy One, for one homiio plus capability', async () => {
+  const [homiio] = await getDb()
+    .select({ ownerAccountId: applications.ownerAccountId })
+    .from(applications)
+    .where(eq(applications.id, HOMIIO_APPLICATION_ID));
+  const ownerAccountId = homiio?.ownerAccountId ?? (await accessAccount());
+  if (!homiio)
+    await getDb()
+      .insert(applications)
+      .values({ id: HOMIIO_APPLICATION_ID, name: 'Homiio', ownerAccountId });
+  const plus = { kind: 'capability' as const, productId: 'homiio', key: 'plus' };
+  const price = {
+    currency: 'USD',
+    amountMinorUnits: 1000,
+    interval: 'month' as const,
+    trial: 'none' as const,
+    taxTreatment: 'inclusive' as const,
+    merchantTotal: 'final' as const,
+  };
+  const bundle = {
+    schemaVersion: 1 as const,
+    id: 'homiio_coexistence_one_fixture',
+    version: 1,
+    kind: 'bundle' as const,
+    benefits: [plus],
+  };
+  const standalone = {
+    schemaVersion: 1 as const,
+    id: 'homiio_plus_monthly',
+    version: 1,
+    kind: 'individual' as const,
+    benefits: [plus],
+  };
+  await registerOxyOneAccessCatalogue(
+    productBillingCatalogueSchema.parse({
+      ...EMPTY_PRODUCT_BILLING_CATALOGUE,
+      products: [
+        { schemaVersion: 1, id: 'homiio', ownerAccountId, applicationId: HOMIIO_APPLICATION_ID },
+      ],
+      offers: [bundle, standalone],
+      personalPlans: [
+        {
+          offerId: bundle.id,
+          offerVersion: 1,
+          displayName: 'Oxy One fixture',
+          audience: 'personal',
+          kind: 'oxy_one',
+          benefitNames: ['Homiio Plus'],
+          price,
+        },
+      ],
+      productPlans: [
+        {
+          productId: 'homiio',
+          offerId: standalone.id,
+          offerVersion: 1,
+          displayName: 'Homiio Plus',
+          price,
+        },
+      ],
+    }),
+  );
+  await expect(readRegisteredProduct(getDb(), 'homiio')).resolves.toMatchObject({
+    applicationId: HOMIIO_APPLICATION_ID,
+  });
+
+  const subjectAccountId = await accessAccount();
+  const now = new Date();
+  const period = {
+    start: new Date(now.getTime() - 60_000).toISOString(),
+    end: new Date(now.getTime() + 86_400_000).toISOString(),
+  };
+  for (const offer of [bundle, standalone]) {
+    const id = randomUUID();
+    await recordProductAccessPeriod({
+      source: {
+        schemaVersion: 1,
+        id,
+        beneficiaryAccountId: subjectAccountId,
+        payerAccountId: subjectAccountId,
+        provider: 'stripe',
+        providerSubscriptionId: `sub_${id}`,
+        status: 'active',
+        period,
+        cancelAtPeriodEnd: false,
+      },
+      segment: {
+        schemaVersion: 1,
+        id: randomUUID(),
+        subscriptionId: id,
+        beneficiaryAccountId: subjectAccountId,
+        offerId: offer.id,
+        offerVersion: offer.version,
+        origin: offer.kind,
+        period,
+      },
+      providerObservedAt: now,
+      providerBinding: {
+        providerAccountRef: `synthetic-processor-${id}`,
+        mode: 'live',
+        environment: 'production',
+      },
+    });
+  }
+
+  // Homiio's backend reads one capability backed by both sources.
+  const snapshot = await readServiceAuthorizedSubjectProductGrantSnapshot(
+    {
+      type: 'service',
+      appId: HOMIIO_APPLICATION_ID,
+      appName: 'Homiio',
+      credentialId: 'fixture',
+      ownerAccountId,
+      environment: 'production',
+      tier: 'internal',
+      authority: 'first_party',
+    },
+    { schemaVersion: 1, productId: 'homiio', subjectAccountId },
+    { subjectAccountId, principalAccountId: subjectAccountId },
+  );
+  expect(snapshot.access.capabilities).toEqual([
+    expect.objectContaining({ key: 'plus', grantIds: expect.any(Array) }),
+  ]);
+  expect(snapshot.access.capabilities[0].grantIds).toHaveLength(2);
+  expect(snapshot.grants.map((grant) => grant.origin).sort()).toEqual(['bundle', 'individual']);
 });

@@ -3,8 +3,8 @@ import type { ProductOffer } from './access';
 /**
  * A product's Plus sold on its own: the product, the capability that grants it in the access
  * ledger, and the monthly and annual individual offers that carry it. One shape for every app
- * (Mention Plus, Allo Plus), so billing, withdrawals and the apps' Plus screens read the same
- * identities instead of each keeping a copy.
+ * (Mention Plus, Allo Plus, Homiio+), so billing, withdrawals and the apps' Plus screens read
+ * the same identities instead of each keeping a copy.
  *
  * These are public ids, never a price: an offer is sold only once the reviewed product catalogue
  * (`BILLING_PRODUCT_CATALOGUE_FILE`) declares it, binds it to a provider price and publishes it in
@@ -42,6 +42,17 @@ export const STANDALONE_PLUS_PRODUCTS = {
     offers: {
       month: { offerId: 'allo_plus_monthly', offerVersion: 1 },
       year: { offerId: 'allo_plus_annual', offerVersion: 1 },
+    },
+  },
+  // Homiio's Plus: declared here, sold only once the owner sets its price in the catalogue. Oxy One
+  // Personal also grants this same capability (products/one): two sources, one Homiio+.
+  homiio: {
+    productId: 'homiio',
+    capabilityKey: 'plus',
+    displayName: 'Homiio+',
+    offers: {
+      month: { offerId: 'homiio_plus_monthly', offerVersion: 1 },
+      year: { offerId: 'homiio_plus_annual', offerVersion: 1 },
     },
   },
 } as const satisfies Record<string, StandalonePlusProduct>;

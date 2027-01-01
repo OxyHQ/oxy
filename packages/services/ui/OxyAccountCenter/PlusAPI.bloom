@@ -83,6 +83,19 @@ public let ALLO_PLUS = PlusProduct(
   checkoutStore: "allo.plus.checkout",
 )
 
+/// Homiio+ (`STANDALONE_PLUS_PRODUCTS.homiio`): product `homiio`, capability `plus`, `homiio_plus_monthly` and
+/// `homiio_plus_annual` version 1. Oxy One Personal includes it too. Not on sale until the catalogue publishes its price.
+public let HOMIIO_PLUS = PlusProduct(
+  productId: "homiio",
+  capabilityKey: "plus",
+  appName: "Homiio",
+  name: "Homiio+",
+  monthlyOfferId: "homiio_plus_monthly",
+  annualOfferId: "homiio_plus_annual",
+  offerVersion: 1,
+  checkoutStore: "homiio.plus.checkout",
+)
+
 /// One thing Plus gives (`SubscriptionPlan`'s `benefits`), drawn as grouped rows: its glyph in the primary colour.
 public struct PlusBenefit: Equatable {
   public let id: String
