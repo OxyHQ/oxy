@@ -215,7 +215,7 @@ jobs:
       - name: Check the management app and bridge
         working-directory: packages/accounts
         run: |
-          bunx --no-install tsc --noEmit
+          bun run typecheck
           bun run test --runInBand --watchman=false
       - name: Export Expo, isolated identity documents and verify Worker routing and CSP
         working-directory: packages/accounts
