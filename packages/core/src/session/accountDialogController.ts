@@ -163,6 +163,8 @@ export interface SignInFlowState {
    * secret `sessionToken` — the approver resolves the app identity from this.
    */
   authorizeCode: string | null;
+  /** The optional short code to type in Commons, supplied alongside this request's QR. */
+  userCode?: string | null;
   /**
    * The structured deep-link / QR payload (`oxycommons://approve?...`) to render
    * as a QR (cross-device) and open as a deep link (same-device), or `null`.
@@ -441,6 +443,7 @@ const COMMONS_APP_SCHEME = 'oxycommons://';
 const IDLE_SIGN_IN_FACTS: SignInFlowFacts = {
   phase: 'idle',
   authorizeCode: null,
+  userCode: null,
   qrPayload: null,
   approvalUrl: null,
   expiresAt: null,
@@ -1166,6 +1169,7 @@ export class AccountDialogController {
       ...IDLE_SIGN_IN_FACTS,
       phase: 'waiting',
       authorizeCode: handle.authorizeCode,
+      userCode: handle.userCode ?? null,
       qrPayload: handle.qrPayload,
       approvalUrl: handle.approvalUrl,
       expiresAt: handle.expiresAt,
@@ -1724,6 +1728,7 @@ export class AccountDialogController {
     const {
       phase,
       authorizeCode,
+      userCode,
       qrPayload,
       approvalUrl,
       expiresAt,
@@ -1737,6 +1742,7 @@ export class AccountDialogController {
     this.setSignIn({
       phase,
       authorizeCode,
+      userCode,
       qrPayload,
       approvalUrl,
       expiresAt,

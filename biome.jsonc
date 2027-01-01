@@ -97,6 +97,32 @@
       "linter": { "rules": { "complexity": { "useMathMinMax": "off" } } }
     },
     {
+      // Services is the React Native package (the rule's domain). Bloom's Button and
+      // Chip render string children inside their own <Text>.
+      "includes": ["packages/services/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": { "level": "error", "options": { "skip": ["Button", "Chip"] } }
+          }
+        }
+      }
+    },
+    {
+      // Services tests render through react-dom, where text inside DOM elements is valid.
+      "includes": ["packages/services/**/__tests__/**", "packages/services/**/*.test.*"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": {
+              "level": "error",
+              "options": { "skip": ["Button", "Chip", "button", "div", "p", "span"] }
+            }
+          }
+        }
+      }
+    },
+    {
       // Formatter OFF, lint on: source whose exact layout a gate or test reads as
       // text. Formatting any of these turns a check red without a behaviour change.
       "includes": [
@@ -112,8 +138,11 @@
         "packages/api/scripts/readback-jev-principals.ts",
         // packages/commons/__tests__/app/root-layout.test.ts (call-shape regex).
         "packages/commons/app/_layout.tsx",
+        // Generated glyph maps are verified byte-for-byte by the Services build.
+        "packages/services/src/ui/icons/subsetGlyphMaps.ts",
         // packages/contracts usernamePolicySingleSource census: a ±6-line window
         // between a handle-shaped character class and the word username/handle.
+        "packages/services/src/ui/oauth/explicitOAuthConsent.ts",
         "packages/mcp/src/internalTransport.ts",
         "packages/api/src/services/externalProfileInspection.service.ts",
         // Read as text by the Guards job's deploy-script tests: scripts/test-service-

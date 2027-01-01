@@ -1,5 +1,10 @@
 # Changelog — `@oxy.so/core`
 
+## 7.95.3
+
+- The client account dialog snapshot exposes the optional `userCode` already supplied by the
+  Commons sign-in handle. It travels with its QR and clears with the request.
+
 ## 7.95.2
 
 Same `@oxy.so/contracts` (7.31.0).

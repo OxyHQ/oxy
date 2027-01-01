@@ -1,5 +1,14 @@
 # Changelog
 
+## 18.0.0
+
+- React, React Native and Expo entry points, native modules and plugins return alongside
+  `bloom.json`, `ui/`, `Resources/` and `assets/`. The restored React peers make this a new major.
+- The wide sign-in panel shows a branded QR over the photo carousel. The active request's
+  optional short code also appears on the compact QR route. Existing alternative routes and
+  approval behavior are unchanged.
+- Use Core 7.95.3 and, for apps using the Expo preset, app-preset 6.9.5 or a compatible later release.
+
 ## 17.2.0
 
 - **Usernames are lowercase (oxy ADR 0074).** The sign-up and the account center's username fields refuse a capital with "Usernames are lowercase. Use lowercase letters, numbers, - and _." while the person types, and show the same sentence when the server refuses one (`USERNAME_NOT_LOWERCASE`). A capital typed stays in the field; nothing is folded. `checkUsernameDraft`, `matchesUsernamePattern` and `describeUsernameRefusal` follow `@oxy.so/contracts` 7.24.0. New catalog key `usernamePolicy.lowercase`.

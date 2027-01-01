@@ -1584,9 +1584,12 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bunx turbo run build --filter=@oxy.so/contracts --filter=@oxy.so/protocol --filter=@oxy.so/core
 
-      # Services is the Bloom package alone (17.0.0): its checks build the
-      # sign-in models with the pinned Bloom compiler and hold its strings to
-      # core's dictionaries. Nothing to build or pack beyond the tarball.
+      # Build and pack the Expo/React client here as it will be released. Its
+      # postbuild verifies both the JS entry points and the legacy Bloom export.
+      - name: 'Services Tests: build and verify package'
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
+        run: bun run build
+        working-directory: ./packages/services
       - name: 'Services Tests: test'
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
         run: bun run test
