@@ -633,33 +633,31 @@ async function cloneLine(repo, line, work) {
   return dir;
 }
 
-// Check out only the app's package manifest and source files. No remote installation
-// or execution is needed to compare imports with the local package declarations.
-export async function readExpoClient({ repo, line, app }, read) {
+// One sparse checkout of the repository's Expo manifests and sources. No remote
+// installation or execution is needed to compare imports with local declarations.
+export async function readExpoClients({ repo, line, apps }, read) {
   const root = mkdtempSync(path.join(tmpdir(), 'oxy-expo-imports-'));
   try {
     const dir = await cloneLine(repo, line, root);
-    await git([
-      '-C',
-      dir,
-      'sparse-checkout',
-      'set',
-      '--no-cone',
+    const files = apps.flatMap((app) => [
       `/${app}/package.json`,
       `/${app}/**/*.ts`,
       `/${app}/**/*.tsx`,
       `/${app}/**/*.js`,
       `/${app}/**/*.jsx`,
     ]);
-    await retry(`reading ${key({ repo, line, app })}`, () =>
+    await git(['-C', dir, 'sparse-checkout', 'set', '--no-cone', ...files]);
+    await retry(`reading ${repo}@${line}`, () =>
       git(['-C', dir, 'checkout', '-q', '--detach', 'HEAD']),
     );
     const sha = (await git(['-C', dir, 'rev-parse', 'HEAD'])).trim();
-    const source = path.join(dir, app);
-    const manifest = path.join(source, 'package.json');
-    if (realpathSync(manifest) !== path.join(realpathSync(dir), app, 'package.json'))
-      throw new Error(`${app}/package.json must be a regular file in the consumer`);
-    return await read(source, sha);
+    for (const app of apps) {
+      const source = path.join(dir, app);
+      const manifest = path.join(source, 'package.json');
+      if (realpathSync(manifest) !== path.join(realpathSync(dir), app, 'package.json'))
+        throw new Error(`${app}/package.json must be a regular file in the consumer`);
+      await read(source, sha, app);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

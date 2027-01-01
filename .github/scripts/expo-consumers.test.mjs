@@ -3,16 +3,32 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { appImports, builtExports, checkImports, clientsOf, importsOf } from './expo-consumers.mjs';
+import {
+  appImports,
+  builtExports,
+  checkImports,
+  repositoriesOf,
+  importsOf,
+} from './expo-consumers.mjs';
 
 test('the Expo inventory must identify unique apps in public main checkouts', () => {
   const allo = { repo: 'Allo', line: 'main', app: 'packages/frontend' };
-  const check = (...expoConsumers) => clientsOf({ expoConsumers });
-  assert.deepEqual(check(allo), [allo]);
+  const check = (...expoConsumers) => repositoriesOf({ expoConsumers });
+  assert.deepEqual(check(allo), [{ repo: 'Allo', line: 'main', apps: ['packages/frontend'] }]);
+  assert.throws(() => check({ ...allo, line: 'bloom' }), /Invalid/);
+  assert.throws(() => check({ ...allo, repo: ['Allo'] }), /Invalid/);
   assert.throws(() => check(), /Missing/);
   assert.throws(() => check(allo, allo), /Duplicate/);
   assert.throws(() => check({ ...allo, app: '../frontend' }), /Invalid/);
   assert.throws(() => check({ ...allo, repo: '../../sdk' }), /Invalid/);
+});
+
+test('the two Syra clients use one revision without dropping either app', () => {
+  const listener = { repo: 'Syra', line: 'main', app: 'packages/frontend' };
+  const studio = { ...listener, app: 'packages/studio' };
+  assert.deepEqual(repositoriesOf({ expoConsumers: [listener, studio] }), [
+    { repo: 'Syra', line: 'main', apps: ['packages/frontend', 'packages/studio'] },
+  ]);
 });
 
 test('the app must consume Services outside of tests or mocks', () => {

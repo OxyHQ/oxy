@@ -5,28 +5,33 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { readExpoClient } from './sdk-consumers.mjs';
+import { readExpoClients } from './sdk-consumers.mjs';
 
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const sdk = /^@oxy\.so\/(?:core|services)(?:\/|$)/;
 
-export function clientsOf(config) {
+// A monorepo’s clients must be checked at the same commit, even if main advances mid-run.
+export function repositoriesOf(config) {
   const clients = config.expoConsumers;
   if (!Array.isArray(clients) || !clients.length) throw new Error('Missing Expo consumers');
-  const seen = new Set();
+  const repos = new Map();
   for (const c of clients) {
     if (
-      !/^[A-Za-z0-9][\w-]*$/.test(c?.repo ?? '') ||
+      typeof c?.repo !== 'string' ||
+      !/^[A-Za-z0-9][\w-]*$/.test(c.repo) ||
       c?.line !== 'main' ||
-      !/^packages\/[\w-]+$/.test(c?.app ?? '')
+      typeof c.app !== 'string' ||
+      !/^packages\/[\w-]+$/.test(c.app)
     ) {
       throw new Error(`Invalid Expo consumer ${JSON.stringify(c)}`);
     }
-    const key = `${c.repo}/${c.app}`;
-    if (seen.has(key)) throw new Error(`Duplicate Expo consumer ${key}`);
-    seen.add(key);
+    const { repo, line, app } = c;
+    if (!repos.has(repo)) repos.set(repo, { repo, line, apps: [] });
+    const { apps } = repos.get(repo);
+    if (apps.includes(app)) throw new Error(`Duplicate Expo consumer ${repo}/${app}`);
+    apps.push(app);
   }
-  return clients;
+  return [...repos.values()];
 }
 
 // Imports and re-exports use the original binding even when the consumer aliases it.
@@ -134,11 +139,11 @@ export function checkImports(imports, exports) {
 }
 
 async function main() {
-  const clients = clientsOf(json('consumers.json'));
+  const repositories = repositoriesOf(json('consumers.json'));
   const exports = builtExports('.');
-  for (const client of clients) {
-    await readExpoClient(client, (dir, sha) => {
-      console.log(`${client.repo}@${sha} ${client.app}`);
+  for (const repository of repositories) {
+    await readExpoClients(repository, (dir, sha, app) => {
+      console.log(`${repository.repo}@${sha} ${app}`);
       const imports = appImports(dir);
       checkImports(imports, exports);
       console.log(`${imports.length} import and re-export declarations resolved`);

@@ -7,7 +7,9 @@
     { "repo": "Allo", "line": "main", "app": "packages/frontend" },
     { "repo": "Gemies", "line": "main", "app": "packages/app" },
     { "repo": "Inbox", "line": "main", "app": "packages/frontend" },
-    { "repo": "Homiio", "line": "main", "app": "packages/frontend" }
+    { "repo": "Homiio", "line": "main", "app": "packages/frontend" },
+    { "repo": "Syra", "line": "main", "app": "packages/frontend" },
+    { "repo": "Syra", "line": "main", "app": "packages/studio" }
   ],
   "consumers": [
     {
