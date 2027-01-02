@@ -44,6 +44,8 @@ export {
 
 export interface EmailOutboxPayload {
   from: EmailAddress;
+  /** `Reply-To`, when answers go somewhere the sender chose to name (support mail). */
+  replyTo?: EmailAddress;
   to: EmailAddress[];
   cc?: EmailAddress[];
   bcc?: EmailAddress[];

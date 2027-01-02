@@ -8,6 +8,8 @@ import {
   extractUsername,
   INBOX_ADDRESS_ALIASES,
   resolveInboxUsername,
+  SUPPORT_ADDRESS_LOCAL_PARTS,
+  supportAddressOf,
 } from '../email.config';
 
 describe('INBOX_ADDRESS_ALIASES', () => {
@@ -18,6 +20,31 @@ describe('INBOX_ADDRESS_ALIASES', () => {
   it('keeps every alias local-part reserved, so a signup cannot take it', () => {
     for (const local of Object.keys(INBOX_ADDRESS_ALIASES)) {
       expect(RESERVED_USERNAMES.has(local)).toBe(true);
+    }
+  });
+});
+
+describe('supportAddressOf', () => {
+  it('is the support address, whatever its plus-tag or case', () => {
+    expect(supportAddressOf(`support@${EMAIL_DOMAIN}`)).toBe(`support@${EMAIL_DOMAIN}`);
+    expect(supportAddressOf(`Support+Billing@${EMAIL_DOMAIN}`)).toBe(`support@${EMAIL_DOMAIN}`);
+  });
+
+  it('is null for every other address', () => {
+    for (const address of [
+      `legal@${EMAIL_DOMAIN}`,
+      `oxy@${EMAIL_DOMAIN}`,
+      `supports@${EMAIL_DOMAIN}`,
+      'support@example.com',
+      '',
+    ]) {
+      expect(supportAddressOf(address)).toBeNull();
+    }
+  });
+
+  it('only forwards addresses a human mailbox also receives', () => {
+    for (const local of SUPPORT_ADDRESS_LOCAL_PARTS) {
+      expect(Object.keys(INBOX_ADDRESS_ALIASES)).toContain(local);
     }
   });
 });

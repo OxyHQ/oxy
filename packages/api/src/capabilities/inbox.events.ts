@@ -77,6 +77,53 @@ export function buildInboxMessageEvents(input: InboxMessageEventInput): Normaliz
   return events.map((event) => normalizedAppEventSchema.parse(event));
 }
 
+/**
+ * A non-spam message to a support address, to be handed to Gemies as a customer
+ * ticket. Internal to Oxy's outbox: it never reaches `/webhooks/oxy` and is not in
+ * the Inbox capability catalogue. It names the stored message and carries none
+ * of it; `services/supportEmailForward.ts` reads the message at delivery.
+ */
+export const SUPPORT_EMAIL_EVENT_TYPE = 'support_email';
+
+export interface SupportEmailEventInput {
+  ownerAccountId: string;
+  mailboxId: string;
+  /** The stored row's id, not its RFC Message-ID. */
+  messageId: string;
+  /** The support address it was sent to, without a plus-tag. */
+  supportAddress: string;
+  receivedAt: Date;
+}
+
+export function buildSupportEmailEvent(input: SupportEmailEventInput): NormalizedAppEvent {
+  return normalizedAppEventSchema.parse({
+    eventId: `${input.messageId}:${SUPPORT_EMAIL_EVENT_TYPE}`,
+    appId: 'inbox',
+    accountId: input.ownerAccountId,
+    resource: {
+      appId: 'inbox',
+      effectiveAccountId: input.ownerAccountId,
+      resourceType: 'mailbox',
+      resourceId: input.mailboxId,
+    },
+    type: SUPPORT_EMAIL_EVENT_TYPE,
+    occurredAt: input.receivedAt.toISOString(),
+    data: { messageId: input.messageId, to: input.supportAddress },
+  });
+}
+
+/** Queue the forward of one stored message. Queuing it again is a no-op. */
+export async function enqueueSupportEmailEvent(
+  db: DatabaseOrTransaction,
+  input: SupportEmailEventInput,
+): Promise<void> {
+  const event = buildSupportEmailEvent(input);
+  await db
+    .insert(normalizedAppEventOutbox)
+    .values({ eventId: event.eventId, appId: event.appId, event })
+    .onConflictDoNothing({ target: normalizedAppEventOutbox.eventId });
+}
+
 /** Insert both Inbox events on the transaction that stores the message. */
 export async function enqueueInboxMessageEvents(
   db: DatabaseOrTransaction,

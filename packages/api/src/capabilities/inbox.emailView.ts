@@ -441,6 +441,11 @@ export function htmlToText(document: ParentNode): string {
   return writer.toString();
 }
 
+/** The plain text of an email's stored html, for a message that has no text part. */
+export function emailHtmlToText(html: string): string {
+  return htmlToText(parseHtml(removeDataUris(html)).document);
+}
+
 // ─── Links ──────────────────────────────────────────────────────────
 
 const SKIPPED_LINK = /^(?:#|javascript:|data:|data-removed:|about:|cid:)/i;

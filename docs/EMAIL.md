@@ -377,6 +377,54 @@ Known gap: SES complaints about `noreply@` mail are dropped today (no sender
 account resolves), so a complaint about an invitation does not yet suppress
 that application's later invitations to the address; permanent bounces do.
 
+### Customer support (`support@oxy.so` and Gemies)
+
+`support@oxy.so` is an alias of the `oxy` mailbox (`INBOX_ADDRESS_ALIASES`), and
+people keep receiving it there. Gemies also turns it into a ticket and answers it
+(`SUPPORT_ADDRESS_LOCAL_PARTS` in `config/email.config.ts` lists the addresses this
+applies to).
+
+**In.** A non-spam message whose envelope recipient is a support address (plus-tags
+included) queues a `support_email` row in `normalized_app_event_outbox`, in the
+transaction that stores the message. The row names the message and never holds its
+text. The outbox worker reads the stored message and posts it to
+`POST {ALIA_API_URL}/support/inbound-email` with Oxy's workload identity and the event
+id as `Idempotency-Key` (payload: `services/supportEmailForward.ts`). 408, 429, 5xx and
+network failures are retried up to the outbox's twelve attempts, about a minute apart;
+any other 4xx, a message deleted meanwhile or a body encrypted at rest is dead-lettered
+at once (`failed_at`, `last_error`). None of it changes the mailbox delivery or the
+answer to the Cloudflare worker.
+
+SES replaces the `Message-ID` of what Oxy sends, so a customer's answer names the SES
+id. The forward gives each such id in `inReplyTo` and `references` back as the one the
+message was sent under (`messages.relay_message_id`), which is the one Gemies knows.
+
+**Out.** `POST /support/email` (service token of the Gemies backend only, which attests
+as application `6a2f851751b784a86fd0e934`) sends a staff reply:
+
+```json
+POST /support/email
+Idempotency-Key: <the reply's Message-ID>
+{
+  "from": "support@oxy.so",
+  "fromName": "Oxy Support",
+  "to": { "address": "customer@example.com", "name": "Jane" },
+  "subject": "Re: I cannot sign in",
+  "text": "The reply, in plain text",
+  "messageId": "<uuid@oxy.so>",
+  "inReplyTo": "<their message>",
+  "references": ["<their message>"]
+}
+```
+
+`202 { accepted: true, replayed }`: it is queued in `email_outbox` and filed in the
+`oxy` mailbox's Sent folder, then delivered and retried like any message sent from
+there. A repeat of the key answers `replayed: true` and sends nothing. `Reply-To` is the
+support address, the html part is rendered from the text, and there is no
+`Auto-Submitted` header, because a person wrote it. 422 `details.reason`:
+`sender_not_allowed`, `recipient_not_allowed` (a support address),
+`recipient_suppressed`, `idempotency_key_reused`. 503: no relay is configured.
+
 **Save draft:**
 ```json
 POST /api/email/drafts

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Mail to `support@oxy.so` also reaches Gemies, and Gemies answers from it
+
+- A non-spam message to `support@oxy.so` (plus-tags included) is still delivered to the `oxy` mailbox exactly as before, and is now also queued for Gemies (`POST /support/inbound-email`) in the same transaction, through the existing Inbox event outbox. A 4xx other than 408 and 429 dead-letters that delivery at once; ordinary Inbox events keep their retries.
+- `POST /support/email` sends a support reply for the Gemies backend, and nobody else, from `support@oxy.so`: queued in `email_outbox`, filed in the mailbox's Sent folder, idempotent per `Idempotency-Key`. See `docs/EMAIL.md`.
+- Outbound mail passes display names to the mailer as data, so a name with a comma (`Doe, Jane`) no longer splits into extra recipients.
+- SES bounces and complaints about mail sent from an alias (`support@`, `legal@`) are attributed to the mailbox behind it instead of being dropped.
+- Operator key `support.operate` on Gemies and on Alia, the application Gemies' backend attests as. Run **Seed Oxy applications** to declare it. No migration.
+
 ### Deleting an account no longer reads every file on the platform
 
 - `recordAccountStorageDeletion` looks up the account's applications first and finds its files by owner and application id, both indexed. The single query with a subquery read all of `files` (11.6M rows, about 19 of the 22 seconds `DELETE /users/me` took) while the person waited. The same assets are recorded. No migration.

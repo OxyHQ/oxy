@@ -72,6 +72,8 @@ export interface AcceptedSend {
   messageRowId: string | null;
   /** Where it stands now — `sending`, normally. Null for a legacy send with no delivery row. */
   delivery: MessageDeliveryDto | null;
+  /** True when this answers an earlier request, so nothing was filed or sent for this one. */
+  replayed: boolean;
 }
 
 /** The size the Sent copy counts toward, as the transport would send it. */
@@ -104,9 +106,11 @@ export async function acceptOutboundMessage(
   if (!isOutboundRelayConfigured()) throw missingRelayError();
 
   const key = message.idempotencyKey;
-  const messageId = key
-    ? idempotentMessageId(message.userId, key)
-    : `<${randomUUID()}@${EMAIL_DOMAIN}>`;
+  // The caller's own id when it must know it before sending (support mail, whose
+  // answers Gemies threads by it); otherwise Oxy's.
+  const messageId =
+    message.messageId ??
+    (key ? idempotentMessageId(message.userId, key) : `<${randomUUID()}@${EMAIL_DOMAIN}>`);
   const payload = outboxPayload(message);
 
   if (key) {
@@ -125,7 +129,12 @@ export async function acceptOutboundMessage(
         payload,
         sent,
       );
-      return { messageId, messageRowId: filed.id, delivery: filed.delivery ?? null };
+      return {
+        messageId,
+        messageRowId: filed.id,
+        delivery: filed.delivery ?? null,
+        replayed: true,
+      };
     }
   }
 
@@ -172,7 +181,7 @@ export async function acceptOutboundMessage(
     reason: 'sent',
   });
   startDelivery(row);
-  return { messageId, messageRowId, delivery: toMessageDelivery(row) };
+  return { messageId, messageRowId, delivery: toMessageDelivery(row), replayed: false };
 }
 
 /**
@@ -192,6 +201,7 @@ async function answerRepeat(
     messageRowId,
     // A scheduled send has no delivery until it falls due.
     delivery: isWaitingScheduledClaim(existing) ? null : toMessageDelivery(existing),
+    replayed: true,
   };
 }
 

@@ -313,6 +313,7 @@ describe('POST /email/inbound', () => {
       });
       const stored = mockStoreIncomingMessage.mock.calls.at(-1)?.[0] as Record<string, unknown>;
       expect(stored.recipientUsername).toBe('oxy');
+      expect(stored.recipientAddress).toBe(address);
       if (address.includes('+')) {
         expect(stored.aliasTag).toBe('oss');
       }

@@ -906,7 +906,7 @@ describe('a scheduled send', () => {
     // The last one out is the latest, with its own filed message.
     expect(mockSendMail.mock.calls.at(-1)?.[0]).toMatchObject({
       subject: 'Batch 100',
-      to: 'batch-100@example.com',
+      to: [{ name: '', address: 'batch-100@example.com' }],
     });
   }, 60_000);
 

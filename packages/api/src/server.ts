@@ -56,6 +56,7 @@ import storageRoutes from './routes/storage';
 import applicationRoutes from './routes/applications';
 import appAssertionRoutes from './routes/appAssertions';
 import appInvitationRoutes from './routes/appInvitations';
+import supportEmailRoutes from './routes/supportEmail';
 import internalRoutes from './routes/internal';
 import internalKaanaRoutes, { MAX_SETTLEMENT_BYTES } from './routes/internalKaana';
 import internalKaanaIdentityRoutes, {
@@ -1020,6 +1021,9 @@ platform.use('/applications', applicationRoutes);
 // (`invitations:email`). Service tokens only, so no `userRateLimiter`: the
 // router keys its own limiter on the calling credential.
 platform.use('/apps/invitations', appInvitationRoutes);
+// Gemies' staff replies to customers, sent from the support address. Service tokens
+// of the Gemies backend only; the router keys its own limiter on the credential.
+platform.use('/support', supportEmailRoutes);
 // An Oxy app proves which app it is (ADR 0045): the person's bearer, a platform
 // proof, an Oxy-signed `OXY-APP+JWT` back.
 platform.use('/apps', userRateLimiter, appAssertionRoutes);

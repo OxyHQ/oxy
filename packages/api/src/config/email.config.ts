@@ -253,6 +253,23 @@ export const INBOX_ADDRESS_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The {@link INBOX_ADDRESS_ALIASES} whose mail is ALSO a customer-support
+ * ticket: every non-spam message to one is forwarded to Gemies, and Gemies'
+ * staff replies leave from it (`docs/EMAIL.md`, "Customer support"). The human
+ * mailbox keeps receiving it exactly as any other alias.
+ */
+export const SUPPORT_ADDRESS_LOCAL_PARTS: ReadonlySet<string> = new Set(['support']);
+
+/**
+ * The support address an email address belongs to, without its plus-tag:
+ * `support+billing@oxy.so` → `support@oxy.so`. Null for any other address.
+ */
+export function supportAddressOf(emailAddress: string): string | null {
+  const local = extractUsername(emailAddress.trim());
+  return local && SUPPORT_ADDRESS_LOCAL_PARTS.has(local) ? resolveEmailAddress(local) : null;
+}
+
+/**
  * The Inbox-by-Oxy username an envelope address is delivered to.
  * Applies {@link INBOX_ADDRESS_ALIASES} after {@link extractUsername}.
  * Returns null if the address is not on our domain.

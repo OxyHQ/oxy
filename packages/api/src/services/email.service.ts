@@ -83,6 +83,7 @@ import {
   extractUsername,
   resolveEmailAddress,
   type SubscriptionTier,
+  supportAddressOf,
 } from '../config/email.config';
 import { logger } from '../utils/logger';
 import { hasInboxPlus } from './inboxPlusAccess.service';
@@ -138,7 +139,7 @@ import {
 } from './emailIdempotency';
 import type { emailOutbox, EmailOutboxPayload } from '../db/schema/emailOutbox';
 import { emailSavedSearches, type SavedEmailSearchFilters } from '../db/schema/emailSavedSearches';
-import { enqueueInboxMessageEvents } from '../capabilities/inbox.events';
+import { enqueueInboxMessageEvents, enqueueSupportEmailEvent } from '../capabilities/inbox.events';
 
 const MAX_STRUCTURED_SEARCH_FILTER_LENGTH = 128;
 /**
@@ -1516,6 +1517,11 @@ export interface SentMessageInput {
   deliveryId?: string;
 }
 
+/** Whether a message with this score is filed in Spam rather than the Inbox. */
+function isSpamScore(score: number | null | undefined): boolean {
+  return (score ?? 0) >= 5;
+}
+
 /**
  * Remove the attachment files an inbound delivery uploaded and then failed to
  * store a message for. Best-effort: the delivery's own error is what the
@@ -2615,8 +2621,39 @@ class EmailService {
 
   // ─── Storing an incoming message (from SMTP inbound) ──────────────
 
+  /** Queue the support forward of a message this mailbox already holds, unless it was spam. */
+  private async forwardDeliveredCopy(
+    userId: string,
+    messageRowId: string,
+    supportAddress: string,
+  ): Promise<void> {
+    const db = getDb();
+    const [copy] = await db
+      .select({
+        mailboxId: messages.mailboxId,
+        receivedAt: messages.receivedAt,
+        spamScore: messages.spamScore,
+      })
+      .from(messages)
+      .where(and(eq(messages.id, messageRowId), eq(messages.userId, userId)))
+      .limit(1);
+    if (!copy || isSpamScore(copy.spamScore)) return;
+    await enqueueSupportEmailEvent(db, {
+      ownerAccountId: userId,
+      mailboxId: copy.mailboxId,
+      messageId: messageRowId,
+      supportAddress,
+      receivedAt: copy.receivedAt,
+    });
+  }
+
   async storeIncomingMessage(params: {
     recipientUsername: string;
+    /**
+     * The envelope address it was sent to. Mail to a support address is also
+     * queued for Gemies (`supportAddressOf`); it changes nothing else.
+     */
+    recipientAddress?: string;
     from: EmailAddress;
     /** The `Reply-To` header. The column existed and was read, but nothing wrote it. */
     replyTo?: EmailAddress | null;
@@ -2654,12 +2691,21 @@ class EmailService {
 
     const userId = user.id;
 
+    const isSpam = isSpamScore(params.spamScore);
+    const supportAddress =
+      params.recipientAddress && !isSpam ? supportAddressOf(params.recipientAddress) : null;
+
     // Already delivered: a sender's or Cloudflare's retry of a message this
     // user has. Answered with the stored copy and nothing else — no upload,
     // no filters, no push or emit — and before the quota check, so a retry
     // of mail that filled the mailbox is not refused as over quota.
     const delivered = await this.findDeliveredCopy(userId, params.messageId);
-    if (delivered) return readMessageDto(db, delivered);
+    if (delivered) {
+      // The copy may have arrived through another address of the same mailbox
+      // (`To: oxy@`, `Cc: support@`), which queued no forward.
+      if (supportAddress) await this.forwardDeliveredCopy(userId, delivered, supportAddress);
+      return readMessageDto(db, delivered);
+    }
 
     await this.ensureMailboxes(userId);
 
@@ -2667,7 +2713,6 @@ class EmailService {
     await this.enforceQuota(userId, params.rawSize);
 
     // Determine target mailbox (Spam or Inbox)
-    const isSpam = (params.spamScore ?? 0) >= 5;
     const targetSpecialUse = isSpam ? '\\Junk' : '\\Inbox';
     const mailbox = await this.getMailboxBySpecialUse(userId, targetSpecialUse);
     if (!mailbox) throw new NotFoundError('Target mailbox not found');
@@ -2788,6 +2833,15 @@ class EmailService {
             snippet: buildSnippet(params.text, params.html),
             folder: isSpam ? 'spam' : 'inbox',
           });
+          if (supportAddress) {
+            await enqueueSupportEmailEvent(transaction, {
+              ownerAccountId: userId,
+              mailboxId: mailbox.id,
+              messageId,
+              supportAddress,
+              receivedAt,
+            });
+          }
         },
       );
     } catch (err) {

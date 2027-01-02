@@ -13,6 +13,8 @@ import { logger } from '../utils/logger';
 import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { tracedFetch } from '../utils/tracedFetch';
 import { ALIA_APPLICATION_ID } from '../config/firstPartyApplications';
+import { SUPPORT_EMAIL_EVENT_TYPE } from '../capabilities/inbox.events';
+import { buildSupportInboundEmail, PermanentDeliveryError } from './supportEmailForward';
 
 export const NORMALIZED_EVENT_OUTBOX_MAX_ATTEMPTS = 12;
 export const NORMALIZED_EVENT_OUTBOX_LEASE_MS = 60_000;
@@ -26,29 +28,60 @@ function aliaApiUrl(): string {
   return (process.env.ALIA_API_URL ?? 'https://api.gemies.ai').replace(/\/$/, '');
 }
 
-/** Shared v2 transport owns mint, recipient binding and the one safe 401 refresh. */
-export async function deliverNormalizedAppEvent(event: NormalizedAppEvent): Promise<void> {
-  const parsed = normalizedAppEventSchema.parse(event);
+/**
+ * POST one outbox delivery to Gemies and answer its status. The shared v2
+ * transport owns mint, recipient binding and the one safe 401 refresh.
+ */
+async function postToGemies(path: string, eventId: string, body: unknown): Promise<Response> {
   const transport = requiredInboxServiceClient().createServiceClient({
     baseURL: aliaApiUrl(),
     audience: `oxy-service:${ALIA_APPLICATION_ID}`,
   });
   try {
     const response = await tracedFetch(
-      `${aliaApiUrl()}/webhooks/oxy`,
+      `${aliaApiUrl()}${path}`,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'idempotency-key': parsed.eventId },
-        body: JSON.stringify(parsed),
+        headers: { 'content-type': 'application/json', 'idempotency-key': eventId },
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(10_000),
       },
       transport,
     );
     await response.body?.cancel();
-    if (!response.ok) throw new Error(`Alia rejected ${parsed.appId} event (${response.status})`);
+    return response;
   } finally {
     transport.dispose();
   }
+}
+
+export async function deliverNormalizedAppEvent(event: NormalizedAppEvent): Promise<void> {
+  const parsed = normalizedAppEventSchema.parse(event);
+  const response = await postToGemies('/webhooks/oxy', parsed.eventId, parsed);
+  if (!response.ok) throw new Error(`Alia rejected ${parsed.appId} event (${response.status})`);
+}
+
+/**
+ * Hand one support email to Gemies, built from the stored message. Gemies
+ * answers a 4xx for an email it will never take, so that is final; 408 and 429
+ * are not about the email, and are retried like a 5xx.
+ */
+export async function deliverSupportEmail(event: NormalizedAppEvent): Promise<void> {
+  const email = await buildSupportInboundEmail(event);
+  const { status, ok } = await postToGemies('/support/inbound-email', email.eventId, email);
+  if (ok) return;
+  const message = `Gemies refused a support email (${status})`;
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+    throw new PermanentDeliveryError(message);
+  }
+  throw new Error(message);
+}
+
+/** Every event of this outbox goes to Gemies; only the endpoint depends on the type. */
+export function deliverInboxEvent(event: NormalizedAppEvent): Promise<void> {
+  return event.type === SUPPORT_EMAIL_EVENT_TYPE
+    ? deliverSupportEmail(event)
+    : deliverNormalizedAppEvent(event);
 }
 
 export interface NormalizedEventOutboxBatchOptions {
@@ -145,11 +178,11 @@ export async function runNormalizedEventOutboxBatch(
     }
 
     try {
-      await (options.deliver ?? deliverNormalizedAppEvent)(
-        normalizedAppEventSchema.parse(row.event),
-      );
+      await (options.deliver ?? deliverInboxEvent)(normalizedAppEventSchema.parse(row.event));
     } catch (error) {
-      const deadLetter = row.attempts >= NORMALIZED_EVENT_OUTBOX_MAX_ATTEMPTS;
+      const deadLetter =
+        error instanceof PermanentDeliveryError ||
+        row.attempts >= NORMALIZED_EVENT_OUTBOX_MAX_ATTEMPTS;
       await db
         .update(normalizedAppEventOutbox)
         .set({

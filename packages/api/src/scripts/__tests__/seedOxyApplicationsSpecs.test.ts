@@ -318,8 +318,16 @@ describe('the canonical official-application registry', () => {
       redirectUris: ['https://gemies.ai', 'https://beta.gemies.ai'],
       type: 'internal',
       ownerAccountUsername: ALIA_OWNER_ACCOUNT_USERNAME,
-      operatorPermissions: [],
+      operatorPermissions: [
+        {
+          key: 'support.operate',
+          description: 'Answer and manage customer support tickets',
+          heldBy: ['owner', 'admin'],
+        },
+      ],
     });
+    // The backend still asks Oxy as the application registered as Alia.
+    expect(specNamed('Alia').operatorPermissions).toEqual(gemies.operatorPermissions);
     // The same backend, renamed: exactly Alia's argued scope set, no more.
     expect(gemies.scopes).toEqual([...ALIA_APPLICATION_SCOPES]);
     // Moving the ADR 0018 coordinator capability is the cut-over's decision,
@@ -1192,12 +1200,14 @@ describe('operator permissions (ADR 0056)', () => {
       ]),
     );
     expect(byApp).toEqual({
+      Alia: ['support.operate'],
       CrowdSource: [
         'trust_safety.appeals',
         'trust_safety.evidence',
         'trust_safety.policy',
         'trust_safety.security',
       ],
+      Gemies: ['support.operate'],
       GoWay: ['capture.pilot', 'moderation.operate'],
       Homiio: ['homiio.scraper.operate'],
       Mercaria: [

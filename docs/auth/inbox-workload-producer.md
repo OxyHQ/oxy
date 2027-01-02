@@ -17,6 +17,10 @@ new requester identity or stored bearer are introduced. The existing ten-second
 request deadline and tracing are retained. Each delivery disposes its transport;
 the process host retains the shared audience token cache.
 
+A `support_email` event takes the same transport to `/support/inbound-email` instead of
+`/webhooks/oxy`, with a payload built from the stored message; for it alone, a 4xx other
+than 408 or 429 dead-letters at once (`docs/EMAIL.md`, "Customer support").
+
 `scripts/register-inbox-capability-catalog.ts` uses the shared MCP registrar with
 an `oxy-api` service transport, validates the returned catalog version/digest and
 disposes both transport and host on completion. Alia still verifies that an event
