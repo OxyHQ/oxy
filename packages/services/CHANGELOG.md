@@ -5,6 +5,8 @@
 - Sign-in shows a single explanation under the title and separates “Create
   account” from “Continue” with Bloom’s localized “Or” divider. Adding an
   account keeps its own instructions.
+- Android Back and Escape can dismiss the account dialog after its last step.
+  Tapping outside still leaves the dialog open.
 
 ## 18.0.2
 

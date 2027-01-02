@@ -1250,7 +1250,14 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       const instance = presentDetached(
         'AccountDialog',
         { initialView: nextView },
-        { placement: { base: 'bottom', md: 'center' }, dismissOnBackdrop: false, maxWidth: 420 },
+        {
+          placement: { base: 'bottom', md: 'center' },
+          // A stray touch outside the account surface must leave it open.
+          // System Back follows the header's current step, then the close button.
+          dismissOnBackdrop: false,
+          dismissOnBack: true,
+          maxWidth: 420,
+        },
       );
       accountDialogSurfaceRef.current = instance;
       // The surface settling is the ONE place `accountDialogOpen` flips false for
