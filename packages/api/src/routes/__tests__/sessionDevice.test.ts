@@ -523,13 +523,27 @@ describe('POST /session/device/token — the public deviceSecret mint', () => {
     expect(mockRecordFailure).not.toHaveBeenCalled();
   });
 
-  it('still 401s a wrong secret to a caller that accepts the signed-out answer', async () => {
+  it('refuses a wrong secret to a caller that accepts the signed-out answer, granting nothing', async () => {
     const { deviceId } = await deviceWithSecret();
 
     const res = await requestJson('POST', '/session/device/token', {
       deviceId,
       deviceSecret: 'not-the-secret',
       acceptSignedOut: true,
+    });
+
+    // A 200 that draws no failed request, with no token and no state; the attempt still counts.
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ signedOut: true, reason: 'invalid_device_secret' });
+    expect(JSON.stringify(res.body)).not.toContain('accessToken');
+  });
+
+  it('401s a wrong secret to a caller that does not ask for the signed-out answer', async () => {
+    const { deviceId } = await deviceWithSecret();
+
+    const res = await requestJson('POST', '/session/device/token', {
+      deviceId,
+      deviceSecret: 'not-the-secret',
     });
 
     expect(res.status).toBe(401);

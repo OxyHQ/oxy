@@ -178,9 +178,18 @@ router.post(
       return;
     }
 
+    // A secret the server does not know (the device was revoked when the last account signed out,
+    // on this origin or another) is the ordinary state of a signed-out page that still holds its
+    // old credential. A caller that says so is told in a 200 that draws no failed request, and
+    // nothing is granted: no token, no state, and the attempt still counts toward the lockout.
+    const refuseSecret = () => {
+      if (acceptSignedOut) res.json({ data: { signedOut: true, reason: 'invalid_device_secret' } });
+      else res.status(401).json({ error: 'invalid_device_secret' });
+    };
+
     let state = await deviceSessionService.getStateBySecret(deviceId, deviceSecret);
     if (!state) {
-      res.status(401).json({ error: 'invalid_device_secret' });
+      refuseSecret();
       return;
     }
 
@@ -204,7 +213,7 @@ router.post(
       // Pins never follow a replacement account.
       const refreshed = await deviceSessionService.getStateBySecret(deviceId, deviceSecret);
       if (!refreshed) {
-        res.status(401).json({ error: 'invalid_device_secret' });
+        refuseSecret();
         return;
       }
       if (refreshed.revision !== state.revision) {

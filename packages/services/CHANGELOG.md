@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.1.6
+
+- **Euro prices read the ECB reference from Oxy, not from the browser.** The SDK fetched it from `data-api.ecb.europa.eu`, a cross-origin request whose cold first answer is slower than a page waits and which a reload aborts (`net::ERR_ABORTED`), so every euro price read "Equivalent in EUR unavailable". Oxy's API now reads it on the server (`GET /billing/usd-eur-reference`, kept for four days across weekends and holidays) and services puts it in the display rates; the SDK is asked for the FairCoin price alone. Needs the Oxy API with that route.
+- The record for euro prices has its own key, and the read-twice workaround of 18.1.4 is gone.
+
 ## 18.1.5
 
 - **The profile and the Edit Profile list show every saved place**, in the order they were

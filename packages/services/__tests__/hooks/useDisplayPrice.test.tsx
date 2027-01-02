@@ -9,6 +9,7 @@ import { DataProvider, Store } from '@oxy.so/bloom-data';
 import { useDisplayPrice } from '../../src/ui/hooks/useDisplayPrice';
 
 const mockRead = jest.fn();
+const mockRequest = jest.fn();
 jest.mock(
   '@peable.to/sdk/display',
   () => ({
@@ -28,7 +29,7 @@ jest.mock(
 let mockCurrency = 'EUR';
 jest.mock('../../src/ui/context/oxyRuntimeContext', () => ({
   __esModule: true,
-  useOxy: () => ({ oxyServices: {} }),
+  useOxy: () => ({ oxyServices: { request: (...args: unknown[]) => mockRequest(...args) } }),
 }));
 jest.mock('../../src/ui/hooks/useDisplayCurrency', () => ({
   useDisplayCurrency: () => ({ currency: mockCurrency }),
@@ -46,10 +47,12 @@ const wrap = () => {
   );
 };
 
-const rates = (eur: boolean) => ({
+const REFERENCE = { usdPerEur: '1.05', source: 'ecb', observedAt: 'x', expiresAt: 'y' };
+
+const rates = () => ({
   usdPerFair: '0.5',
   eurPerFair: null,
-  eurReference: eur ? { usdPerEur: '1.05' } : null,
+  eurReference: null,
   source: 's',
   observedAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + 120_000).toISOString(),
@@ -57,35 +60,40 @@ const rates = (eur: boolean) => ({
 
 beforeEach(() => {
   mockRead.mockReset();
-  mockRead.mockImplementation(async (options: { includeEur?: boolean }) =>
-    rates(options.includeEur === true),
-  );
+  mockRead.mockImplementation(async () => rates());
+  mockRequest.mockReset();
+  mockRequest.mockResolvedValue(REFERENCE);
 });
 
-it('asks for the ECB quote when prices are shown in euros, and converts them', async () => {
+it('reads the ECB reference from Oxy, not from the browser, when prices are shown in euros', async () => {
   mockCurrency = 'EUR';
   const { result } = renderHook(() => useDisplayPrice(), { wrapper: wrap() });
   await waitFor(() =>
     expect(result.current.formatUsd(1500)).toBe('preferences.displayCurrency.approximate:'),
   );
-  expect(mockRead).toHaveBeenCalledWith(expect.objectContaining({ includeEur: true }));
+  expect(mockRequest).toHaveBeenCalledWith(
+    'GET',
+    '/billing/usd-eur-reference',
+    undefined,
+    expect.objectContaining({ cache: false }),
+  );
+  // The SDK is asked for the FairCoin price alone: it never calls the ECB itself.
+  expect(mockRead).toHaveBeenCalledWith(expect.not.objectContaining({ includeEur: true }));
 });
 
-it('does not wait on the ECB for any other currency', async () => {
+it('does not ask for the reference for any other currency', async () => {
   mockCurrency = 'FAIR';
   renderHook(() => useDisplayPrice(), { wrapper: wrap() });
   await act(async () => undefined);
   await waitFor(() => expect(mockRead).toHaveBeenCalled());
-  expect(mockRead).toHaveBeenCalledWith(expect.objectContaining({ includeEur: false }));
+  expect(mockRequest).not.toHaveBeenCalled();
 });
 
-it('reads the ECB quote again at once when the first read came back without it', async () => {
+it('leaves the euro price unavailable, never guessed, when Oxy cannot serve the reference', async () => {
   mockCurrency = 'EUR';
-  mockRead.mockReset();
-  mockRead.mockResolvedValueOnce(rates(false)).mockResolvedValue(rates(true));
+  mockRequest.mockRejectedValue(new Error('503'));
   const { result } = renderHook(() => useDisplayPrice(), { wrapper: wrap() });
-  await waitFor(() =>
-    expect(result.current.formatUsd(1500)).toBe('preferences.displayCurrency.approximate:'),
-  );
-  expect(mockRead).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(mockRead).toHaveBeenCalled());
+  await act(async () => undefined);
+  expect(result.current.formatUsd(1500)).toBe('preferences.displayCurrency.unavailable:EUR');
 });
