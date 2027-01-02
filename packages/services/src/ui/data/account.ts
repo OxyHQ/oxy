@@ -49,6 +49,8 @@ import {
 } from './userRecord';
 
 const MINUTE = 60_000;
+/** How long the signed-in account's own record counts as current. */
+export const CURRENT_USER_STALE_MS = MINUTE;
 /** The SDK's read defaults as React Query had them: 5 minutes fresh, 30 kept. */
 const PROFILE_READ = { ...sdkRead, stale: 5 * MINUTE, gcTime: 30 * MINUTE } as const;
 
@@ -73,7 +75,7 @@ function userRecord(user: CacheableUser | OxyUser, fallbackId = ''): CachedUser 
  */
 export const currentUser = source(User, {
   ...PROFILE_READ,
-  stale: MINUTE,
+  stale: CURRENT_USER_STALE_MS,
   refetchOnFocus: true,
   key: (_oxy: OxyServices, userId: string) => userId,
   load: async (_request, oxy, userId) => userRecord(await oxy.users.me(), userId),

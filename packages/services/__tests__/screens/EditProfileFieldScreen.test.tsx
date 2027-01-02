@@ -13,8 +13,13 @@ let user: Record<string, unknown> = {};
 jest.mock('../../src/ui/hooks/useProfileEditing', () => ({
   useProfileEditing: () => ({ saveProfile, updateField, isSaving: false }),
 }));
-jest.mock('../../src/ui/context/oxyRuntimeContext', () => ({
-  useOxy: () => ({ user, oxyServices: {} }),
+jest.mock('../../src/ui/hooks/queries/useAccountQueries', () => ({
+  useCurrentUser: () => ({
+    value: user,
+    status: 'success',
+    fetchStatus: 'idle',
+    updatedAt: Date.now(),
+  }),
 }));
 jest.mock('../../src/ui/hooks/useI18n', () => ({
   useI18n: () => ({ t: (key: string) => key, locale: 'en-US' }),

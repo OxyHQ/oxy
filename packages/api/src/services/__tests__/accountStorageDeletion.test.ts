@@ -9,6 +9,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { eq, inArray, sql } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { applications } from '../../db/schema/applications';
 import { files } from '../../db/schema/files';
 import { fileVariants } from '../../db/schema/fileVariants';
 import { mailboxes } from '../../db/schema/mailboxes';
@@ -18,6 +19,7 @@ import { users } from '../../db/schema/users';
 import { accountService } from '../account.service';
 import * as accountStorageDeletionService from '../accountStorageDeletion.service';
 import {
+  ownedAssetsQuery,
   recordAccountStorageDeletion,
   storageTargetsForAsset,
 } from '../accountStorageDeletion.service';
@@ -82,8 +84,19 @@ async function createUser(prefix: string) {
   return user!.id;
 }
 
+async function createApplication(ownerAccountId: string) {
+  const [application] = await getDb()
+    .insert(applications)
+    .values({ name: `owned-${randomUUID().slice(0, 8)}`, ownerAccountId, type: 'third_party' })
+    .returning({ id: applications.id });
+  return application!.id;
+}
+
 async function createAsset(
-  owner: { ownerUserId: string } | { systemOwner: '__federation_media_cache__' },
+  owner:
+    | { ownerUserId: string }
+    | { ownerApplicationId: string }
+    | { systemOwner: '__federation_media_cache__' },
   options: {
     sha256?: string;
     storageKey?: string;
@@ -106,7 +119,9 @@ async function createAsset(
       ...(options.visibility ? { visibility: options.visibility } : {}),
       ...('ownerUserId' in owner
         ? { ownerUserId: owner.ownerUserId }
-        : { systemOwner: owner.systemOwner, purpose: 'federation-media-cache' as const }),
+        : 'ownerApplicationId' in owner
+          ? { ownerApplicationId: owner.ownerApplicationId }
+          : { systemOwner: owner.systemOwner, purpose: 'federation-media-cache' as const }),
     })
     .returning({ id: files.id });
   for (const key of options.variants ?? []) {
@@ -216,6 +231,44 @@ describe('recordAccountStorageDeletion', () => {
     expect(
       await getDb().select({ id: files.id }).from(files).where(eq(files.ownerUserId, person)),
     ).toHaveLength(3);
+  });
+
+  it("records its applications' assets under each application, and removes those rows", async () => {
+    const person = await createUser('owner');
+    const bystander = await createUser('other-owner');
+    const own = await createAsset({ ownerUserId: person });
+    const first = await createAsset({ ownerApplicationId: await createApplication(person) });
+    const second = await createAsset({ ownerApplicationId: await createApplication(person) });
+    const theirs = await createAsset({ ownerApplicationId: await createApplication(bystander) });
+
+    const recorded = await getDb().transaction((tx) =>
+      recordAccountStorageDeletion(tx, person, { removeAssetRows: false }),
+    );
+
+    expect(recorded.fileIds.sort()).toEqual([own.id, first.id, second.id].sort());
+    const left = await getDb()
+      .select({ id: files.id })
+      .from(files)
+      .where(inArray(files.id, [own.id, first.id, second.id, theirs.id]));
+    expect(left.map((row) => row.id).sort()).toEqual([own.id, theirs.id].sort());
+  });
+
+  // It runs while the person waits for their deletion, and `files` has millions
+  // of rows: with sequential scans priced out, one that is still planned is one
+  // no index can serve.
+  it.each([0, 1, 3])('finds the assets by index with %i applications', async (count) => {
+    const plan = await getDb().transaction(async (tx) => {
+      await tx.execute(sql`set local enable_seqscan = off`);
+      const query = ownedAssetsQuery(
+        tx,
+        randomUUID(),
+        Array.from({ length: count }, () => randomUUID()),
+      );
+      const rows = await tx.execute(sql`explain ${query.getSQL()}`);
+      return [...rows].map((row) => String(Object.values(row)[0])).join('\n');
+    });
+    expect(plan).toContain('files_owner_user_id');
+    expect(plan).not.toMatch(/Seq Scan on files\b/);
   });
 
   it('removes the asset rows itself on the archive path, sparing one another mailbox still uses', async () => {

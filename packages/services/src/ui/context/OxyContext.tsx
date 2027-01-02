@@ -818,6 +818,19 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
         setIsolatedOAuthSession(runtime, { sessionId: input.sessionId, clientId });
       } else {
         clearIsolatedOAuthSession(runtime);
+        // What is held of a device this session is not on, or of one with nobody
+        // on it, predates the session: signing the last account out revokes the
+        // device's credentials, so the next sign-in gets a new device. Left in
+        // place, the next projection read "nobody is signed in" from it and ended
+        // the session being installed, and the socket stayed in the old device's
+        // room. Before the token is planted, so nothing projects it in between.
+        const held = sessionClient.getState();
+        if (
+          held &&
+          (held.accounts.length === 0 || (input.deviceId && held.deviceId !== input.deviceId))
+        ) {
+          sessionClient.resetLocalState();
+        }
       }
       if (input.accessToken) {
         oxyServices.session.setAccessToken(input.accessToken);

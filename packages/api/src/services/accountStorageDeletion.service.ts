@@ -96,14 +96,6 @@ export function storageTargetsForAsset(
 }
 
 /**
- * Record the storage deletes a deleted account's uploads are owed, inside the
- * deletion's own transaction. With `removeAssetRows` (the archive path, where
- * the account row and therefore the cascade survive) the asset rows are deleted
- * here too; on a hard delete the `users` cascade removes them.
- *
- * Idempotent: a target already recorded for this account is not recorded twice.
- */
-/**
  * Record the storage ONE tombstoned asset is owed, inside the tombstone's own
  * transaction, and return the ledger row ids so the caller can work them off
  * immediately (the worker picks up anything that fails).
@@ -246,12 +238,20 @@ async function armStorageTargets(
   return rows.map((row) => row.id);
 }
 
-export async function recordAccountStorageDeletion(
+/**
+ * The assets an account owns, itself or through its applications, minus the two
+ * kinds a live record still holds (the header says which).
+ *
+ * The applications come in as ids, never as a subquery: `owner = $1 OR
+ * application IN (SELECT ...)` cannot use either column's index, and read all
+ * of `files` (11.6M rows, 19 seconds) while the person waited for their deletion.
+ */
+export function ownedAssetsQuery(
   tx: Transaction,
   accountId: string,
-  options: { removeAssetRows: boolean },
-): Promise<RecordedAccountStorageDeletion> {
-  const owned = await tx
+  applicationIds: readonly string[],
+) {
+  return tx
     .select({
       id: files.id,
       sha256: files.sha256,
@@ -266,13 +266,9 @@ export async function recordAccountStorageDeletion(
       and(
         or(
           eq(files.ownerUserId, accountId),
-          inArray(
-            files.ownerApplicationId,
-            tx
-              .select({ id: applications.id })
-              .from(applications)
-              .where(eq(applications.ownerAccountId, accountId)),
-          ),
+          applicationIds.length > 0
+            ? inArray(files.ownerApplicationId, [...applicationIds])
+            : undefined,
         ),
         notExists(
           tx
@@ -288,6 +284,30 @@ export async function recordAccountStorageDeletion(
         ),
       ),
     );
+}
+
+/**
+ * Record the storage deletes a deleted account's uploads are owed, inside the
+ * deletion's own transaction. With `removeAssetRows` (the archive path, where
+ * the account row and therefore the cascade survive) the asset rows are deleted
+ * here too; on a hard delete the `users` cascade removes them.
+ *
+ * Idempotent: a target already recorded for this account is not recorded twice.
+ */
+export async function recordAccountStorageDeletion(
+  tx: Transaction,
+  accountId: string,
+  options: { removeAssetRows: boolean },
+): Promise<RecordedAccountStorageDeletion> {
+  const ownedApplications = await tx
+    .select({ id: applications.id })
+    .from(applications)
+    .where(eq(applications.ownerAccountId, accountId));
+  const owned = await ownedAssetsQuery(
+    tx,
+    accountId,
+    ownedApplications.map((application) => application.id),
+  );
 
   if (owned.length === 0) return { fileIds: [], targets: 0 };
 
