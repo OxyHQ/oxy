@@ -736,6 +736,8 @@ export const SEED_APPS: SeedAppSpec[] = [
   {
     id: MENTION_APPLICATION_ID,
     name: 'Mention',
+    // ADR 0076: Mention sells its paid Boost on the Oxy merchant, in its own scope.
+    commerce: { merchant: 'oxy', app: 'mention' },
     // ADR 0066: what Mention's backend does for the people who use it.
     actsForPeople: [
       {
@@ -776,8 +778,9 @@ export const SEED_APPS: SeedAppSpec[] = [
       },
       {
         on: PEABLE_APPLICATION_ID,
-        effect: 'read',
-        purpose: 'Reads the receipts of the memberships you pay for.',
+        effect: 'write',
+        purpose:
+          'Opens, checks and refunds the Boost payments you ask for, and reads the receipts of the memberships you pay for.',
       },
       {
         on: platformReceiver('app-profiles'),

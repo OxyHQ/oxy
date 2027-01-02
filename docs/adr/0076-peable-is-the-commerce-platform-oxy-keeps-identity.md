@@ -63,8 +63,8 @@ contracts between Oxy products, so they are decided here.
    - `app` is a lowercase slug, `^[a-z][a-z0-9_]{1,31}$` (`gemies`, `mention`, `oxy_one`);
    - an app scope belongs to one application in the whole registry.
 
-   No application declares one yet. Each app declares its scope in the migration phase of
-   Peable ADR 0027 that moves it. The `Oxy` application itself is the merchant, an `internal`
+   Mention is the first to declare one, for its paid Boost. Each app declares its scope in the
+   migration phase of Peable ADR 0027 that moves it. The `Oxy` application itself is the merchant, an `internal`
    entry, and declares no scope; who owns `oxy_one` is settled in phase 3.
 
 3. **What an app does on Peable for a person is an `actsForPeople` entry on Peable.** Opening a
@@ -72,8 +72,8 @@ contracts between Oxy products, so they are decided here.
    `{ on: PEABLE_APPLICATION_ID, effect, purpose }` and sends `actingFor`, exactly as ADR 0066
    says for any Oxy receiver. Oxy checks it live and records it for the person; the person is
    never asked, and the off switch is the product's. The existing receiver rule already admits
-   Peable (another registered application's exact id); Mention's receipt read is the first such
-   entry.
+   Peable (another registered application's exact id); Mention's is the first such entry (its
+   Boost payments and the receipts of memberships).
 
 4. **Oxy Console holds every key and credential.** Applications, API keys and credentials are
    issued, listed, rotated and revoked only in Oxy Console. Peable stores none and mints none: no
