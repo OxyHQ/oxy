@@ -415,6 +415,17 @@ export function topicTargetUri(slug: string): string {
   return `https://oxy.so/topics/${encodeURIComponent(slug.trim().toLowerCase())}`;
 }
 
+/** The slug a {@link topicTargetUri} names, or `null` for any other URI. */
+export function topicSlugOfTargetUri(uri: string): string | null {
+  const encoded = /^https:\/\/oxy\.so\/topics\/([^/?#]+)$/.exec(uri)?.[1];
+  if (!encoded) return null;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The follow target of a topic that exists, registered the first time anyone asks.
  *

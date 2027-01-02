@@ -48,6 +48,8 @@ import { applications } from '../../db/schema/applications';
 import { authSessions } from '../../db/schema/authSessions';
 import { firstPartyDelegationActivity } from '../../db/schema/firstPartyDelegationActivity';
 import { followRelationships } from '../../db/schema/followRelationships';
+import { followTargets } from '../../db/schema/followTargets';
+import { topics } from '../../db/schema/topics';
 import { users } from '../../db/schema/users';
 import { MENTION_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
 import { errorHandler } from '../../middleware/errorHandler';
@@ -659,6 +661,87 @@ describe('the central list', () => {
     await signIn(ALL_SCOPES);
     const res = await request('GET', '/v2/me/follows');
     expect((res.body.data as { follows: unknown[] }).follows).toHaveLength(0);
+  });
+});
+
+describe('the target of an Oxy topic (POST /v2/follow-targets, kind oxy.topic)', () => {
+  const makeTopic = async (slug: string) => {
+    await getDb()
+      .insert(topics)
+      .values({
+        name: slug,
+        slug,
+        displayName: `The ${slug}`,
+        type: 'topic',
+        source: 'manual',
+      });
+    return `https://oxy.so/topics/${slug}`;
+  };
+  const origin = { origin: 'https://mention.earth' };
+
+  it('answers a person signed in to Mention on the web, who can then follow it', async () => {
+    await ensureMention();
+    // What a web sign-in makes: the shared session, with no authorization row.
+    signInAs(await newUser(), unique('web-session-'));
+    const uri = await makeTopic(unique('topic-'));
+
+    const first = await request(
+      'POST',
+      '/v2/follow-targets',
+      { uri, kind: 'oxy.topic', metadata: { name: 'Not its name' } },
+      origin,
+    );
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject({ uri, kind: 'oxy.topic', created: true });
+    const { id } = first.body.data as { id: string };
+    // The snapshot is the catalogue's: nothing the caller sends is stored.
+    const [stored] = await getDb().select().from(followTargets).where(eq(followTargets.id, id));
+    expect(stored.metadataSnapshot).toMatchObject({ name: expect.stringMatching(/^The topic-/) });
+    expect(stored.providerApplicationId).toBeNull();
+
+    const again = await request('POST', '/v2/follow-targets', { uri, kind: 'oxy.topic' }, origin);
+    expect(again.body.data).toMatchObject({ id, created: false });
+
+    const followed = await request('PUT', `/v2/follows/${id}`, undefined, origin);
+    expect(followed.status).toBe(200);
+  });
+
+  it('registers only topics that exist, at their own address', async () => {
+    await signInToMention();
+    const ask = (uri: string) => request('POST', '/v2/follow-targets', { uri, kind: 'oxy.topic' });
+
+    expect((await ask(`https://oxy.so/topics/${unique('missing-')}`)).status).toBe(404);
+    for (const uri of ['https://evil.test/topics/music', 'https://oxy.so/topics/%E0%A4%A']) {
+      expect((await ask(uri)).status).toBe(400);
+    }
+  });
+
+  it('opens nothing else: another kind still needs an application', async () => {
+    await ensureMention();
+    signInAs(await newUser(), unique('web-session-'));
+
+    const res = await request(
+      'POST',
+      '/v2/follow-targets',
+      { uri: unique('https://example.test/things/'), kind: 'rt1.thing' },
+      origin,
+    );
+    expect(res.status).toBe(403);
+    const claim = await request(
+      'POST',
+      '/v2/follow-targets/namespaces',
+      { namespace: 'x' },
+      origin,
+    );
+    expect(claim.status).toBe(403);
+  });
+
+  it('keeps a third party on its grant and its ownership', async () => {
+    const uri = await makeTopic(unique('topic-'));
+    await signIn(['follows:read']);
+    const missing = await request('POST', '/v2/follow-targets', { uri, kind: 'oxy.topic' });
+    expect(missing.status).toBe(403);
+    expect(String(missing.body.message ?? missing.body.error)).toContain('follow-targets:register');
   });
 });
 

@@ -9,6 +9,10 @@
  * and not three: an application that may define its kinds may define its
  * targets, and splitting them would produce a consent screen listing
  * distinctions no user can act on.
+ *
+ * One target is not an application's to register, so it needs no application: a
+ * topic of Oxy's own catalogue, asked for by a person in one of Oxy's own apps
+ * (see {@link platformTopicTarget}).
  */
 
 import express, { type Response } from 'express';
@@ -19,19 +23,25 @@ import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { accountService } from '../services/account.service';
 import {
   assertFollowScopes,
+  followSessionCallerOf,
   missingFollowScope,
   resolveFollowCapability,
+  resolveSessionFollowCapability,
   type GrantedFollowCapability,
 } from '../services/followCapability.service';
 import {
+  OXY_TOPIC_KIND,
   claimNamespace,
   ensureTarget,
+  ensureTopicTarget,
   getKindCapabilities,
   listKindsForApplication,
   registerKind,
   releaseNamespace,
+  topicSlugOfTargetUri,
   type RegistryFailure,
 } from '../services/followRegistry.service';
+import { topicService } from '../services/TopicService.js';
 import { asyncHandler, sendSuccess } from '../utils/asyncHandler';
 import {
   BadRequestError,
@@ -87,6 +97,37 @@ async function requireRegistrar(req: AuthRequest): Promise<GrantedFollowCapabili
   }
 
   return result.capability;
+}
+
+/**
+ * The target of an Oxy topic, for a person in one of Oxy's own apps; `null` when
+ * the request is not that, and the application lane decides.
+ *
+ * A web sign-in makes the shared Oxy session, which belongs to no application, so
+ * that lane refuses it ("not created through an application authorization")
+ * although the same person may follow the target once it exists. A topic is a row
+ * of Oxy's catalogue and its target is the platform's, so there is no authority to
+ * check: the URI only names which existing topic is meant, nothing else of the
+ * body is read, and a topic that does not exist registers nothing. The same
+ * answer as `POST /topics/:slug/follow-target`. Third parties, grants and every
+ * other kind are untouched.
+ */
+async function platformTopicTarget(req: AuthRequest) {
+  const { uri, kind } = (req.body ?? {}) as { uri?: unknown; kind?: unknown };
+  if (kind !== OXY_TOPIC_KIND || typeof uri !== 'string') return null;
+  const caller = followSessionCallerOf(req);
+  const session = caller && (await resolveSessionFollowCapability(caller));
+  if (!session?.ok || session.capability.authority !== 'first_party') return null;
+
+  const slug = topicSlugOfTargetUri(uri);
+  if (!slug) throw new BadRequestError('A topic URI is "https://oxy.so/topics/<slug>"');
+  const topic = await topicService.getBySlug(slug);
+  if (!topic) throw new NotFoundError('Topic not found');
+  return ensureTopicTarget({
+    slug: topic.slug,
+    displayName: topic.displayName,
+    ...(topic.icon ? { icon: topic.icon } : {}),
+  });
 }
 
 /**
@@ -233,10 +274,19 @@ router.get(
  * idempotent on the URI, which is what makes two applications describing the
  * same fediverse actor arrive at ONE row — and therefore at one relationship
  * per user rather than one per app.
+ *
+ * `kind: "oxy.topic"` from a person in an Oxy app is answered by the platform
+ * (see `platformTopicTarget`), with the same shape.
  */
 router.post(
   '/',
   asyncHandler(async (req: AuthRequest, res: Response) => {
+    const topicTarget = await platformTopicTarget(req);
+    if (topicTarget) {
+      sendSuccess(res, topicTarget);
+      return;
+    }
+
     const capability = await requireRegistrar(req);
     const body = (req.body ?? {}) as {
       uri?: unknown;

@@ -37,6 +37,7 @@ import { requesterAuthMiddleware } from '../middleware/requesterAuth';
 import {
   assertFollowScopes,
   firstPartyFollowCapability,
+  followSessionCallerOf,
   missingFollowScope,
   resolveSessionFollowCapability,
   type FollowCapability,
@@ -96,20 +97,10 @@ async function requireCapability(
     return firstPartyFollowCapability(acting.subjectAccountId, service.serviceApp.appId);
   }
 
-  const userId = req.user?.id;
-  const sessionId = req.sessionId;
-  if (!userId || !sessionId) {
-    throw new UnauthorizedError('Authentication required');
-  }
+  const caller = followSessionCallerOf(req);
+  if (!caller) throw new UnauthorizedError('Authentication required');
 
-  const origin = req.headers.origin;
-  const result = await resolveSessionFollowCapability({
-    userId,
-    sessionId,
-    sessionApplicationId: req.oxyToken?.applicationId ?? null,
-    hostApplicationId: req.oxyToken?.host?.applicationId ?? null,
-    origin: typeof origin === 'string' && origin ? origin : null,
-  });
+  const result = await resolveSessionFollowCapability(caller);
   if (!result.ok) {
     throw new ForbiddenError(
       result.reason === 'no_application'

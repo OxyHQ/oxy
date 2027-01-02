@@ -170,6 +170,13 @@ origin the browser sent (`Origin`), else the own app the session was signed in
 through; with neither (signed in on Oxy, a client that sends no `Origin`) the
 global state is the answer and a per-application change needs `applicationId`.
 
+A topic of Oxy's catalogue needs no application either. Its target is the
+platform's, so a person in an own app gets it from `oxy.topics.followTarget(slug)`
+(`POST /topics/:slug/follow-target`), or from `POST /v2/follow-targets` with
+`{ "uri": "https://oxy.so/topics/<slug>", "kind": "oxy.topic" }`, and follows it
+with `PUT /v2/follows/:targetId`. The topic must exist and nothing else in the
+body is read. Registering any other kind stays with an application.
+
 An Oxy service acting for a person (`actingFor`) reaches it on what its registry
 entry declares on `oxy:follows` (Mention: `read`), checked live and recorded in
 the person's "What Oxy apps did for you". A service works in its own
