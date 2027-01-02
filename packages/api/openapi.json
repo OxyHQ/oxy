@@ -74164,6 +74164,9 @@
                             "null"
                           ]
                         },
+                        "primaryLocation": {
+                          "type": "string"
+                        },
                         "avatar": {
                           "type": [
                             "string",

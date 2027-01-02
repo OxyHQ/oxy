@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.32.0
+
+Additive.
+
+- **`userResponseSchema` accepts an optional `primaryLocation`**: the name of the first place the owner saved in `locations`. The API answers it only where it answers `locations`, to the account's owner.
+
 ## 7.31.1
 
 Display text only.

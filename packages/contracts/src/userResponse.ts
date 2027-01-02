@@ -220,6 +220,13 @@ export const userResponseSchema = z
      * another account's.
      */
     nameVerifiedAt: z.string().nullable().optional(),
+    /**
+     * The name of the first place in the account's saved `locations`: what a
+     * profile shows as its location. Derived on every read, absent when there is
+     * none. Like `locations`, present only on the account's OWN profile and
+     * session responses, never on another account's.
+     */
+    primaryLocation: z.string().optional(),
     /** Avatar file id (string) or null. */
     avatar: z.string().nullable().optional(),
     /** Named Bloom color preset (e.g. `"blue"`) or null. */
