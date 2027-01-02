@@ -156,6 +156,7 @@ export async function handleData(
       const senderAddress = mime.from?.address || (mailFrom ? mailFrom.address : '');
       await emailService.storeIncomingMessage({
         recipientUsername: username,
+        recipientAddress: recipientAddr,
         from: {
           name: mime.from?.name || '',
           address: senderAddress,

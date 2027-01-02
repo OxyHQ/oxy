@@ -82,7 +82,8 @@ Current declarations: GoWay (`moderation.operate`, `capture.pilot`),
 CrowdSource (`trust_safety.policy|appeals|evidence|security`), Oxy Website
 (`website.content.manage`), Syra (`compliance.review`), Mercaria
 (`payments|catalog|guest|analytics|retail|procurement|referrals.operate`),
-Homiio (`homiio.scraper.operate`) — all held by the owning organization's owners
+Homiio (`homiio.scraper.operate`), Gemies (`support.operate`, also on Alia, the
+application its backend attests and asks as until its cut-over) — all held by the owning organization's owners
 and admins.
 
 ## Adopting it in an app

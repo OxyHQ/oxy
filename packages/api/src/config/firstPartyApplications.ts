@@ -19,7 +19,12 @@ export const CLARITY_APPLICATION_ID = '01a0646a-2382-74a3-a795-788924d55722';
  */
 export const CLARITY_BACKEND_APPLICATION_ID = '01a0648b-8d73-70ad-8e67-1c07ddc5eb6e';
 
-/** Alia's canonical recipient for own service events and agent requests. */
+/**
+ * Alia's canonical recipient for own service events and agent requests. It is
+ * also the application the Gemies backend attests as (role `oxy-alia-task`), so
+ * "Gemies calls Oxy" means a service principal of THIS application until the
+ * cut-over (`GEMIES_APPLICATION_ID` in the seed specs is its public client).
+ */
 export const ALIA_APPLICATION_ID = '6a2f851751b784a86fd0e934';
 
 /**

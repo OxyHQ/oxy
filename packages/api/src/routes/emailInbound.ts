@@ -259,6 +259,7 @@ router.post(
       try {
         await emailService.storeIncomingMessage({
           recipientUsername: rcpt.username,
+          recipientAddress: rcpt.address,
           from: {
             name: mime.from?.name || '',
             address: senderAddress,

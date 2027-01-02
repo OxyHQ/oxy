@@ -36,7 +36,7 @@ import type { EmailSuppressionReason } from '../db/schema/emailSuppressions';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { sql } from '@oxy.so/db/drizzle';
-import { extractUsername } from '../config/email.config';
+import { resolveInboxUsername } from '../config/email.config';
 import { tracedFetch } from '../utils/tracedFetch';
 
 const router = Router();
@@ -282,10 +282,11 @@ export function extractAngleAddress(source: string): string {
  * rather than applied globally — blocking an address for every user because one
  * unidentifiable sender was reported is worse than losing the signal.
  */
-async function resolveSenderUserId(source: string | undefined): Promise<string | null> {
+export async function resolveSenderUserId(source: string | undefined): Promise<string | null> {
   if (!source) return null;
   const address = extractAngleAddress(source);
-  const username = extractUsername(address);
+  // The alias's mailbox, so mail sent from `support@` belongs to the account that files it.
+  const username = resolveInboxUsername(address);
   if (!username) return null;
   const [row] = await getDb()
     .select({ id: users.id })

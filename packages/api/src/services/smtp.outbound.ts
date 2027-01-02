@@ -20,6 +20,7 @@ import { ServiceUnavailableError } from '../utils/error';
 export interface OutboundMessage {
   userId: string;
   from: EmailAddress;
+  replyTo?: EmailAddress;
   to: EmailAddress[];
   cc?: EmailAddress[];
   bcc?: EmailAddress[];
@@ -45,6 +46,7 @@ const SECURE_MAIL_CONTENT_OPTIONS = {
 export function outboxPayload(message: OutboundMessage): EmailOutboxPayload {
   return {
     from: message.from,
+    replyTo: message.replyTo,
     to: message.to,
     cc: message.cc,
     bcc: message.bcc,
@@ -265,14 +267,18 @@ class SmtpOutboundService {
     messageId: string,
     attachments: Awaited<ReturnType<SmtpOutboundService['resolveAttachments']>>,
   ): Parameters<Transporter['sendMail']>[0] {
-    const format = (a: EmailAddress) => (a.name ? `${a.name} <${a.address}>` : a.address);
+    // Objects, never `name <address>` strings: nodemailer parses a string, so a
+    // display name with a comma or an address in it (`Doe, Jane`) became extra
+    // recipients. It quotes and encodes the name of an object.
+    const format = (a: EmailAddress) => ({ name: a.name ?? '', address: a.address });
     const sender = `${message.from.name || ''} <${message.from.address}>`.trim();
     return {
       messageId,
-      from: sender,
-      to: message.to.map(format).join(', '),
-      cc: message.cc?.map(format).join(', '),
-      bcc: message.bcc?.map(format).join(', '),
+      from: format(message.from),
+      replyTo: message.replyTo ? format(message.replyTo) : undefined,
+      to: message.to.map(format),
+      cc: message.cc?.map(format),
+      bcc: message.bcc?.map(format),
       subject: message.subject,
       text: message.text,
       html: message.html,

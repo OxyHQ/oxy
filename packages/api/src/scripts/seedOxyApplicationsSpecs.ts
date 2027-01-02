@@ -514,6 +514,19 @@ import { ALIA_APPLICATION_ID } from '../config/firstPartyApplications';
 export const GEMIES_APPLICATION_ID = 'a419815f0a04c0442edebc8a';
 
 /**
+ * The operator keys the Gemies backend checks (ADR 0056); Gemies' own constant must
+ * stay equal. Declared on both entries: the backend attests and asks as the
+ * application registered as Alia (`6a2f…`) until its cut-over, and as Gemies after it.
+ */
+export const GEMIES_OPERATOR_PERMISSIONS: readonly FirstPartyOperatorPermission[] = [
+  {
+    key: 'support.operate',
+    description: 'Answer and manage customer support tickets',
+    heldBy: OWNING_ORGANIZATION_OWNERS_AND_ADMINS,
+  },
+];
+
+/**
  * What the Gemies backend does for the people who use their gemies (ADR 0066).
  * Each one hangs off a feature the person can turn off in Gemies (a channel
  * disconnected, email alerts switched off, a reminder deleted).
@@ -1023,6 +1036,7 @@ export const SEED_APPS: SeedAppSpec[] = [
     // `oxy-alia-task`) until its cut-over: what gemies do for the person who
     // uses them, in the foreground and in the background, with no task.
     actsForPeople: GEMIES_ACTS_FOR_PEOPLE,
+    operatorPermissions: GEMIES_OPERATOR_PERMISSIONS,
     // Alia's spend has to appear on its own line in the cost-centre report, so
     // it is owned by its own project account rather than by the platform owner
     // every other official app shares. See `ownerAccountUsername`.
@@ -1055,9 +1069,8 @@ export const SEED_APPS: SeedAppSpec[] = [
     // backend share theirs).
     ownerAccountUsername: ALIA_OWNER_ACCOUNT_USERNAME,
     // ADR 0056: Gemies's operator keys are declared here, held by the owning
-    // organization's roles. Its backend checks none yet, so it declares none;
-    // the first operator surface adds its key here in the same change.
-    operatorPermissions: [],
+    // organization's roles.
+    operatorPermissions: GEMIES_OPERATOR_PERMISSIONS,
     actsForPeople: GEMIES_ACTS_FOR_PEOPLE.filter(
       (declaration) => declaration.on === platformReceiver('product-credits'),
     ),

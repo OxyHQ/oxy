@@ -84098,6 +84098,174 @@
         "operationId": "deleteSubscriptionUserId"
       }
     },
+    "/support/email": {
+      "post": {
+        "tags": [
+          "Email"
+        ],
+        "summary": "Send one support reply to a customer, from the support address.",
+        "description": "`Idempotency-Key` is required: a repeat answers 202 with `replayed: true` and\nsends nothing. 202 means queued, with retries. 422 `details.reason` is\n`sender_not_allowed`, `recipient_not_allowed`, `recipient_suppressed` or\n`idempotency_key_reused`; 503 when no outbound relay is configured.",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Accepted; delivery follows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "accepted",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "fromName": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "to": {
+                    "type": "object",
+                    "properties": {
+                      "address": {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 254
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "address"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 100000
+                  },
+                  "messageId": {
+                    "type": "string",
+                    "pattern": "^<[A-Za-z0-9._-]{1,128}@[A-Za-z0-9.-]{1,253}>$"
+                  },
+                  "inReplyTo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]{1,998}$"
+                  },
+                  "references": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]{1,998}$"
+                    },
+                    "maxItems": 100,
+                    "default": []
+                  }
+                },
+                "required": [
+                  "from",
+                  "to",
+                  "subject",
+                  "text",
+                  "messageId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "postSupportEmail"
+      }
+    },
     "/topics": {
       "get": {
         "tags": [

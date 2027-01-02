@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Mail to `support@oxy.so` also reaches Gemies, and Gemies answers from it
+
+- A non-spam message to `support@oxy.so` (plus-tags included) is still delivered to the `oxy` mailbox exactly as before, and is now also queued for Gemies (`POST /support/inbound-email`) in the same transaction, through the existing Inbox event outbox. A 4xx other than 408 and 429 dead-letters that delivery at once; ordinary Inbox events keep their retries.
+- `POST /support/email` sends a support reply for the Gemies backend, and nobody else, from `support@oxy.so`: queued in `email_outbox`, filed in the mailbox's Sent folder, idempotent per `Idempotency-Key`. See `docs/EMAIL.md`.
+- Outbound mail passes display names to the mailer as data, so a name with a comma (`Doe, Jane`) no longer splits into extra recipients.
+- SES bounces and complaints about mail sent from an alias (`support@`, `legal@`) are attributed to the mailbox behind it instead of being dropped.
+- Operator key `support.operate` on Gemies and on Alia, the application Gemies' backend attests as. Run **Seed Oxy applications** to declare it. No migration.
+
 ### A person in an Oxy app gets the follow target of a topic from `POST /v2/follow-targets`
 
 - `POST /v2/follow-targets` with `kind: "oxy.topic"` answers a person in one of Oxy's own apps with the platform's target for that topic, as `POST /topics/:slug/follow-target` does. A web sign-in makes the shared Oxy session, which belongs to no application, so the route refused it with 403 "This session was not created through an application authorization" although the same session may follow the target. Only the URI is read, it must name an existing topic (400, 404), and the stored snapshot is the catalogue's.
