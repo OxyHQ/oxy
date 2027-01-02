@@ -1131,8 +1131,11 @@ describe('a sign-in in progress is never replaced, nor asked about once spent', 
 
       expect(onSignedIn).not.toHaveBeenCalled();
       expect(screen.getByRole('alert')).toBeTruthy();
-      press('signin-different-account');
-      expect(screen.getByTestId('signin-identifier')).toBeTruthy();
+      // The code is spent, so it starts over, with the address still there.
+      expect(screen.queryByTestId('signin-code')).toBeNull();
+      expect((screen.getByTestId('signin-identifier') as HTMLInputElement).value).toBe(
+        'ada@example.com',
+      );
     });
 
     it('does not read as adding an account once the session exists', () => {
@@ -1165,6 +1168,30 @@ describe('a sign-in in progress is never replaced, nor asked about once spent', 
       await act(async () => {
         jest.advanceTimersByTime(EMAIL_SIGNIN_POLL_MS * 3);
       });
+      expect(oxyServices.auth.email.collect).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('never asks about an accepted code again when its session could not be installed', async () => {
+    jest.useFakeTimers();
+    try {
+      renderPanel({ host: 'dialog' });
+      await reachCheckEmail();
+      handleWebSession.mockRejectedValueOnce(
+        Object.assign(new Error('The request session changed'), {
+          code: 'AUTH_SESSION_CHANGED',
+          status: 401,
+        }),
+      );
+      type('signin-code', '123456');
+      await act(async () => {
+        jest.advanceTimersByTime(EMAIL_SIGNIN_POLL_MS * 3);
+      });
+      expect(handleWebSession).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.queryByTestId('signin-code')).toBeNull();
       expect(oxyServices.auth.email.collect).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
