@@ -204,7 +204,10 @@ import {
   OxySignInPanel,
 } from '../../../src/ui/components/signIn/OxySignInPanel';
 import { OxySurfaceFrame } from '../../../src/ui/components/OxySurfaceFrame';
-import { clearSignInFlows } from '../../../src/ui/components/signIn/signInFlowStore';
+import {
+  clearSignInFlows,
+  closeSignInFlows,
+} from '../../../src/ui/components/signIn/signInFlowStore';
 import { AccountDialogHostProvider } from '../../../src/ui/components/accountDialogHost';
 import {
   InlineCommonsQr,
@@ -786,13 +789,15 @@ describe('in the dialog, the step outlives a remount of the screen', () => {
     const first = renderPanel({ host: 'dialog' });
     await reachCheckEmail('ada');
     first.unmount();
-    clearSignInFlows(controller); // what `OxyContext` does when the dialog closes
+    closeSignInFlows(controller); // what `OxyContext` does when the dialog closes
     const second = renderPanel({ host: 'dialog' });
     expect(screen.getByTestId('signin-identifier')).toBeTruthy();
     await reachCheckEmail('ada');
     type('signin-code', '123456');
     await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
     second.unmount();
+    closeSignInFlows(controller);
+    clearSignInFlows(controller); // and when it is opened again
 
     renderPanel({ host: 'dialog' });
     expect(screen.getByTestId('signin-identifier')).toBeTruthy();
@@ -1056,7 +1061,92 @@ describe('a sign-in in progress is never replaced, nor asked about once spent', 
     }
   });
 
-  it('does not restore a finished sign-in when the dialog remounts the screen', async () => {
+  // Mention resets its tree for a new account, surface host included: the
+  // sign-in that made the account active remounts the dialog it runs in. The
+  // screen used to start over there, as "Add another account", with a QR
+  // request of its own (owner QA, 2027-01-02).
+  describe('when the account it installs makes the app remount the dialog', () => {
+    const qrWouldShow = () => screen.queryByTestId('inline-commons-qr');
+    const startedOver = () =>
+      screen.queryByText('Add another account') ?? screen.queryByTestId('signin-identifier');
+    /** Reach the code, type it, and hold the session's installation. */
+    const signInHeld = async (signedIn = false) => {
+      let install: () => void = () => undefined;
+      let refuse: (reason: Error) => void = () => undefined;
+      handleWebSession.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            install = () => resolve(undefined);
+            refuse = reject;
+          }),
+      );
+      snapshot = makeSnapshot({ hasSession: signedIn });
+      const view = renderPanel({ host: 'dialog' });
+      await reachCheckEmail();
+      type('signin-code', '123456');
+      await waitFor(() => expect(handleWebSession).toHaveBeenCalledTimes(1));
+      snapshot = makeSnapshot({ hasSession: true, directory: directory('ctx-alice') });
+      return { view, install, refuse };
+    };
+
+    it.each([
+      ['signing in', false],
+      ['adding an account', true],
+    ])('%s: keeps its step, busy, until the dialog closes', async (_what, signedIn) => {
+      const { view, install } = await signInHeld(signedIn);
+      view.unmount();
+      renderPanel({ host: 'dialog' });
+
+      expect(screen.getByText('Check your email')).toBeTruthy();
+      expect(startedOver()).toBeNull();
+      expect(qrWouldShow()).toBeNull();
+      expect((screen.getByTestId('signin-different-account') as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+
+      await act(async () => install());
+      expect(onSignedIn).toHaveBeenCalledTimes(1);
+      expect(startedOver()).toBeNull();
+    });
+
+    it('keeps it while the closed dialog animates away too', async () => {
+      const { view, install } = await signInHeld();
+      await act(async () => install());
+      expect(onSignedIn).toHaveBeenCalledTimes(1);
+      act(() => closeSignInFlows(controller));
+      view.unmount();
+      renderPanel({ host: 'dialog' });
+
+      expect(screen.getByText('Check your email')).toBeTruthy();
+      expect(startedOver()).toBeNull();
+      expect(qrWouldShow()).toBeNull();
+      expect(oxyServices.auth.email.collect).not.toHaveBeenCalled();
+    });
+
+    it('says why, and lets the person go on, when the installation fails after it', async () => {
+      const { view, refuse } = await signInHeld();
+      view.unmount();
+      renderPanel({ host: 'dialog' });
+      await act(async () => refuse(new Error('storage refused')));
+
+      expect(onSignedIn).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toBeTruthy();
+      press('signin-different-account');
+      expect(screen.getByTestId('signin-identifier')).toBeTruthy();
+    });
+
+    it('does not read as adding an account once the session exists', () => {
+      const view = renderPanel({ host: 'dialog' });
+      act(() => emit(makeSnapshot({ hasSession: true })));
+      expect(screen.queryByText('Add another account')).toBeNull();
+      view.unmount();
+      renderPanel({ host: 'dialog' });
+      expect(screen.queryByText('Add another account')).toBeNull();
+      expect(screen.getByText('Sign in')).toBeTruthy();
+    });
+  });
+
+  it('never asks about a finished sign-in again when the dialog remounts the screen', async () => {
     jest.useFakeTimers();
     try {
       const view = renderPanel({ host: 'dialog' });
@@ -1072,8 +1162,10 @@ describe('a sign-in in progress is never replaced, nor asked about once spent', 
       });
       view.unmount();
       renderPanel({ host: 'dialog' });
-      expect(screen.queryByTestId('signin-code')).toBeNull();
-      expect(screen.getByTestId('signin-identifier')).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(EMAIL_SIGNIN_POLL_MS * 3);
+      });
+      expect(oxyServices.auth.email.collect).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }
@@ -1263,6 +1355,17 @@ describe('InlineCommonsQr — the embedded QR', () => {
     });
     render(<InlineCommonsQr controller={controller as never} />);
     expect(controller.startInlineQr).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an approved request to finish when its sign-in remounts the block', () => {
+    snapshot = makeSnapshot({ signIn: { ...IDLE_SIGN_IN, phase: 'authorized', inline: true } });
+    const first = render(<InlineCommonsQr controller={controller as never} />);
+    layOut(128);
+    first.unmount();
+    render(<InlineCommonsQr controller={controller as never} />);
+    layOut(128);
+    expect(controller.startInlineQr).not.toHaveBeenCalled();
+    expect(controller.cancelSignIn).not.toHaveBeenCalled();
   });
 
   it('withdraws its own live request on the way out, and leaves anyone else’s alone', () => {

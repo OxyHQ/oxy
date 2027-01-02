@@ -27,11 +27,11 @@ jest.mock('../../src/ui/context/oxyRuntimeContext', () => ({
     user,
     isAuthenticated: true,
     oxyServices: {
-      users: { deleteMe: (...a: unknown[]) => deleteAccount(...a) },
       assets: { publicUrl: () => undefined },
     },
     activeSessionId: 's1',
     logout,
+    deleteAccount: (...a: unknown[]) => deleteAccount(...a),
     openAvatarPicker: jest.fn(),
     accounts: [],
     openAccountDialog: jest.fn(),
@@ -171,5 +171,20 @@ describe('ManageAccountScreen: Delete account', () => {
     expect(presentDeleteAccount).toHaveBeenCalledWith(
       expect.objectContaining({ username: 'nate' }),
     );
+  });
+
+  it('never signs out after a deletion: that would sign out the account active by then', async () => {
+    hasIdentity.mockResolvedValue(true);
+    presentDeleteAccount.mockImplementation(
+      async ({ onDelete }: { onDelete: (confirmText: string) => Promise<void> }) => {
+        await onDelete('nate');
+        return true;
+      },
+    );
+
+    await pressDeleteAccount();
+
+    expect(deleteAccount).toHaveBeenCalledWith('nate', { deviceKey: true });
+    expect(logout).not.toHaveBeenCalled();
   });
 });

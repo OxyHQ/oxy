@@ -59,6 +59,7 @@ const ManageAccountScreen: React.FC<ManageAccountScreenProps> = ({
     isAuthenticated,
     oxyServices,
     logout,
+    deleteAccount,
     openAvatarPicker,
     accounts,
     openAccountDialog,
@@ -162,20 +163,21 @@ const ManageAccountScreen: React.FC<ManageAccountScreenProps> = ({
   }, [oxyServices, user, t]);
 
   // Runs the actual deletion from inside the delete-account surface; it throws
-  // on failure so the surface can surface the error and stay open. Sign-out +
-  // close happen in `handleDeleteAccount` once the surface resolves `true`.
+  // on failure so the surface can surface the error and stay open. The close
+  // happens in `handleDeleteAccount` once the surface resolves `true`.
   const handleConfirmDelete = useCallback(
     async (confirmText: string) => {
       if (!user) {
         throw new Error(t('accountOverview.items.deleteAccount.error') || 'Service not available');
       }
       // Native deletion is signed with the identity key held on this device.
-      await oxyServices.users.deleteMe(confirmText, { deviceKey: true });
+      // It signs the account out of this app too.
+      await deleteAccount(confirmText, { deviceKey: true });
       toast.success(
         t('accountOverview.items.deleteAccount.success') || 'Account deleted successfully',
       );
     },
-    [oxyServices, user, t],
+    [deleteAccount, user, t],
   );
 
   const handleDeleteAccount = useCallback(async () => {
@@ -208,11 +210,8 @@ const ManageAccountScreen: React.FC<ManageAccountScreenProps> = ({
       onDelete: handleConfirmDelete,
       t,
     });
-    if (deleted) {
-      await logout();
-      onClose?.();
-    }
-  }, [user, t, handleConfirmDelete, hasIdentity, logout, onClose, navigate]);
+    if (deleted) onClose?.();
+  }, [user, t, handleConfirmDelete, hasIdentity, onClose, navigate]);
 
   if (!isAuthenticated) {
     return (

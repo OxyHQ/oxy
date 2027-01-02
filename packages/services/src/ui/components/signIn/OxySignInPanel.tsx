@@ -84,7 +84,13 @@ import {
   isCompleteSecondFactorCode,
   isCompleteSignInCode,
 } from './accountFlowParts';
-import { readSignInFlow, writeSignInFlow } from './signInFlowStore';
+import {
+  installFlowSession,
+  readSignInFlow,
+  useInstallFailure,
+  writeSignInFlow,
+  type InstallingFlow,
+} from './signInFlowStore';
 import type { SetupSignInContext } from '../../session/setupSignIn';
 import { resolveSignInMethods } from './signInMethods';
 import { describeApiError, errorCode, retryAfterSeconds } from '../../utils/apiErrorMessage';
@@ -98,7 +104,7 @@ export const EMAIL_SIGNIN_POLL_MS = 2000;
 export const EMAIL_RESEND_COOLDOWN_SECONDS = 30;
 
 /** What the dialog keeps of this screen across a remount (`signInFlowStore`). */
-interface SavedSignInFlow {
+interface SavedSignInFlow extends InstallingFlow {
   step: Step;
   identifier: string;
   showForm: boolean;
@@ -109,6 +115,12 @@ interface SavedSignInFlow {
   resendUntil: number;
 }
 const SIGN_IN_FLOW_KEY = 'signin';
+
+/** What the dialog was opened for: signing in, or adding an account to a signed-in app. */
+interface SignInOpening {
+  adding: boolean;
+}
+const OPENING_KEY = 'signin-opening';
 
 type Step =
   | { name: 'start' }
@@ -122,6 +134,11 @@ type Step =
     }
   | { name: 'password'; identifier: string }
   | { name: 'second-factor'; challengeId: string; identifier: string };
+
+/** `step` as it is drawn: a request that has signed in is spent, its secret of no more use. */
+function withoutSecret(step: Step): Step {
+  return 'requestSecret' in step ? { ...step, requestSecret: '' } : step;
+}
 
 export interface OxySignInPanelProps {
   /** This screen signed the origin in. */
@@ -185,7 +202,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   // The session this screen obtained is being installed, or has been. The step
   // stays as it is until the host closes the screen, but it is over: nothing in
   // it may be pressed, and its spent request is never asked about again.
-  const [finishing, setFinishing] = useState(false);
+  const [finishing, setFinishing] = useState(saved?.installing !== undefined);
   const [choosingId, setChoosingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -195,7 +212,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   );
 
   useEffect(() => {
-    // `finish` dropped the saved flow: a countdown tick must not put it back.
+    // `finish` saved the step it ended on: a countdown tick must not replace it.
     if (finishing) return;
     writeSignInFlow(flowOwner, SIGN_IN_FLOW_KEY, {
       step,
@@ -206,6 +223,17 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
       resendUntil: Date.now() + resendSeconds * 1000,
     } satisfies SavedSignInFlow);
   }, [flowOwner, step, identifier, showForm, useBackupCode, longCode, resendSeconds, finishing]);
+  // Latched for as long as the dialog is open: the sign-in it runs gives this
+  // app a session, and that is not somebody adding another account.
+  const [opening] = useState<SignInOpening>(
+    () =>
+      readSignInFlow<SignInOpening>(flowOwner, OPENING_KEY) ?? {
+        adding: host === 'dialog' && snapshot.hasSession,
+      },
+  );
+  useEffect(() => {
+    writeSignInFlow(flowOwner, OPENING_KEY, opening, { untilReopened: true });
+  }, [flowOwner, opening]);
   const busy = pending || finishing;
   const blocked = busy || rateLimitSeconds > 0;
 
@@ -260,7 +288,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   );
 
   // One sign-in ends once: the typed code and the opened link can race.
-  const finishingRef = useRef(false);
+  const finishingRef = useRef(finishing);
   // How this sign-in's first factor went, for a platform's setup store
   // (`SetupSignInContext`): kept only until the sign-in commits or fails, so
   // the password typed is held no longer than the request that uses it.
@@ -300,11 +328,16 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
       }
       finishingRef.current = true;
       setFinishing(true);
-      writeSignInFlow(flowOwner, SIGN_IN_FLOW_KEY, undefined);
+      const shown = readSignInFlow<SavedSignInFlow>(flowOwner, SIGN_IN_FLOW_KEY);
       const setup = firstFactorRef.current ?? undefined;
       firstFactorRef.current = null;
       try {
-        await handleWebSession(result as LoginResult, setup);
+        await installFlowSession(
+          flowOwner,
+          SIGN_IN_FLOW_KEY,
+          shown && { ...shown, step: withoutSecret(shown.step) },
+          () => handleWebSession(result as LoginResult, setup),
+        );
       } catch (reason) {
         finishingRef.current = false;
         setFinishing(false);
@@ -314,6 +347,11 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
     },
     [handleWebSession, onSignedIn, flowOwner],
   );
+  useInstallFailure(saved?.installing, (reason) => {
+    finishingRef.current = false;
+    setFinishing(false);
+    fail(reason);
+  });
 
   /** Send the sign-in email and show "Check your email". */
   const startEmail = (name: string) => {
@@ -802,7 +840,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
       );
       break;
     default: {
-      const adding = host === 'dialog' && snapshot.hasSession;
+      const adding = opening.adding && snapshot.hasSession;
       const title = adding ? t('signin.addAccountTitle') : t('signin.title');
       const description = adding
         ? t('signin.addAccountSubtitle')

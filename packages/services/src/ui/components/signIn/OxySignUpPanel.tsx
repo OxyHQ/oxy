@@ -17,7 +17,7 @@
  */
 
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { toast } from '@oxy.so/bloom/toast';
@@ -47,7 +47,12 @@ import { SubtleLink } from '../authChooser/primitives';
 import { useAccountDialogHost } from '../accountDialogHost';
 import { BirthDateField } from '../BirthDateField';
 import { OxyAuthScreen, OxyAuthScreenHeader, OxyAuthTerms } from './OxyAuthScreen';
-import { readSignInFlow, writeSignInFlow } from './signInFlowStore';
+import {
+  installFlowSession,
+  readSignInFlow,
+  writeSignInFlow,
+  type InstallingFlow,
+} from './signInFlowStore';
 import {
   AccountFlowAction,
   AccountFlowErrorLine,
@@ -89,7 +94,7 @@ export interface OxySignUpPanelProps {
 }
 
 /** What the dialog keeps of this screen across a remount. */
-interface SavedSignUpFlow {
+interface SavedSignUpFlow extends InstallingFlow {
   step: Step;
   username: string;
   email: string;
@@ -140,7 +145,11 @@ export const OxySignUpPanel: React.FC<OxySignUpPanelProps> = ({
     availability.candidate === username.trim() &&
     username.trim().length > 0;
 
+  // The new account's session is being installed, or has been: the saved flow is
+  // the installation's until the dialog is opened again.
+  const installingRef = useRef(saved?.installing !== undefined);
   useEffect(() => {
+    if (installingRef.current) return;
     writeSignInFlow(flowOwner, SIGN_UP_FLOW_KEY, {
       step,
       username,
@@ -249,9 +258,15 @@ export const OxySignUpPanel: React.FC<OxySignUpPanelProps> = ({
         languages: [currentLanguage],
         ...(campaignAttribution ? { campaignAttribution } : {}),
       });
-      await handleWebSession(session, { method: 'signup' });
-      writeSignInFlow(flowOwner, SIGN_UP_FLOW_KEY, undefined);
+      installingRef.current = true;
+      await installFlowSession(
+        flowOwner,
+        SIGN_UP_FLOW_KEY,
+        readSignInFlow<SavedSignUpFlow>(flowOwner, SIGN_UP_FLOW_KEY),
+        () => handleWebSession(session, { method: 'signup' }),
+      );
     } catch (reason) {
+      installingRef.current = false;
       if (errorCode(reason) === SIGN_IN_ERROR_CODES.usernameTaken) {
         setStep({ name: 'username' });
         setError(t('signup.username.taken'));
@@ -306,6 +321,7 @@ export const OxySignUpPanel: React.FC<OxySignUpPanelProps> = ({
           onResend={() => sendCode(email)}
           back={{ label: t('emailCode.changeEmail'), onPress: () => setStep({ name: 'email' }) }}
           progress={progress(3)}
+          installing={saved?.installing}
         />
       );
     case 'email':

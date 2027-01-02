@@ -1,5 +1,20 @@
 # Changelog
 
+## 18.1.0
+
+Needs `@oxy.so/core` 7.96.0.
+
+- **Signing in no longer ends on “Add another account”.** An app that resets its tree for a
+  new account remounts the dialog that is signing in. The sign-in and sign-up screens now
+  keep their last step, busy, through that and until the dialog has closed, so they ask for
+  no QR code nobody needs.
+- **Deleting an account says so, and leaves nothing of it, in either order** the server's
+  sign-out and its answer arrive in. The stored session is cleared at once, and the other
+  accounts on the device stay signed in.
+- New `useOxy().deleteAccount(confirmText, proof, onGone?)`: deletes the signed-in account
+  and ends its session here. Use it instead of `users.deleteMe` followed by `logout()`, which
+  signs out whichever account is active by then.
+
 ## 18.0.4
 
 - **Sign-in no longer jumps to the account picker or the QR code after an email code.** The

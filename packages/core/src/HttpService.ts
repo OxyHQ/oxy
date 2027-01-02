@@ -180,6 +180,19 @@ export interface RequestOptions {
    * deduplication or retry, and a 401 neither refreshes nor clears the session.
    */
   expectedCredentialGeneration?: CredentialGeneration;
+  /**
+   * This request ENDS the session it is sent with (deleting the account), so
+   * the session going away before the answer does is expected, and the answer
+   * is still this caller's. Without it a request whose session changed in
+   * flight rejects with `AUTH_SESSION_CHANGED` and its answer is discarded: the
+   * server tells the device it is signed out BEFORE it answers a deletion, so
+   * every deletion looked failed.
+   *
+   * Only the answer is kept. A session that changed BEFORE dispatch still
+   * refuses the request, and one that changed after is never refreshed or
+   * retried, so it can never be sent as another account.
+   */
+  endsSession?: boolean;
   cache?: boolean;
   cacheTTL?: number;
   deduplicate?: boolean;
@@ -756,6 +769,8 @@ export class HttpService {
       const currentToken = this.syncAccessTokenFromProvider();
       return this.lane.epoch === contextEpoch && sameTokenSession(contextToken, currentToken);
     };
+    // Whether an answer that has arrived belongs to a session no longer here.
+    const isStrangersAnswer = () => usesSessionAuth && !config.endsSession && !isOriginalSession();
     const newerRequestToken = () => {
       if (!contextToken || !authHeader?.startsWith('Bearer ')) return null;
       const requestToken = authHeader.slice('Bearer '.length);
@@ -946,7 +961,7 @@ export class HttpService {
           throw error;
         }
 
-        if (usesSessionAuth && !isOriginalSession()) {
+        if (isStrangersAnswer()) {
           void discardResponseBody(response);
           throw new OxyAuthenticationError('The request session changed', 'AUTH_SESSION_CHANGED');
         }
@@ -1124,7 +1139,7 @@ export class HttpService {
           responseData = text || null;
         }
 
-        if (usesSessionAuth && !isOriginalSession()) {
+        if (isStrangersAnswer()) {
           throw new OxyAuthenticationError('The request session changed', 'AUTH_SESSION_CHANGED');
         }
         assertExpectedCredential();
@@ -1147,9 +1162,8 @@ export class HttpService {
           this.heldToken() === null &&
           (!providerToken || sameTokenSession(contextToken, providerToken));
         if (
-          usesSessionAuth &&
           !originalClearStillCurrent &&
-          !isOriginalSession() &&
+          isStrangersAnswer() &&
           !isAbortLike(error) &&
           !controller.signal.aborted
         ) {
@@ -1256,7 +1270,7 @@ export class HttpService {
       }
     }
 
-    if (usesSessionAuth && !isOriginalSession()) {
+    if (isStrangersAnswer()) {
       throw new OxyAuthenticationError('The request session changed', 'AUTH_SESSION_CHANGED');
     }
     assertExpectedCredential();

@@ -1,5 +1,13 @@
 # Changelog — `@oxy.so/core`
 
+## 7.96.0
+
+- `users.deleteMe` resolves when the server signs the account out before it answers, which
+  is its normal order. The answer used to be discarded with `AUTH_SESSION_CHANGED`, so a
+  deletion that had worked read as failed. After a lost answer it asks about the deleted
+  account even when this client has moved to another one.
+- New request option `endsSession`, for a request that ends the session it is sent with.
+
 ## 7.95.6
 
 - New strings for the three parts of a date of birth (`signup.birthdate.day`, `.month`,

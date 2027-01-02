@@ -36,7 +36,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { OxyServices, logger as loggerUtil } from '@oxy.so/core';
-import type { AccountNode, CreateAccountInput, User } from '@oxy.so/core';
+import type { AccountNode, CreateAccountInput, DeleteAccountProof, User } from '@oxy.so/core';
 import type { OxyHostAccount, OxyHostRequest, OxySessionHost } from '@oxy.so/core/host';
 import type { AccountDialogView } from '@oxy.so/core/session';
 import { createUserEventSocket, type UserEventSocket } from '@oxy.so/core/session';
@@ -425,6 +425,19 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
     }
   }, [request]);
 
+  // The platform holds the session. The server has signed the account out of the
+  // device by the time it answers; the platform is asked only while this app
+  // still shows that account, never once it has moved to another one.
+  const deleteAccount = useCallback(
+    async (confirmText: string, proof: DeleteAccountProof, onGone?: () => void): Promise<void> => {
+      const accountId = runtime.getSnapshot().account?.id;
+      await oxyServices.users.deleteMe(confirmText, proof);
+      onGone?.();
+      if (accountId && runtime.getSnapshot().account?.id === accountId) await logout();
+    },
+    [logout, oxyServices, runtime],
+  );
+
   const manageAccount = useCallback(async (): Promise<void> => {
     await request('manage_account');
   }, [request]);
@@ -575,6 +588,7 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
       startNativeOAuthSignIn,
       requestOAuthConsent,
       logout,
+      deleteAccount,
       logoutAll: manageAccount,
       switchSession,
       removeSession: logout,
@@ -635,6 +649,7 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
       startNativeOAuthSignIn,
       requestOAuthConsent,
       logout,
+      deleteAccount,
       switchSession,
       refreshSessions,
       setLanguage,

@@ -30,6 +30,7 @@ import { useOxy } from '../../context/oxyRuntimeContext';
 import { useI18n } from '../../hooks/useI18n';
 import { SubtleLink } from '../authChooser/primitives';
 import { OxyAuthScreen, OxyAuthScreenHeader } from './OxyAuthScreen';
+import { useInstallFailure } from './signInFlowStore';
 import { describeApiError } from '../../utils/apiErrorMessage';
 
 const SIX_DIGITS = new RegExp(`^\\d{${EMAIL_CODE_LENGTH}}$`);
@@ -272,6 +273,8 @@ export interface EmailCodeStepProps {
   back: { label: string; onPress: () => void };
   /** Where this step sits in a longer flow (a `WizardProgress`), under the header. */
   progress?: React.ReactNode;
+  /** What a right code started before this screen was remounted: it is still busy with it. */
+  installing?: Promise<void>;
 }
 
 /** "Check your email": the 6-digit code an email verification sent. Submits itself once complete. */
@@ -282,13 +285,19 @@ export const EmailCodeStep: React.FC<EmailCodeStepProps> = ({
   onResend,
   back,
   progress,
+  installing,
 }) => {
   const { t } = useI18n();
   const { oxyServices } = useOxy();
   const [code, setCode] = useState('');
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(installing !== undefined);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useInstallFailure(installing, (reason) => {
+    setPending(false);
+    setError(describeApiError(reason, t));
+  });
 
   const confirm = (typed: string) => {
     if (pending) return;
