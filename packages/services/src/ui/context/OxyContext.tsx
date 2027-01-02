@@ -1565,8 +1565,9 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
         if (disposed || hasIsolatedOAuthSession(runtime)) return;
         if (!isWebBrowser() && !identity) await syncDeviceCredentialToHost();
         // No bearer after the mint above means there is no session to read: the device is signed
-        // out (or the mint failed and its own lane retries). `bootstrap` sends no credential of its
-        // own, so asking would only draw a 401 in the console on every signed-out load.
+        // out (or the mint failed and its own lane retries). Reading the device state sends no
+        // credential of its own, so asking would only draw a 401 in the console on every
+        // signed-out load.
         if (!oxyServices.session.accessToken) {
           return;
         }
