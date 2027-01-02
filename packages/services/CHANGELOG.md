@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.1.2
+
+- The Oxy sign-in dialog and sheet use the full-size Oxy mark, heading and
+  description again. They keep the shorter gaps between blocks and a single
+  account description.
+
 ## 18.1.1
 
 - **Signing in after signing out, on the same page, completes.** Signing the last account out
