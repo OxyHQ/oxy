@@ -1,5 +1,5 @@
 /*
- * Adapted from @expo/router-server 58.0.14–58.0.16 and 58.0.18–58.0.21 renderStreamingContent.
+ * Adapted from @expo/router-server 58.0.14–58.0.16, 58.0.18–58.0.21 and 58.0.28 renderStreamingContent.
  * Copyright © 2026 650 Industries. MIT license: ./EXPO-LICENSE.
  * Static output only. Keep Expo's live streaming renderer unchanged.
  */
@@ -13,7 +13,6 @@ const routerStatic = require('expo-router/internal/static');
 const { normalizeCssAssets } = require('expo-server/private');
 const { getRootComponent } = require('@expo/router-server/build/static/getRootComponent');
 const assets = require('@expo/router-server/build/utils/react');
-const { serializeHelmetToHtml } = require('@expo/router-server/build/utils/html');
 const original = require('@expo/router-server/build/server/renderStreamingContent');
 const { renderHydratableDocument } = require('./render-document');
 
@@ -21,28 +20,34 @@ const h = React.createElement;
 
 const { InnerRoot, registerStaticRootComponent } = routerStatic;
 
-// The page's route and its loader key, as the installed Expo renderer derives
-// them. Through router-server 58.0.16 (expo-router ≤ 58.0.25) the route comes
-// from the location and the loader key appends `location.search`. From 58.0.18
-// (expo-router 58.0.30 removed `getRouteInfoForLocation`) the CLI passes the
-// route it matched and its params, and the loader key appends the route's own
-// search params.
+// Keep the loader key identical to the one the installed Expo Router reads
+// during hydration. Through router-server 58.0.16, only location was available.
 function routeInfo(location, options) {
-  if (typeof routerStatic.getRouteInfoForMatchedRoute === 'function') {
-    if (!options.route) {
-      throw new Error(
-        '[@oxy.so/app-preset] staticHydrationBoundary: Expo called the renderer without the matched route.',
-      );
-    }
-    const { pathname, params, searchParams } = routerStatic.getRouteInfoForMatchedRoute(
-      options.route,
-      options.params ?? {},
-      location,
-    );
-    const search = searchParams.toString();
-    return { route: { pathname, params }, search: search ? `?${search}` : '' };
+  if (typeof routerStatic.getRouteInfoForMatchedRoute !== 'function') {
+    return {
+      route: routerStatic.getRouteInfoForLocation(ctx, location),
+      loaderKey: options.loader ? options.loader.key + location.search : null,
+    };
   }
-  return { route: routerStatic.getRouteInfoForLocation(ctx, location), search: location.search };
+  if (!options.route) {
+    throw new Error(
+      '[@oxy.so/app-preset] staticHydrationBoundary: Expo called the renderer without the matched route.',
+    );
+  }
+  const match = routerStatic.getRouteInfoForMatchedRoute(
+    options.route,
+    options.params ?? {},
+    location,
+  );
+  const route = { pathname: match.pathname, params: match.params };
+  if (!options.loader) return { route, loaderKey: null };
+  // 58.0.28 delegates route groups, parameter encoding and the query to Expo Router.
+  if (typeof routerStatic.resolveLoaderPath === 'function') {
+    return { route, loaderKey: routerStatic.resolveLoaderPath(options.route.page, match) };
+  }
+  // 58.0.18–21 supplies the path and expects the matched query to be appended.
+  const search = match.searchParams.toString();
+  return { route, loaderKey: options.loader.key + (search ? `?${search}` : '') };
 }
 
 function StaticApp({ headContext, loadedData, element }) {
@@ -62,7 +67,7 @@ function getStreamingContent(location, options) {
   return fonts.withServerContext(async () => {
     const headContext = {};
     const Document = getRootComponent();
-    const { route, search } = routeInfo(location, options);
+    const { route, loaderKey } = routeInfo(location, options);
     // No document wrapper here: this is exactly the boundary hydrated in #root.
     const { element, getStyleElement } = registerStaticRootComponent(ExpoRoot, {
       location,
@@ -70,7 +75,6 @@ function getStreamingContent(location, options) {
     });
     // Match Expo's per-page reset; React Navigation caches named contexts globally.
     globalThis.__react_navigation__elements_contexts = new Map();
-    const loaderKey = options.loader ? options.loader.key + search : null;
     const loadedData = loaderKey ? { [loaderKey]: options.loader.data ?? null } : null;
     const app = h(StaticAppRoot, { headContext, loadedData, element });
 
@@ -110,18 +114,22 @@ function getStreamingContent(location, options) {
         signal: options.request?.signal,
       },
     );
-    // Preserve Expo's legacy Head API alongside the metadata nodes above.
+    // 58.0.28 dropped its private HTML helper. Use Helmet's server serializers
+    // in the same order so legacy Head tags still accompany generateMetadata.
     const routeHead = headContext.helmet;
+    if (!routeHead) return html;
     // Helmet initializes an empty title even if no route set one. It must not
     // override the document's own title in apps using only generateMetadata.
-    const hasTitle = routeHead?.title?.toComponent().some((node) => node.props.children !== '');
-    const helmet = serializeHelmetToHtml(
-      routeHead ? { ...routeHead, title: hasTitle ? routeHead.title : undefined } : undefined,
-    );
+    const hasTitle = routeHead.title?.toComponent().some((node) => node.props.children !== '');
+    const tags = ['priority', 'meta', 'link', 'script', 'style'];
+    if (hasTitle) tags.unshift('title');
+    const headTags = tags.map((tag) => routeHead[tag]?.toString()).join('');
+    const htmlAttributes = routeHead.htmlAttributes?.toString();
+    const bodyAttributes = routeHead.bodyAttributes?.toString();
     return html
-      .replace('<head>', () => `<head>${helmet.headTags}`)
-      .replace('<html ', () => `<html ${helmet.htmlAttributes} `)
-      .replace('<body', () => `<body${helmet.bodyAttributes ? ` ${helmet.bodyAttributes}` : ''}`);
+      .replace('<head>', () => `<head>${headTags}`)
+      .replace('<html', () => (htmlAttributes ? `<html ${htmlAttributes}` : '<html'))
+      .replace('<body', () => (bodyAttributes ? `<body ${bodyAttributes}` : '<body'));
   });
 }
 
