@@ -47,12 +47,12 @@ test('redirects only the Expo renderer in web node bundles; delegates other plat
   assert.equal(resolve(context, '/app/something.js', 'web').filePath, '/app/something.js');
 });
 test('accepts the reviewed upstream versions', () => {
-  for (const version of ['58.0.14', '58.0.16', '58.0.18', '58.0.21']) {
+  for (const version of ['58.0.14', '58.0.16', '58.0.18', '58.0.21', '58.0.28']) {
     assert.doesNotThrow(() => withStaticHydrationBoundary(config(), project(version)));
   }
 });
 test('refuses unreviewed upstream versions when the compatibility adapter is enabled', () => {
-  for (const version of ['58.0.13', '58.0.17', '58.0.22', '59.0.0']) {
+  for (const version of ['58.0.13', '58.0.17', '58.0.22', '58.0.27', '58.0.29', '59.0.0']) {
     assert.throws(
       () => withStaticHydrationBoundary(config(), project(version)),
       /Review the upstream renderer/,
@@ -60,6 +60,6 @@ test('refuses unreviewed upstream versions when the compatibility adapter is ena
   }
   assert.throws(
     () => withStaticHydrationBoundary(config(), project('57.0.0')),
-    /58.0.14–58.0.16 and 58.0.18–58.0.21/,
+    /58.0.14–58.0.16, 58.0.18–58.0.21 and 58.0.28/,
   );
 });

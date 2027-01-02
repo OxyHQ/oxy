@@ -37,7 +37,7 @@ function App() {
     null,
     h(
       Helmet,
-      title ? { title } : {},
+      title ? { title, htmlAttributes: { dir: 'rtl' }, bodyAttributes: { class: 'inbox' } } : {},
       h('meta', { name: 'description', content: 'Route description' }),
     ),
     h('main', { id: 'mail' }, React.useId()),
@@ -85,6 +85,8 @@ const mocks = {
   },
   'expo-server/private': { normalizeCssAssets: (assets) => assets?.css ?? [] },
   '@expo/router-server/build/static/getRootComponent': { getRootComponent: () => Document },
+  // 58.0.28 no longer exports serializeHelmetToHtml from this private module.
+  '@expo/router-server/build/utils/html': {},
   '@expo/router-server/build/server/renderStreamingContent': original,
 };
 const load = Module._load;
@@ -159,6 +161,8 @@ test('static adapter preserves real Helmet route metadata, loaders and resources
   });
   const document = new JSDOM(html).window.document;
   assert.equal(document.head.querySelector('title[data-rh]').textContent, 'Route title');
+  assert.equal(document.documentElement.dir, 'rtl');
+  assert.equal(document.body.className, 'inbox');
   assert.equal(document.head.querySelector('meta[name=description]').content, 'Route description');
   assert.equal(document.head.querySelector('meta[name=generated]').content, 'Generated');
   assert.equal(document.querySelectorAll('#rnw').length, 1);
@@ -244,11 +248,12 @@ for (const environment of ['development', 'production']) {
 
 // From router-server 58.0.18 (expo-router 58.0.30) Expo passes the route it
 // matched, and `getRouteInfoForLocation` is gone from expo-router.
-function loadMatchedRouteRenderer(calls) {
+function loadMatchedRouteRenderer(calls, resolveLoaderPath) {
   const legacy = mocks['expo-router/internal/static'];
   const { getRouteInfoForLocation: _removed, ...current } = legacy;
   mocks['expo-router/internal/static'] = {
     ...current,
+    resolveLoaderPath,
     getRouteInfoForMatchedRoute: (route, params, location) => {
       calls.push({ route, params, location });
       return {
@@ -265,7 +270,7 @@ function loadMatchedRouteRenderer(calls) {
   }
 }
 
-test('58.0.18+: the route and the loader key come from the route Expo matched', async () => {
+test('58.0.18–21: the loader key includes the matched route’s search params', async () => {
   const calls = [];
   const adapter = loadMatchedRouteRenderer(calls);
   title = null;
@@ -282,6 +287,46 @@ test('58.0.18+: the route and the loader key come from the route Expo matched', 
   assert.deepEqual(calls, [{ route, params: { folder: 'inbox' }, location }]);
   assert.deepEqual(observedLoader, { '/inbox?q=one': { value: 1 } });
   assert.equal(new JSDOM(html).window.document.querySelector('#root #mail').textContent, '_R_0_');
+});
+
+test('58.0.28: use Expo’s loader path for dynamic routes and grouped pages', async () => {
+  const calls = [];
+  const adapter = loadMatchedRouteRenderer([], (page, info) => {
+    calls.push({ page, info });
+    return '/(mail)/inbox?q=one';
+  });
+  const html = await adapter.getStreamingContent(
+    new URL('https://example.test/inbox?q=one&utm=ignored'),
+    {
+      output: 'static',
+      route: { file: './(mail)/[folder].tsx', page: '/(mail)/[folder]' },
+      params: { folder: 'inbox' },
+      loader: { data: { value: 1 } },
+    },
+  );
+  assert.deepEqual(calls, [
+    {
+      page: '/(mail)/[folder]',
+      info: {
+        pathname: '/inbox',
+        params: { folder: 'inbox' },
+        searchParams: new URLSearchParams({ q: 'one' }),
+      },
+    },
+  ]);
+  assert.deepEqual(observedLoader, { '/(mail)/inbox?q=one': { value: 1 } });
+  const document = new JSDOM(html).window.document;
+  assert.equal(document.head.querySelector('meta[name=description]').content, 'Route description');
+  assert.equal(document.querySelector('#root #mail').textContent, '_R_0_');
+});
+
+test('58.0.28: pages without a loader do not resolve a path or hydrate loader data', async () => {
+  const adapter = loadMatchedRouteRenderer([], () => assert.fail('unexpected loader'));
+  await adapter.getStreamingContent(new URL('https://example.test/inbox'), {
+    output: 'static',
+    route: { file: './inbox.tsx', page: '/inbox' },
+  });
+  assert.equal(observedLoader, null);
 });
 
 test('58.0.18+: a static render without the matched route fails the export', async () => {
