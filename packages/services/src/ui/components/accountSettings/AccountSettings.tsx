@@ -25,7 +25,7 @@ import {
 } from '@oxy.so/core';
 import { useOxy } from '../../context/oxyRuntimeContext';
 import { useI18n } from '../../hooks/useI18n';
-import { pickAvatarFile } from '../../hooks/useAvatarPicker';
+import { changeAvatar } from '../../hooks/useAvatarPicker';
 import { accountNode, archiveAccount, updateAccount } from '../../data/account';
 import { clearedFieldsFromAccountUpdate, type ClearableUserField } from '../../data/userRecord';
 import type { BaseScreenProps } from '../../types/navigation';
@@ -170,18 +170,18 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
 
   const update = useAction(updateAccount);
   const { run: runUpdate } = update;
-  const save = useCallback(
+  const write = useCallback(
     async (input: UpdateAccountInput) => {
-      try {
-        const updatedNode = await runUpdate(oxyServices, id, input);
-        if (!updatedNode) return;
-        onUpdated?.(updatedNode.account, { cleared: clearedFieldsFromAccountUpdate(input) });
-        toast.success(t('accounts.settings.toasts.saved'));
-      } catch (error) {
-        showApiError(error, 'accounts.settings.toasts.saveFailed');
-      }
+      const updatedNode = await runUpdate(oxyServices, id, input);
+      if (!updatedNode) return;
+      onUpdated?.(updatedNode.account, { cleared: clearedFieldsFromAccountUpdate(input) });
+      toast.success(t('accounts.settings.toasts.saved'));
     },
-    [runUpdate, oxyServices, id, onUpdated, t, showApiError],
+    [runUpdate, oxyServices, id, onUpdated, t],
+  );
+  const showSaveError = useCallback(
+    (error: unknown) => showApiError(error, 'accounts.settings.toasts.saveFailed'),
+    [showApiError],
   );
 
   const archiving = useAction(archiveAccount);
@@ -273,28 +273,26 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
 
   const handleSave = useCallback(() => {
     if (!canSave) return;
-    void save({
+    void write({
       name: { displayName: trimmedName },
       // `null` is Oxy's clear; an empty string would store one.
       bio: trimmedBio ? trimmedBio : null,
       // Whole and IN ORDER — element 0 is the primary, and `[]` is the clear.
       ...(categoriesChanged ? { accountCategories: categories } : null),
-    });
-  }, [canSave, categories, categoriesChanged, trimmedBio, trimmedName, save]);
+    }).catch(showSaveError);
+  }, [canSave, categories, categoriesChanged, showSaveError, trimmedBio, trimmedName, write]);
 
   // The picture is written on its own, as the personal profile's is: the shared
   // picker uploads the crop, and the account takes it (or `null`, its clear).
-  const handleChangePicture = useCallback(async () => {
-    try {
-      const avatar = await pickAvatarFile(oxyServices, {
-        avatar: account?.avatar,
-        displayName: storedName,
-      });
-      if (avatar !== undefined) await save({ avatar });
-    } catch (error) {
-      showApiError(error, 'accounts.settings.toasts.saveFailed');
-    }
-  }, [account?.avatar, oxyServices, showApiError, storedName, save]);
+  const handleChangePicture = useCallback(
+    () =>
+      changeAvatar(oxyServices, {
+        subject: { avatar: account?.avatar, displayName: storedName },
+        write: (avatar) => write({ avatar }),
+        onError: showSaveError,
+      }),
+    [account?.avatar, oxyServices, showSaveError, storedName, write],
+  );
 
   const avatarUri = useMemo(
     () => (account?.avatar ? oxyServices.assets.publicUrl(account.avatar, 'thumb') : undefined),

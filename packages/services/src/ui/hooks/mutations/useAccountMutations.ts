@@ -48,6 +48,7 @@ export const useUpdateProfile = (): ActionView<[UserProfileUpdate], User> => {
 
 /** Uploads a new picture and makes it the signed-in person's avatar. */
 export const useUploadAvatar = (): ActionView<[AvatarFile], User> => {
+  const { t } = useI18n();
   const showApiError = useApiErrorToast();
   const { oxyServices, activeSessionId } = useOxy();
   const view = useAction(uploadAvatar);
@@ -56,14 +57,14 @@ export const useUploadAvatar = (): ActionView<[AvatarFile], User> => {
     async (file: AvatarFile) => {
       try {
         const user = await call(oxyServices, activeSessionId, file);
-        toast.success('Avatar updated successfully');
+        toast.success(t('editProfile.toasts.avatarUpdated'));
         return user;
       } catch (error) {
         showApiError(error, 'actionErrors.uploadAvatar');
         throw error;
       }
     },
-    [call, oxyServices, activeSessionId, showApiError],
+    [call, oxyServices, activeSessionId, showApiError, t],
   );
   return { ...view, run };
 };

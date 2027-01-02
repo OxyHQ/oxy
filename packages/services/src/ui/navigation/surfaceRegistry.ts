@@ -67,7 +67,8 @@ export interface SurfaceRegistry {
    * Profile-picture source list — the ONE entry into changing an avatar. Every
    * source that yields an image navigates WITHIN this surface to `AvatarCrop`
    * (so the panel morphs), and the crop's own dismissal resolves this surface.
-   * Hence the union: a confirmed crop, or the user removing their photo.
+   * Hence the union: a confirmed crop, or the user removing their photo. Either
+   * is saved (the `onSave` prop) before the surface resolves.
    */
   ChangeAvatar: SurfaceRoute<Record<string, unknown>, AvatarCropResult | AvatarRemovalResult>;
   /**

@@ -55,6 +55,8 @@ import { useI18n } from '../hooks/useI18n';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useSurfaceHeader, type SurfaceHeaderContent } from '../hooks/useSurfaceHeader';
 import { toast } from '@oxy.so/bloom/toast';
+import { useSaveAvatarChoice } from '../hooks/useSaveAvatarChoice';
+import type { SaveAvatarChoice } from '../hooks/useAvatarPicker';
 import type { BaseScreenProps } from '../types/navigation';
 import { avatarCropSource, imageSize } from '../data/files';
 
@@ -87,6 +89,8 @@ export interface AvatarCropScreenProps extends BaseScreenProps {
   sourceWidth?: number;
   /** Natural height of the source image (optional — measured if absent). */
   sourceHeight?: number;
+  /** Saves the crop while this screen stays open (see `changeAvatar`). */
+  onSave?: SaveAvatarChoice;
 }
 
 /** Side length (in dp) of the crop viewport. The output is always 512x512px. */
@@ -318,7 +322,9 @@ const AvatarCropScreen: React.FC<AvatarCropScreenProps> = ({
   imageFileId,
   sourceWidth,
   sourceHeight,
+  onSave,
 }) => {
+  const saveChoice = useSaveAvatarChoice(onSave, dismiss);
   const theme = useTheme();
   const { t } = useI18n();
   const { oxyServices } = useOxy();
@@ -793,10 +799,9 @@ const AvatarCropScreen: React.FC<AvatarCropScreenProps> = ({
 
       void hapticNotification('success');
 
-      // Resolve the surface's present() promise with the cropped JPEG and
-      // close it. The awaiting caller (`useAvatarPicker`) handles the
-      // upload + any success toast.
-      dismiss?.({
+      // Still processing until the crop is uploaded and the account has it;
+      // only then does the surface close. `onSave` tells the outcome.
+      await saveChoice({
         uri: result.uri,
         width: result.width,
         height: result.height,
@@ -813,7 +818,7 @@ const AvatarCropScreen: React.FC<AvatarCropScreenProps> = ({
       preparedImageCleanup?.();
       setIsProcessing(false);
     }
-  }, [baseFit, effectiveUri, naturalSize, dismiss, t]);
+  }, [baseFit, effectiveUri, naturalSize, saveChoice, t]);
 
   /**
    * The surface's "Use photo" CTA, declared through the Dialog header's

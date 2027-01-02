@@ -1,12 +1,10 @@
 /**
  * `useAvatarPicker` — the ONE write path for a profile picture.
  *
- * The hook no longer orchestrates picker→crop by hand: the whole
- * choose-and-crop experience is a single `ChangeAvatar` flow (opened via
- * `openWithinOrPresent`, which morphs into the caller's surface when one is open,
- * else presents cold) that resolves with the cropped JPEG, with a removal, or
- * `undefined`. These pin that contract, and that there is exactly ONE flow opened
- * (any second call would mean a second route to the cropper had crept back in).
+ * The whole choose-and-crop experience is a single `ChangeAvatar` flow (opened
+ * via `openWithinOrPresent`). The hook hands it `onSave`, which the surface
+ * awaits before it closes: these pin what `onSave` uploads and writes, and that
+ * nothing is called saved before the account has it.
  */
 
 import { renderHook, act } from '@testing-library/react';
@@ -31,7 +29,7 @@ jest.mock('@oxy.so/core', () => ({
 }));
 
 import { toast } from '@oxy.so/bloom';
-import { useAvatarPicker } from '../../src/ui/hooks/useAvatarPicker';
+import { type SaveAvatarChoice, useAvatarPicker } from '../../src/ui/hooks/useAvatarPicker';
 
 const croppedResult = {
   uri: 'file:///cropped.jpg',
@@ -61,85 +59,95 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
+/** Opens the picker and answers the `onSave` the surface was given. */
+const openPicker = async (oxyServices: ReturnType<typeof makeOxyServices>) => {
+  openWithinOrPresent.mockResolvedValue(undefined);
+  const { result } = renderPicker(oxyServices);
+  await act(async () => {
+    await result.current.openAvatarPicker();
+  });
+  const [, props] = openWithinOrPresent.mock.calls[0] as [string, { onSave: SaveAvatarChoice }];
+  return props.onSave;
+};
+
 describe('useAvatarPicker', () => {
-  it('presents ChangeAvatar and uploads the crop it resolves with', async () => {
-    openWithinOrPresent.mockResolvedValue(croppedResult);
+  it('opens ONE flow, and writes nothing when it is cancelled', async () => {
     const oxyServices = makeOxyServices();
-    const { result } = renderPicker(oxyServices);
+    await openPicker(oxyServices);
 
-    await act(async () => {
-      await result.current.openAvatarPicker();
-    });
-
-    // ONE flow — the source list and the cropper live inside it.
     expect(openWithinOrPresent).toHaveBeenCalledTimes(1);
-    expect(openWithinOrPresent).toHaveBeenCalledWith('ChangeAvatar', undefined);
+    expect(openWithinOrPresent).toHaveBeenCalledWith('ChangeAvatar', {
+      subject: undefined,
+      onSave: expect.any(Function),
+    });
+    expect(oxyServices.assets.upload).not.toHaveBeenCalled();
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
 
-    expect(oxyServices.assets.upload).toHaveBeenCalledTimes(1);
+  it('is saved only once the upload and the profile write have both finished', async () => {
+    const oxyServices = makeOxyServices();
+    let uploaded: (value: { id: string }) => void = () => undefined;
+    oxyServices.assets.upload.mockReturnValue(
+      new Promise((resolve) => {
+        uploaded = resolve;
+      }),
+    );
+    let written: () => void = () => undefined;
+    updateProfile.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        written = resolve;
+      }),
+    );
+    const onSave = await openPicker(oxyServices);
+
+    const settled = jest.fn();
+    const saving = onSave(croppedResult).then(settled);
+    await act(async () => undefined);
+    expect(updateProfile).not.toHaveBeenCalled();
+
+    await act(async () => uploaded({ id: 'uploaded-1' }));
     expect(updateAvatarVisibility).toHaveBeenCalledWith(
       'uploaded-1',
       expect.anything(),
-      'pickAvatarFile',
+      'changeAvatar',
     );
     expect(updateProfile).toHaveBeenCalledWith(expect.anything(), 'session-1', {
       avatar: 'uploaded-1',
     });
-    expect(toast.success).toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+
+    written();
+    await saving;
+    expect(settled).toHaveBeenCalledWith(true);
+    expect(toast.success).toHaveBeenCalledWith('editProfile.toasts.avatarUpdated');
   });
 
-  it('clears the avatar when the surface resolves with a removal', async () => {
-    openWithinOrPresent.mockResolvedValue({ removed: true });
+  it('clears the avatar on a removal, uploading nothing', async () => {
     const oxyServices = makeOxyServices();
-    const { result } = renderPicker(oxyServices);
+    const onSave = await openPicker(oxyServices);
 
-    await act(async () => {
-      await result.current.openAvatarPicker();
-    });
-
-    // A removal writes an EMPTY avatar — it never uploads anything.
+    expect(await onSave({ removed: true })).toBe(true);
     expect(oxyServices.assets.upload).not.toHaveBeenCalled();
     expect(updateProfile).toHaveBeenCalledWith(expect.anything(), 'session-1', { avatar: '' });
     expect(toast.success).toHaveBeenCalledWith('editProfile.toasts.avatarRemoved');
   });
 
-  it('aborts when the surface is cancelled (no upload, no profile write)', async () => {
-    openWithinOrPresent.mockResolvedValue(undefined);
-    const oxyServices = makeOxyServices();
-    const { result } = renderPicker(oxyServices);
-
-    await act(async () => {
-      await result.current.openAvatarPicker();
-    });
-
-    expect(openWithinOrPresent).toHaveBeenCalledTimes(1);
-    expect(oxyServices.assets.upload).not.toHaveBeenCalled();
-    expect(updateProfile).not.toHaveBeenCalled();
-  });
-
-  it('surfaces an error when the upload returns no file id', async () => {
-    openWithinOrPresent.mockResolvedValue(croppedResult);
+  it('is not saved, and says so, when the upload returns no file id', async () => {
     const oxyServices = makeOxyServices();
     oxyServices.assets.upload.mockResolvedValue({});
-    const { result } = renderPicker(oxyServices);
+    const onSave = await openPicker(oxyServices);
 
-    await act(async () => {
-      await result.current.openAvatarPicker();
-    });
-
+    expect(await onSave(croppedResult)).toBe(false);
     expect(updateProfile).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalled();
   });
 
-  it('surfaces an error when clearing the avatar fails', async () => {
-    openWithinOrPresent.mockResolvedValue({ removed: true });
+  it('is not saved, and says so, when the profile write fails', async () => {
     updateProfile.mockRejectedValueOnce(new Error('network down'));
-    const oxyServices = makeOxyServices();
-    const { result } = renderPicker(oxyServices);
+    const onSave = await openPicker(makeOxyServices());
 
-    await act(async () => {
-      await result.current.openAvatarPicker();
-    });
-
+    expect(await onSave(croppedResult)).toBe(false);
     expect(toast.error).toHaveBeenCalledWith('network down');
     expect(toast.success).not.toHaveBeenCalled();
   });

@@ -2,22 +2,23 @@
  * Avatar Picker Hook
  *
  * The ONE write path for a user's profile picture. It owns no UI: the whole
- * choose-and-crop experience is a single surface. The choosing half —
- * {@link pickAvatarFile} — is account-agnostic and also serves a managed
- * account's picture (`AccountSettings`), so there is one picker, one cropper and
- * one upload for every account an app can edit.
+ * choose-and-crop experience is a single surface. {@link changeAvatar} is
+ * account-agnostic and also serves a managed account's picture
+ * (`AccountSettings`), so there is one picker, one cropper and one upload for
+ * every account an app can edit.
  *
- * Flow (typed promise over the shared surface stack — no callback props):
+ * Flow:
  *   1. `openWithinOrPresent('ChangeAvatar')` opens the source list (device gallery,
  *      camera, existing Oxy files, remove) — MORPHING into the caller's surface
  *      when one is open, else presenting cold. Whichever source the user picks, it
  *      navigates WITHIN to the crop editor — so there is exactly one cropper and
  *      one entry into it.
- *   2. The surface resolves with the cropped JPEG, with `{ removed: true }` when
- *      the user removed their photo, or `undefined` when they cancelled.
- *   3. A crop is uploaded as a NEW file via `oxyServices.assets.upload` and set as
- *      the avatar through the `updateProfile` action; a removal clears the avatar
- *      field.
+ *   2. Confirming a crop, or the removal, hands the choice to `onSave` while its
+ *      screen stays open and busy: a crop is uploaded as a NEW file via
+ *      `oxyServices.assets.upload`, then the account is written.
+ *   3. The surface closes once the account has the picture, never before it: a
+ *      closed surface used to read as saved while the upload was still running,
+ *      and a reload then lost the picture. A failure leaves it open, to retry.
  *
  * `expo-image-manipulator` is required for the crop step and `expo-image-picker`
  * for the device/camera sources (both declared as optional peers in the
@@ -30,6 +31,8 @@ import { translate, updateAvatarVisibility } from '@oxy.so/core';
 import { toast } from '@oxy.so/bloom/toast';
 import { updateProfile } from '../data/account';
 import { openWithinOrPresent } from '../navigation/surfaces';
+import type { AvatarCropResult } from '../screens/AvatarCropScreen';
+import type { AvatarRemovalResult } from '../screens/ChangeAvatarScreen';
 
 interface UseAvatarPickerOptions {
   oxyServices: OxyServices;
@@ -63,36 +66,59 @@ export interface AvatarPickerSubject {
 }
 
 /**
- * The shared choose-and-crop flow, then the crop uploaded as a NEW public file.
- *
- * Resolves the new file's id, `null` when the person chose to remove the
- * picture, or `undefined` when they backed out. It writes no account: the
- * caller decides whose picture the file becomes, which is what lets the
- * signed-in user's profile and a managed account share every step before that.
- * An upload failure rejects.
+ * Saves what the person chose in the `ChangeAvatar` surface. Resolves whether it
+ * was saved; it never rejects, and tells the person itself when it was not. The
+ * screen that called it stays open and busy until then.
  */
-export async function pickAvatarFile(
-  oxyServices: OxyServices,
-  subject?: AvatarPickerSubject,
-): Promise<string | null | undefined> {
-  // The source list + crop editor are ONE flow. When triggered from a screen
-  // already inside a surface (EditProfile, ManageAccount, WelcomeNewUser,
-  // AccountSettings), it MORPHS into that surface and pops back on finish;
-  // triggered with no surface open it presents cold. Either way it resolves with
-  // the cropped JPEG, a removal, or `undefined` when the user backs out.
-  const result = await openWithinOrPresent('ChangeAvatar', subject ? { subject } : undefined);
-  if (!result) return undefined;
-  if ('removed' in result) return null;
+export type SaveAvatarChoice = (choice: AvatarCropResult | AvatarRemovalResult) => Promise<boolean>;
+
+export interface ChangeAvatarOptions {
+  /** Whose picture it is, when not the signed-in user's. */
+  subject?: AvatarPickerSubject;
+  /** Makes the uploaded file the account's picture; `null` removes the picture. */
+  write: (fileId: string | null) => Promise<void>;
+  /** The upload or the write failed; the surface stays open. */
+  onError: (error: unknown) => void;
+}
+
+/** Uploads a crop as a NEW public file and answers its id. */
+async function uploadAvatarFile(oxyServices: OxyServices, crop: AvatarCropResult): Promise<string> {
   const uploadResult = (await oxyServices.assets.upload(
-    { uri: result.uri, type: result.mime, name: `avatar-${Date.now()}.jpg` },
+    { uri: crop.uri, type: crop.mime, name: `avatar-${Date.now()}.jpg` },
     { visibility: 'public' },
   )) as AssetUploadResult;
   const fileId = extractUploadedFileId(uploadResult);
   if (!fileId) {
     throw new Error('Avatar upload succeeded but no file ID was returned');
   }
-  await updateAvatarVisibility(fileId, oxyServices, 'pickAvatarFile');
+  await updateAvatarVisibility(fileId, oxyServices, 'changeAvatar');
   return fileId;
+}
+
+/**
+ * The shared choose, crop, upload and write flow; resolves when its surface
+ * closes. The caller's `write` decides whose picture the file becomes, which is
+ * what lets the signed-in user's profile and a managed account share every step
+ * before that.
+ */
+export async function changeAvatar(
+  oxyServices: OxyServices,
+  { subject, write, onError }: ChangeAvatarOptions,
+): Promise<void> {
+  const onSave: SaveAvatarChoice = async (choice) => {
+    try {
+      await write('removed' in choice ? null : await uploadAvatarFile(oxyServices, choice));
+      return true;
+    } catch (error) {
+      onError(error);
+      return false;
+    }
+  };
+  // The source list + crop editor are ONE flow. When triggered from a screen
+  // already inside a surface (EditProfile, ManageAccount, WelcomeNewUser,
+  // AccountSettings), it MORPHS into that surface and pops back on finish;
+  // triggered with no surface open it presents cold.
+  await openWithinOrPresent('ChangeAvatar', { subject, onSave });
 }
 
 export function useAvatarPicker({
@@ -102,23 +128,26 @@ export function useAvatarPicker({
 }: UseAvatarPickerOptions) {
   const openAvatarPicker = useCallback(async () => {
     const locale = currentLanguage ?? undefined;
-    try {
-      const fileId = await pickAvatarFile(oxyServices);
-      if (fileId === undefined) return;
-      // `''` clears the field on `updateMe`, so the profile falls back to the
-      // user's initials. The provider calls this outside the data tree, so the
-      // action acts on the active account's store.
-      await updateProfile(oxyServices, activeSessionId, { avatar: fileId ?? '' });
-      toast.success(
-        translate(
-          locale,
-          fileId === null ? 'editProfile.toasts.avatarRemoved' : 'editProfile.toasts.avatarUpdated',
-        ),
-      );
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : undefined;
-      toast.error(message || translate(locale, 'editProfile.toasts.updateAvatarFailed'));
-    }
+    await changeAvatar(oxyServices, {
+      write: async (fileId) => {
+        // `''` clears the field on `updateMe`, so the profile falls back to the
+        // user's initials. The provider calls this outside the data tree, so the
+        // action acts on the active account's store.
+        await updateProfile(oxyServices, activeSessionId, { avatar: fileId ?? '' });
+        toast.success(
+          translate(
+            locale,
+            fileId === null
+              ? 'editProfile.toasts.avatarRemoved'
+              : 'editProfile.toasts.avatarUpdated',
+          ),
+        );
+      },
+      onError: (error) => {
+        const message = error instanceof Error ? error.message : undefined;
+        toast.error(message || translate(locale, 'editProfile.toasts.updateAvatarFailed'));
+      },
+    });
   }, [activeSessionId, currentLanguage, oxyServices]);
 
   return { openAvatarPicker };
