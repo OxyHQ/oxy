@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.1.5
+
+- **The profile and the Edit Profile list show every saved place**, in the order they were
+  saved ("Barcelona · Madrid"). Both showed only the first, so a second place looked lost.
+  They still come only with the owner's own record.
+
 ## 18.1.4
 
 - A price shown in euros reads the ECB's USD/EUR quote. The display rates were read without it, so every

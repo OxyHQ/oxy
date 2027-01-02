@@ -46,6 +46,7 @@ import { sha256Hex, base64UrlEncode, timingSafeStringEqual } from './oauthCode.s
 import { effectivePermissionsForMember } from '../utils/accountRoles';
 import { formatUserNameResponse } from '../utils/displayName';
 import { logger } from '../utils/logger';
+import { broadcastDeviceState } from '../utils/socket';
 import type { ProofRedemption } from './platformPromotion.service';
 import {
   classifyHolderBearer,
@@ -2868,7 +2869,9 @@ class DeviceSessionService {
   /**
    * Remove a deleted account from every device session that still lists it.
    * Reuses the normal signout cascade (deactivates sessions, drops the account's
-   * entry, and removes any managed accounts the user operated).
+   * entry, and removes any managed accounts the user operated), then tells each
+   * device. Without that push a tab in the background, which re-reads the device
+   * only when it is shown, kept displaying the deleted account.
    *
    * The lookup is an indexed join on `device_account_contexts.account_id`
    * (`device_account_contexts_account_id_idx`).
@@ -2881,7 +2884,7 @@ class DeviceSessionService {
       .where(eq(deviceAccountContexts.accountId, userId));
     for (const row of rows) {
       try {
-        await this.signout(row.deviceId, { accountId: userId });
+        broadcastDeviceState(await this.signout(row.deviceId, { accountId: userId }));
       } catch (error) {
         logger.warn('deviceSession.purgeAccountFromAllDevices: signout failed', {
           deviceId: row.deviceId,

@@ -40,6 +40,7 @@ import { deviceCredentials } from '../../db/schema/deviceCredentials';
 import { devicePrincipals } from '../../db/schema/devicePrincipals';
 import { deviceSessions } from '../../db/schema/deviceSessions';
 import { users } from '../../db/schema/users';
+import { closeIO, initializeIO } from '../../utils/socket';
 import deviceSessionService, { projectState } from '../deviceSession.service';
 
 /** A real `users` row — `device_session_accounts.account_id` has a real FK. */
@@ -1032,6 +1033,44 @@ describe('purgeAccountFromAllDevices', () => {
     expect(await storedAccounts(d1)).toHaveLength(0);
     expect(await storedAccounts(d2)).toHaveLength(0);
     expect((await storedDevice(untouched)).revision).toBe(untouchedBefore.revision);
+  });
+
+  it('tells each of those devices, so an open tab drops the account without being focused', async () => {
+    const alone = deviceId();
+    const shared = deviceId();
+    const deleted = await account();
+    const stays = await account();
+    await deviceSessionService.addAccount(alone, { accountId: deleted, sessionId: 's1' });
+    await deviceSessionService.addAccount(shared, { accountId: stays, sessionId: 's2' });
+    await deviceSessionService.addAccount(shared, { accountId: deleted, sessionId: 's3' });
+    const before = (await storedDevice(shared)).revision;
+    const emit = jest.fn();
+    initializeIO({
+      to: (room: string) => ({ emit: (event: string, state: unknown) => emit(room, event, state) }),
+    } as unknown as Parameters<typeof initializeIO>[0]);
+
+    try {
+      await deviceSessionService.purgeAccountFromAllDevices(deleted);
+    } finally {
+      closeIO();
+    }
+
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenCalledWith(
+      `device:${alone}`,
+      'session_state',
+      expect.objectContaining({ deviceId: alone, accounts: [], activeAccountId: null }),
+    );
+    expect(emit).toHaveBeenCalledWith(
+      `device:${shared}`,
+      'session_state',
+      expect.objectContaining({
+        activeAccountId: stays,
+        accounts: [expect.objectContaining({ accountId: stays })],
+        // Newer than what the tabs hold, or they would discard it.
+        revision: before + 1,
+      }),
+    );
   });
 });
 
