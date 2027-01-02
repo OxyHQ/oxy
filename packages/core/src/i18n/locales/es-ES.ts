@@ -322,6 +322,9 @@ const dict = {
       title: '¿Cuándo naciste?',
       subtitle: 'Sirve para aplicar las protecciones adecuadas a tu edad. Nadie más la ve.',
       label: 'Fecha de nacimiento',
+      day: 'Día',
+      month: 'Mes',
+      year: 'Año',
       required: 'Elige tu fecha de nacimiento.',
       guardianNote:
         'Si tienes menos de 13 años, tu cuenta necesita a tu madre, tu padre o un tutor. Le invitas justo después de crearla.',

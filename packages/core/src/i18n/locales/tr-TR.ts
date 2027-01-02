@@ -145,6 +145,9 @@ const dict = {
       title: 'Ne zaman doğdun?',
       subtitle: 'Yaşına uygun korumaların uygulanmasını sağlar. Başka kimse görmez.',
       label: 'Doğum tarihi',
+      day: 'Gün',
+      month: 'Ay',
+      year: 'Yıl',
       required: 'Doğum tarihini seç.',
       guardianNote:
         '13 yaşından küçüksen hesabının bir ebeveyne veya vasiye ihtiyacı var. Hesabı oluşturduktan hemen sonra onu davet edersin.',

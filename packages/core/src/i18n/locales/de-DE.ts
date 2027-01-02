@@ -148,6 +148,9 @@ const dict = {
       subtitle:
         'Damit gelten die passenden Schutzeinstellungen für dein Alter. Niemand sonst sieht es.',
       label: 'Geburtsdatum',
+      day: 'Tag',
+      month: 'Monat',
+      year: 'Jahr',
       required: 'Wähle dein Geburtsdatum.',
       guardianNote:
         'Wenn du unter 13 bist, braucht dein Konto einen Elternteil oder eine erziehungsberechtigte Person. Du lädst sie direkt nach dem Erstellen ein.',
