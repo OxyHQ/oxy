@@ -210,8 +210,9 @@ export interface SeedAppSpec {
   contentAccountIds?: readonly string[];
   /**
    * The official agents this application runs as its own, the same one for
-   * everybody (Gemies' Alia, OxyHQ/Gemies ADR 0034): each a `bot` account under
-   * the application's owner account (`ownerAccountUsername`), minted by
+   * everybody (Gemies' Alia, OxyHQ/Gemies ADR 0034; Oxy's support gemie Oxana):
+   * each a `bot` account under the application's owner account
+   * (`ownerAccountUsername`) or the one the bot itself names, minted by
    * `scripts/seed-official-bots.ts` and nothing else. Its username is the one
    * kind of bot handle Oxy admits without the `bot` suffix, and that seed is the
    * one path that may create it (`AccountService.createChildAccount`'s
@@ -231,6 +232,15 @@ export interface FirstPartyOfficialBot {
   readonly color: string;
   /** The bot's 3D look, as the application draws it. */
   readonly character: AvatarCharacter;
+  /**
+   * The account the bot lives under, when it is NOT the application's owner
+   * account (`ownerAccountUsername`). The bot's parent is its owner: the owning
+   * organization's owners and admins hold it through the tree (ADR 0056), and
+   * nothing is booked to it (an agent's spend is its caller's). Oxana, Oxy's own
+   * support gemie, sits directly under the platform owner, `oxy`
+   * ({@link PLATFORM_OWNER_ACCOUNT_USERNAME}), not under a product's project account.
+   */
+  readonly ownerAccountUsername?: string;
 }
 
 /** The caller workflow every Oxy app repository publishes its OTA updates from. */
@@ -553,6 +563,13 @@ export const HOMIIO_APPLICATION_ID = '6a2f851751b784a86fd0e922';
 export { CLARITY_APPLICATION_ID, CLARITY_BACKEND_APPLICATION_ID };
 /** Clarity's own project account: both applications' owner and its cost centre. */
 export const CLARITY_OWNER_ACCOUNT_USERNAME = 'clarity';
+
+/**
+ * The platform owner: the root `oxy` account every official application is owned
+ * by unless it declares `ownerAccountUsername` (`seed-oxy-applications.ts` reads
+ * it from `OXY_USERNAME`, default this).
+ */
+export const PLATFORM_OWNER_ACCOUNT_USERNAME = 'oxy';
 
 /** Exact opaque identity read back from the active production Mention row. */
 export const MENTION_APPLICATION_ID = '6a2f851751b784a86fd0e916';
@@ -1072,6 +1089,22 @@ export const SEED_APPS: SeedAppSpec[] = [
         bio: "Oxy's assistant, the same one for everybody.",
         color: '#dd6adc',
         character: { preset: 'blue_beret', accessory: 'none' },
+      },
+      // Oxana, Oxy's support gemie (OxyHQ/Gemies `OXANA_GEMIE_ID`, `lib/support`): the
+      // account Gemies' `agents` row for her points at. Unlike Alia she is not a
+      // product's agent but Oxy's own, so she lives under the platform owner
+      // itself (`oxy`), the account that owns every official application, and
+      // not under Gemies' cost-centre project. Her look is the character
+      // Gemies' `avatarCharacterFor` gives her row's id (`@oxy.so/contracts`;
+      // the look comes from it and her colour, never an uploaded image); her
+      // colour is violet, as `#7c3aed`, stored as the hex it is.
+      {
+        username: 'oxana',
+        displayName: 'Oxana',
+        bio: "Oxy's support assistant.",
+        color: '#7c3aed',
+        character: { shape: 'capsule', eyes: 'oval', eyewear: 'none', accessory: 'none' },
+        ownerAccountUsername: PLATFORM_OWNER_ACCOUNT_USERNAME,
       },
     ],
   },

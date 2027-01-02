@@ -1,8 +1,9 @@
 name: Seed official bots
 
 # Mints the official agents Oxy applications run as their own (`officialBots` in
-# `packages/api/src/scripts/seedOxyApplicationsSpecs.ts`; Gemies' Alia, `@alia`):
-# a `bot` account under the application's owner account, through
+# `packages/api/src/scripts/seedOxyApplicationsSpecs.ts`; Gemies' Alia, `@alia`, and
+# Oxy's support gemie Oxana, `@oxana`): a `bot` account under its owner account
+# (the bot's own `ownerAccountUsername`, else the application's), through
 # `packages/api/scripts/seed-official-bots.ts`. It adopts a bot already there and
 # refuses a handle held by anything else; it never deletes, renames or re-parents.
 #
@@ -17,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       only_official_bots:
-        description: "Comma-separated official bot usernames this run may mint (e.g. 'alia')"
+        description: "Comma-separated official bot usernames this run may mint (e.g. 'oxana')"
         required: true
         type: string
       dry_run:
