@@ -507,6 +507,35 @@ describe('POST /session/device/token — the public deviceSecret mint', () => {
     expect(mockRecordFailure).not.toHaveBeenCalled();
   });
 
+  it('answers a signed-out device 200 when the caller accepts it, keeping the secret and recording no failure', async () => {
+    const { deviceId, secret } = await deviceWithSecret();
+    mockGetAccessToken.mockResolvedValue(null);
+
+    const res = await requestJson('POST', '/session/device/token', {
+      deviceId,
+      deviceSecret: secret,
+      acceptSignedOut: true,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ signedOut: true, reason: 'no_active_session' });
+    expect(await storedHashes(deviceId)).toEqual([sha256(secret)]);
+    expect(mockRecordFailure).not.toHaveBeenCalled();
+  });
+
+  it('still 401s a wrong secret to a caller that accepts the signed-out answer', async () => {
+    const { deviceId } = await deviceWithSecret();
+
+    const res = await requestJson('POST', '/session/device/token', {
+      deviceId,
+      deviceSecret: 'not-the-secret',
+      acceptSignedOut: true,
+    });
+
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBe('invalid_device_secret');
+  });
+
   it('401s an unknown device without creating a row for it', async () => {
     const ghost = newDeviceId();
 

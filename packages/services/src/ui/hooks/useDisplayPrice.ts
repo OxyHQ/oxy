@@ -15,7 +15,10 @@ export function useDisplayPrice() {
   const { currency } = useDisplayCurrency();
   const { t } = useI18n();
   const [now, setNow] = useState(Date.now);
-  const rates = useRecord(displayRates, ...(currency !== 'USD' ? [oxyServices] : [skip]));
+  const rates = useRecord(
+    displayRates,
+    ...(currency !== 'USD' ? [oxyServices, currency === 'EUR'] : [skip]),
+  );
   const { refresh } = rates;
   useEffect(() => {
     if (currency === 'USD') return;

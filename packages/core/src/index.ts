@@ -285,7 +285,7 @@ export type {
   RegisterNodeInput,
   RemoveNodeResult,
 } from './api/nodes';
-export { AccountNotOnDeviceError } from './api/devices';
+export { AccountNotOnDeviceError, NoActiveSessionError } from './api/devices';
 export type { DevicesApi, UserDevice, SecurityInfo } from './api/devices';
 export type { TopicsApi, TopicListOptions } from './api/topics';
 export { OxyAppDataIdentifierError } from './api/appData';

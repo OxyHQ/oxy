@@ -60,6 +60,22 @@ export const deviceTokenMintRequestSchema = z.object({
   deviceId: z.string().check(utf16MinLength(1)),
   deviceSecret: z.string().check(utf16MinLength(1)),
   accountId: z.string().check(utf16MinLength(1)).optional(),
+  /**
+   * The caller reads "a known device with no active session" as an ordinary answer. Set, the server
+   * answers that case `200 { signedOut: true }` instead of `401 no_active_session`, so a browser
+   * that is simply signed out does not draw a failed request in its console on every load. Unset,
+   * the 401 is kept for every older client. An unknown or revoked secret is a `401` either way.
+   */
+  acceptSignedOut: z.boolean().optional(),
+});
+
+/**
+ * `POST /session/device/token` for a proven device that has no active session, to a caller that set
+ * `acceptSignedOut`. The secret is valid and unchanged; nothing is minted.
+ */
+export const deviceTokenSignedOutResponseSchema = z.object({
+  signedOut: z.literal(true),
+  reason: z.literal('no_active_session'),
 });
 
 /**
@@ -78,6 +94,7 @@ export const deviceTokenMintResponseSchema = z.object({
 });
 
 export type DeviceTokenMintRequest = z.infer<typeof deviceTokenMintRequestSchema>;
+export type DeviceTokenSignedOutResponse = z.infer<typeof deviceTokenSignedOutResponseSchema>;
 export type DeviceTokenMintResponse = z.infer<typeof deviceTokenMintResponseSchema>;
 
 /** Account-mode holder proof; identity-pinned mints use the separate `/token` contract. */

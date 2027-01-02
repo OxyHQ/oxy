@@ -1,5 +1,9 @@
 # Changelog — `@oxy.so/core`
 
+## 7.98.0
+
+- A browser that is signed out no longer draws failed requests in its console on every load. The device-secret mint asks for the signed-out answer (`acceptSignedOut`) and reads the server's `200 { signedOut: true }` as `NoActiveSessionError`, which carries the status and message of the `401 no_active_session` it replaces, so every lane that reads a refused mint (cold boot, the refresh scheduler, the shared-credential adopt) keeps its one handling: the secret is kept and the session is signed out. An older server still answers 401 and is read as before; a wrong or revoked secret is still a 401 and is still cleared. Needs `@oxy.so/contracts` 7.34.0 on the server side.
+
 ## 7.97.0
 
 - New strings for a refused account deletion (`deleteAccount.errors.paymentSettling`,

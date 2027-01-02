@@ -85,6 +85,22 @@ export class AccountNotOnDeviceError extends Error {
 }
 
 /**
+ * A proven device with no active session: the server's ordinary signed-out answer to a mint that
+ * said `acceptSignedOut` (`200 { signedOut: true }`), or its `401 no_active_session` to an older
+ * server. It carries the same status and message the 401 always did, so every lane that reads a
+ * mint's refusal (cold boot, the scheduler, the shared-credential adopt) keeps its one handling:
+ * the secret is kept and the session is signed out.
+ */
+export class NoActiveSessionError extends Error {
+  override readonly name = 'NoActiveSessionError';
+  /** What the 401 it replaces carried, so callers that read the status keep reading it. */
+  readonly status = 401;
+  constructor() {
+    super('no_active_session');
+  }
+}
+
+/**
  * Structural (never `instanceof`) read of a normalized mint error: the thrown
  * value may be a plain ApiError-shaped object or come from another realm.
  */
@@ -331,6 +347,7 @@ export class DevicesApi {
    * `401 account_not_on_device`, surfaced here as {@link AccountNotOnDeviceError}.
    *
    * @throws {AccountNotOnDeviceError} when a pinned mint's account is not on the device.
+   * @throws {NoActiveSessionError} when the device is known but has no active session.
    * @throws if the response does not match {@link deviceTokenMintResponseCheck}.
    */
   async mintToken(
@@ -343,12 +360,17 @@ export class DevicesApi {
       const res = await this.ctx.request<unknown>(
         'POST',
         '/session/device/token',
-        { deviceId, deviceSecret, ...(accountId ? { accountId } : {}) },
+        // `acceptSignedOut`: a device with no active session is answered 200, not a 401 that
+        // the browser draws as a failed request on every signed-out load. An older server
+        // ignores the field and keeps answering 401, which is read exactly as before.
+        { deviceId, deviceSecret, acceptSignedOut: true, ...(accountId ? { accountId } : {}) },
         // `bypassQueue`: this mint is the control-plane call the auth lane
         // depends on — it must run even when every RequestQueue slot is parked
         // awaiting it, or the whole client deadlocks. See RequestOptions.bypassQueue.
         { cache: false, skipAuth: true, retry: false, bypassQueue: true },
       );
+      if ((res as { signedOut?: unknown } | null)?.signedOut === true)
+        throw new NoActiveSessionError();
       const parsed = checkContract(deviceTokenMintResponseCheck, res);
       if (!parsed) {
         throw new Error('session/device/token returned an unexpected response shape');
