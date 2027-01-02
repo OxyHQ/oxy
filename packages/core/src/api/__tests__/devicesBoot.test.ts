@@ -70,6 +70,13 @@ describe('oxy.devices — device sign-in', () => {
       expect(failure).toMatchObject({ status: 401, message: 'no_active_session' });
     });
 
+    it('reads the 200 answer for an unknown secret as invalid_device_secret, so the caller still drops it', async () => {
+      makeRequest.mockResolvedValueOnce({ signedOut: true, reason: 'invalid_device_secret' });
+      const failure = await oxy.devices.mintToken('dev-1', 'ds').catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(NoActiveSessionError);
+      expect(failure).toMatchObject({ status: 401, message: 'invalid_device_secret' });
+    });
+
     it('propagates a 401 no_active_session so the caller can resolve signed-out', async () => {
       const err = Object.assign(new Error('no_active_session'), { status: 401 });
       makeRequest.mockRejectedValueOnce(err);

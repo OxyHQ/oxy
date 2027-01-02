@@ -219,8 +219,82 @@ export function createBridgeApi(apiBaseUrl: string, fetchImpl: typeof fetch = fe
     return json.data;
   };
   return {
+    /**
+     * Whether the device has an active account to mint for. Asks the mint in its opt-in form, so a
+     * device with nobody signed in or an unknown secret is a plain `false`, not a failed request.
+     */
+    hasActiveSession: async (credential: DeviceCredential): Promise<boolean> => {
+      try {
+        const answer = await post<{ accessToken?: unknown; signedOut?: unknown }>(
+          '/session/device/token',
+          { ...credential, acceptSignedOut: true },
+        );
+        return answer.signedOut !== true && typeof answer.accessToken === 'string';
+      } catch {
+        return false;
+      }
+    },
     registerDevice: () => post<DeviceCredential>('/session/device/register', {}),
     requestJoinCode: (input: Parameters<BridgeDeps['requestJoinCode']>[0]) =>
       post<{ code: string }>('/session/device/join-code', input),
   };
+}
+
+/**
+ * The SILENT half of the bridge (`mode=redirect`): an app with no device credential that sends a
+ * first-time visitor here, once, from its own page load, to find out whether this browser already
+ * holds an Oxy session. The same one-use, PKCE-bound, exact-redirect-URI code as the window bridge
+ * comes back, in the URL fragment of a redirect, instead of a `postMessage`.
+ *
+ * What makes it safe to do without a press:
+ *  - it never registers a device: a browser with nothing here, or whose device has nobody signed in
+ *    (or whose secret the API no longer knows), gets nothing, and goes back where it came from;
+ *  - the code is asked of the API, which refuses a redirect URI the app did not register, so this
+ *    page never sends anyone to a URI the API has not vouched for;
+ *  - the failure path only ever goes BACK (`history`), never to a URI taken from the query.
+ */
+export type SilentBridgeOutcome = { kind: 'code'; code: string } | { kind: 'none' };
+
+export interface SilentBridgeDeps {
+  store: BridgeCredentialStore;
+  /** Whether the device has an active session to follow. Never throws: `false` on any doubt. */
+  hasActiveSession(credential: DeviceCredential): Promise<boolean>;
+  requestJoinCode: BridgeDeps['requestJoinCode'];
+}
+
+export async function runSilentBridge(
+  deps: SilentBridgeDeps,
+  request: BridgeRequest,
+): Promise<SilentBridgeOutcome> {
+  try {
+    const stored = await deps.store.load();
+    if (!stored?.deviceId || !stored.deviceSecret) return { kind: 'none' };
+    const credential = { deviceId: stored.deviceId, deviceSecret: stored.deviceSecret };
+    if (!(await deps.hasActiveSession(credential))) return { kind: 'none' };
+    const { code } = await deps.requestJoinCode({
+      ...credential,
+      clientId: request.clientId,
+      redirectUri: request.redirectUri,
+      codeChallenge: request.codeChallenge,
+      codeChallengeMethod: 'S256',
+    });
+    return { kind: 'code', code };
+  } catch {
+    return { kind: 'none' };
+  }
+}
+
+/** The URL a granted silent bridge sends the app back to: the code and `state`, in the fragment. */
+export function silentBridgeReturnUrl(request: BridgeRequest, code: string): string {
+  const url = new URL(request.redirectUri);
+  url.hash = new URLSearchParams({
+    oxy_bridge_code: code,
+    oxy_bridge_state: request.state,
+  }).toString();
+  return url.toString();
+}
+
+/** Whether the request asked for the silent (redirect) bridge. */
+export function isSilentBridgeRequest(search: string): boolean {
+  return new URLSearchParams(search).get('mode') === 'redirect';
 }

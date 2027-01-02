@@ -5,6 +5,7 @@ import {
   PeableRateLimitError,
 } from '@peable.to/sdk';
 import { ApiError } from '../error';
+import { logger } from '../logger';
 import {
   CHECKOUT_PROVIDER_RATE_LIMITED,
   CHECKOUT_PROVIDER_UNAVAILABLE,
@@ -137,5 +138,23 @@ describe('sendCheckoutFailure', () => {
     const other = fakeResponse();
     sendCheckoutFailure(other.res, new Error('Peable purchases are disabled'), '/test');
     expect(other.state).toEqual({ status: 503, body: { error: 'CHECKOUT_NOT_CONFIGURED' } });
+  });
+
+  it('logs what an unclassified error was, so a provider refusal is not read as missing configuration', () => {
+    const spy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const refused = fakeResponse();
+    // Peable's charge routing refused Oxy's own sale with a 409 (2027-01-02): not a rate limit, not
+    // an outage, so it is answered like any unclassified error, but never silently.
+    const error = new PeableInvalidRequestError(`${RAW} 409`, {
+      statusCode: 409,
+      code: 'account_not_ready',
+    } as never);
+    sendCheckoutFailure(refused.res, error, '/checkout/personal-plan');
+    expect(refused.state).toEqual({ status: 503, body: { error: 'CHECKOUT_NOT_CONFIGURED' } });
+    expect(spy).toHaveBeenCalledWith(
+      'Checkout failed with an error no one classified',
+      expect.objectContaining({ route: '/checkout/personal-plan', providerStatus: 409 }),
+    );
+    spy.mockRestore();
   });
 });

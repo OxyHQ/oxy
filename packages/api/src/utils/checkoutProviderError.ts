@@ -74,7 +74,23 @@ export function sendCheckoutFailure(res: Response, error: unknown, route: string
       .status(error.statusCode)
       .json(DETAILED_REFUSALS.has(error.code) ? error.toJSON() : { error: error.code });
   const failure = classifyCheckoutProviderError(error);
-  if (!failure) return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+  if (!failure) {
+    // Anything not classified above is answered 503 CHECKOUT_NOT_CONFIGURED, whatever it was. It
+    // used to leave no trace, so a provider's refusal (a 409 from Peable's charge routing took
+    // every Oxy One checkout down on 2027-01-02) looked like missing configuration. It is logged
+    // with what the provider said, so the cause is in the logs the first time.
+    const provider = error instanceof PeableError ? error : undefined;
+    logger.error('Checkout failed with an error no one classified', {
+      route,
+      errorName: error instanceof Error ? error.name : typeof error,
+      errorMessage: error instanceof Error ? error.message : String(error),
+      providerType: provider?.type,
+      providerStatus: provider?.statusCode,
+      providerCode: provider?.code,
+      providerRequestId: provider?.requestId,
+    });
+    return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+  }
   const provider = error as PeableError;
   logger.warn('Checkout provider refused or unavailable', {
     route,

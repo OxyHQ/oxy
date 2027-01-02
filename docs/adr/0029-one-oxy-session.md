@@ -121,6 +121,20 @@ No origin holds a cookie, auth.oxy.so included; no third-party cookies, iframes,
 FedCM or `prompt=none`. The SDK still never navigates the window on its own:
 every window opens from a press.
 
+**Amended 2027-01-02: one silent return for a first visit.** A person already signed
+in to Oxy in this browser expects an official web app they open directly to know it,
+and a press they did not know they needed was the only way. An app whose boot ended
+signed out, holding no device credential, on a real top-level tab, may now send that
+tab once through `auth.oxy.so/bridge?mode=redirect` (at most once an hour per browser
+and once per tab session; never for a crawler, an automated or hidden tab, or after an
+explicit sign-out in that app). Nothing else in this decision moves: there is still no
+cookie, iframe, FedCM or `prompt=none`. The bridge registers no device and answers only
+when the browser's device has an active account; the code it returns is the window
+bridge's (one-use, bound to the application, its exact registered redirect URI and the
+PKCE challenge, about a minute), delivered in the URL fragment of the redirect back, so
+it reaches no server and is useless without the verifier the app kept in that tab.
+A failure goes back in history, never to a URI taken from the query.
+
 ## Consequences
 
 - An app's dialog on the web is short — the header, "Continue with Oxy", "Create

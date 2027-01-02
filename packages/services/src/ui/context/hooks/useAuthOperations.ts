@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { suppressSilentBridge } from '../../oauth/silentBridge';
 import { logoutIsolatedOAuthSession, readIsolatedOAuthSession } from '../isolatedOAuthSession';
 import { isSessionChangedError } from '../../utils/sessionChangedError';
 import type { ApiError, DeleteAccountProof, User } from '@oxy.so/core';
@@ -333,6 +334,8 @@ export const useAuthOperations = ({
     async (targetSessionId?: string): Promise<LogoutResult> => {
       const activeSessionId = runtime.getSnapshot().activeSessionId;
       if (!activeSessionId) return { status: 'signed-out' };
+      // An explicit sign-out here is not undone by the browser's other sessions.
+      suppressSilentBridge();
 
       const isolated = readIsolatedOAuthSession(runtime);
       if (isolated) {
@@ -504,6 +507,7 @@ export const useAuthOperations = ({
    * Logout from all sessions
    */
   const logoutAll = useCallback(async (): Promise<void> => {
+    suppressSilentBridge();
     if (readIsolatedOAuthSession(runtime)) {
       throw new Error('An isolated OAuth session cannot sign out other sessions');
     }

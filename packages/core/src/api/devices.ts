@@ -85,18 +85,19 @@ export class AccountNotOnDeviceError extends Error {
 }
 
 /**
- * A proven device with no active session: the server's ordinary signed-out answer to a mint that
- * said `acceptSignedOut` (`200 { signedOut: true }`), or its `401 no_active_session` to an older
- * server. It carries the same status and message the 401 always did, so every lane that reads a
- * mint's refusal (cold boot, the scheduler, the shared-credential adopt) keeps its one handling:
- * the secret is kept and the session is signed out.
+ * A mint with nothing to mint, answered as an ordinary signed-out state: the server's
+ * `200 { signedOut: true, reason }` to a caller that said `acceptSignedOut`, or its `401` to an older
+ * server. It carries the status and message of the 401 it replaces (`no_active_session`: the device
+ * is known and keeps its secret; `invalid_device_secret`: the secret is unknown or its device was
+ * revoked), so every lane that reads a refused mint (cold boot, the refresh scheduler, the
+ * shared-credential adopt) keeps its one handling and a rejected secret is still dropped.
  */
 export class NoActiveSessionError extends Error {
   override readonly name = 'NoActiveSessionError';
   /** What the 401 it replaces carried, so callers that read the status keep reading it. */
   readonly status = 401;
-  constructor() {
-    super('no_active_session');
+  constructor(reason: 'no_active_session' | 'invalid_device_secret' = 'no_active_session') {
+    super(reason);
   }
 }
 
@@ -369,8 +370,13 @@ export class DevicesApi {
         // awaiting it, or the whole client deadlocks. See RequestOptions.bypassQueue.
         { cache: false, skipAuth: true, retry: false, bypassQueue: true },
       );
-      if ((res as { signedOut?: unknown } | null)?.signedOut === true)
-        throw new NoActiveSessionError();
+      const signedOut = res as { signedOut?: unknown; reason?: unknown } | null;
+      if (signedOut?.signedOut === true)
+        throw new NoActiveSessionError(
+          signedOut.reason === 'invalid_device_secret'
+            ? 'invalid_device_secret'
+            : 'no_active_session',
+        );
       const parsed = checkContract(deviceTokenMintResponseCheck, res);
       if (!parsed) {
         throw new Error('session/device/token returned an unexpected response shape');

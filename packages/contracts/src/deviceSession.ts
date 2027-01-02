@@ -61,21 +61,23 @@ export const deviceTokenMintRequestSchema = z.object({
   deviceSecret: z.string().check(utf16MinLength(1)),
   accountId: z.string().check(utf16MinLength(1)).optional(),
   /**
-   * The caller reads "a known device with no active session" as an ordinary answer. Set, the server
-   * answers that case `200 { signedOut: true }` instead of `401 no_active_session`, so a browser
-   * that is simply signed out does not draw a failed request in its console on every load. Unset,
-   * the 401 is kept for every older client. An unknown or revoked secret is a `401` either way.
+   * The caller reads "nothing to mint" as an ordinary answer. Set, the server answers a known device
+   * with no active session, and a secret it does not know (a revoked device), `200 { signedOut: true,
+   * reason }` instead of `401`, so a browser that is simply signed out does not draw a failed request
+   * in its console on every load. Unset, the 401s are kept for every older client.
    */
   acceptSignedOut: z.boolean().optional(),
 });
 
 /**
- * `POST /session/device/token` for a proven device that has no active session, to a caller that set
- * `acceptSignedOut`. The secret is valid and unchanged; nothing is minted.
+ * `POST /session/device/token` for a device that has nothing to mint, to a caller that set
+ * `acceptSignedOut`: `no_active_session` (the secret is valid and unchanged) or
+ * `invalid_device_secret` (the secret is unknown or its device was revoked). Nothing is minted.
  */
 export const deviceTokenSignedOutResponseSchema = z.object({
   signedOut: z.literal(true),
-  reason: z.literal('no_active_session'),
+  /** `invalid_device_secret`: the secret is unknown or the device was revoked; the caller drops it. */
+  reason: z.enum(['no_active_session', 'invalid_device_secret']),
 });
 
 /**

@@ -44,6 +44,12 @@ import {
 } from '../oauth/browserAuthTransport';
 import type { WebOAuthSignInResult } from '../oauth/types';
 import { openBridgeWindow, resolveBridgeOrigin, runBrowserBridge } from '../oauth/browserBridge';
+import {
+  beginSilentBridge,
+  clearSilentBridgeSuppression,
+  readSilentBridgeReturn,
+  silentBridgeAllowed,
+} from '../oauth/silentBridge';
 import { createPlatformSharedDeviceCredentialStore } from '../session/sharedDeviceCredentialStore';
 import {
   trackDeviceCredential,
@@ -805,6 +811,8 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
         setup?: SetupSignInContext;
       },
     ): Promise<void> => {
+      // A sign-in the person chose ends an earlier explicit sign-out here.
+      if (options.activate) clearSilentBridgeSuppression();
       const isolatedOAuth = options.oauth === true && !input.deviceId && !input.deviceSecret;
       if (isolatedOAuth || hasIsolatedOAuthSession(runtime)) {
         sessionClient.resetLocalState();
@@ -1478,6 +1486,76 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
     [],
   );
 
+  // ── The silent bridge (ADR 0029 D4, amended 2027-01-02) ─────────────────────
+  // A direct visit to an official web app from a browser that is already signed in to Oxy elsewhere:
+  // the boot below ends signed out with no device credential, so the page is sent once through
+  // auth.oxy.so/bridge (`mode=redirect`), which answers with a one-use join code only if a session
+  // exists, and the return is redeemed here before the next boot. See `oauth/silentBridge.ts`.
+  /** Redeem the code this tab's silent attempt came back with. `true` when the tab was sent on. */
+  const joinFromSilentBridgeReturn = useCallback(async (): Promise<boolean> => {
+    if (!isWebBrowser() || !clientId || isIdentityBound) return false;
+    const returned = readSilentBridgeReturn();
+    if (!returned) return false;
+    try {
+      if ((await loadPersistedDeviceCredential(authStore)) === null) {
+        const joined = await oxyServices.devices.joinBrowser({
+          code: returned.code,
+          codeVerifier: returned.codeVerifier,
+          clientId,
+          redirectUri: returned.redirectUri,
+        });
+        await authStore.save({
+          sessionId: '',
+          userId: '',
+          deviceId: joined.deviceId,
+          deviceSecret: joined.deviceSecret,
+        });
+      }
+    } catch (joinError) {
+      logger('Joining the browser device from the silent bridge failed', joinError);
+    }
+    // The redirect URI is the app's root: the page the visitor asked for is put back.
+    const here = `${globalThis.location?.pathname ?? '/'}${globalThis.location?.search ?? ''}`;
+    if (returned.returnTo !== here) {
+      globalThis.location.replace(returned.returnTo);
+      return true;
+    }
+    return false;
+  }, [authStore, clientId, isIdentityBound, logger, oxyServices]);
+
+  /** After a boot that ended signed out with nothing to restore, ask the browser once. */
+  const maybeStartSilentBridge = useCallback(async (): Promise<void> => {
+    if (
+      !isWebBrowser() ||
+      !clientId ||
+      isIdentityBound ||
+      registeredLaneRef.current.lane !== 'device' ||
+      hasIsolatedOAuthSession(runtime) ||
+      runtime.getSnapshot().account !== null ||
+      oxyServices.session.accessToken ||
+      (await loadPersistedDeviceCredential(authStore)) !== null
+    )
+      return;
+    const bridgeOrigin = resolveBridgeOrigin(authorizeBaseUrl);
+    const pageOrigin = globalThis.location?.origin;
+    if (!bridgeOrigin || !pageOrigin || pageOrigin === bridgeOrigin) return;
+    if (!silentBridgeAllowed()) return;
+    await beginSilentBridge({
+      bridgeOrigin,
+      clientId,
+      redirectUri: authRedirectUri ?? pageOrigin,
+      returnTo: `${globalThis.location.pathname}${globalThis.location.search}`,
+    });
+  }, [
+    authRedirectUri,
+    authStore,
+    authorizeBaseUrl,
+    clientId,
+    isIdentityBound,
+    oxyServices,
+    runtime,
+  ]);
+
   // ── Cold boot ────────────────────────────────────────────────────────────
   // Device-first session restore via `runProviderColdBoot` (see boot/runProviderColdBoot.ts).
   const runColdBoot = useCallback(async (): Promise<void> => {
@@ -1485,6 +1563,9 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
     // SYNCHRONOUS read on `SessionClient`'s apply path, and a stale `null` there
     // would let a pinned client behave like an account-mode one for the first
     // state it applies (including re-electing the device's active account).
+    // A silent bridge return is redeemed before anything reads the store; a tab it sent on has
+    // nothing more to do here.
+    if (await joinFromSilentBridgeReturn()) return;
     await runProviderColdBoot({
       oxyServices,
       authStore,
@@ -1513,10 +1594,13 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       onCachedSessionRejected: () => clearSessionStateRef.current(),
       onCachedSessionUnconfirmed: scheduleCachedSessionCheck,
     });
+    await maybeStartSilentBridge();
     // The boot may have (re-)established the identity session or cleared a pin
     // whose key no longer exists, so re-resolve rather than trusting the memo
     // taken before it ran.
   }, [
+    joinFromSilentBridgeReturn,
+    maybeStartSilentBridge,
     resolveRegisteredLane,
     oxyServices,
     authStore,

@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.35.0
+
+Additive.
+
+- **`deviceTokenSignedOutResponseSchema.reason` also says `invalid_device_secret`**: a caller that sent `acceptSignedOut` is told in the `200` when its secret is unknown or its device was revoked, instead of a `401`. Nothing is minted; the attempt counts toward the lockout as before.
+
 ## 7.34.0
 
 Additive.

@@ -1,5 +1,9 @@
 # Changelog — `@oxy.so/core`
 
+## 7.99.0
+
+- A device the server does not know (it was revoked when the last account signed out, here or on another origin) is now answered like a signed-out one: the mint reads `200 { signedOut: true, reason: 'invalid_device_secret' }` as `NoActiveSessionError` with the status and message of the `401 invalid_device_secret` it replaces, so the secret is still dropped on every lane and the browser draws no failed request. Nothing is granted. Older servers still answer 401 and are read as before.
+
 ## 7.98.0
 
 - A browser that is signed out no longer draws failed requests in its console on every load. The device-secret mint asks for the signed-out answer (`acceptSignedOut`) and reads the server's `200 { signedOut: true }` as `NoActiveSessionError`, which carries the status and message of the `401 no_active_session` it replaces, so every lane that reads a refused mint (cold boot, the refresh scheduler, the shared-credential adopt) keeps its one handling: the secret is kept and the session is signed out. An older server still answers 401 and is read as before; a wrong or revoked secret is still a 401 and is still cleared. Needs `@oxy.so/contracts` 7.34.0 on the server side.

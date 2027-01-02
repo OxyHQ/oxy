@@ -33,6 +33,7 @@ import {
   startProductPlanCheckout,
 } from '../services/personalPlanCheckout.service';
 import { readPersonalPlanCatalogue } from '../services/personalPlanCatalogue';
+import { readUsdEurReference } from '../services/ecbUsdEurReference.service';
 import { assertBillingDatabaseNamespace, billingNamespaceSchema } from '../config/billingNamespace';
 import {
   cancelProductSubscriptionSchema,
@@ -813,6 +814,18 @@ router.post(
     await requestPlusWithdrawal(req, res, 'mention');
   },
 );
+
+/**
+ * The ECB's USD/EUR reference, for a price shown in euros. Public and cacheable: it is a published
+ * market rate, and serving it from here keeps the browser from calling the ECB itself (cross-origin,
+ * slow on its first request, aborted by a reload).
+ */
+router.get('/usd-eur-reference', async (_req: Request, res: Response) => {
+  const reference = await readUsdEurReference();
+  if (!reference) return res.status(503).json({ error: 'USD_EUR_REFERENCE_UNAVAILABLE' });
+  res.set('Cache-Control', 'public, max-age=300');
+  return res.json(reference);
+});
 
 router.get('/personal-plans', async (_req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store');
