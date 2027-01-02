@@ -810,7 +810,7 @@ export const SEED_APPS: SeedAppSpec[] = [
         on: PEABLE_APPLICATION_ID,
         effect: 'write',
         purpose:
-          'Opens, checks and refunds the Boost payments you ask for, and reads the receipts of the memberships you pay for.',
+          'Opens, checks and refunds the Boost and tip payments you ask for, links your wallet to receive tips, and reads your membership receipts.',
       },
       {
         on: platformReceiver('app-profiles'),
