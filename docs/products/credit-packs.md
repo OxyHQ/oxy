@@ -5,9 +5,8 @@ merchant of record and receives the whole payment on its own Peable merchant:
 no connected account and no application fee. The selling product grants the
 credits once Oxy reads the order as paid. Gemies is the first product.
 
-This is the Mention Boost order shape (`mention-boost-checkout.md`) with the
-offer and its switches in the billing catalogue instead of a product-supplied
-amount.
+The offer and its switches live in the billing catalogue; the selling product
+never supplies an amount.
 
 ## Catalogue
 

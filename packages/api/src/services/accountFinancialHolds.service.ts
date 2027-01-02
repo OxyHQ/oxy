@@ -72,10 +72,8 @@ import {
 } from './sessionRevocation.service';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { personalPlanCheckoutIntents } from '../db/schema/personalPlanCheckoutIntents';
-import { mentionBoostCheckoutIntents } from '../db/schema/mentionBoostCheckoutIntents';
 import { creditPackCheckoutIntents } from '../db/schema/creditPackCheckoutIntents';
 import { mentionBoostCreditReceipts } from '../db/schema/mentionBoostCredits';
-import { mentionBoostWithdrawals } from '../db/schema/mentionBoostWithdrawals';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { ConflictError, NotFoundError } from '../utils/error';
 
@@ -242,12 +240,6 @@ function pendingCheckoutOperations(db: DatabaseOrTransaction, accountId: string)
           ${personalPlanCheckoutIntents.switchFromSourceId} is not null and
           ${personalPlanCheckoutIntents.switchCompletedAt} is null)
       )
-    union all
-    select ${mentionBoostCheckoutIntents.id} from ${mentionBoostCheckoutIntents}
-    left join ${mentionBoostWithdrawals} on ${mentionBoostWithdrawals.intentId} = ${mentionBoostCheckoutIntents.id}
-    where ${mentionBoostCheckoutIntents.accountId} = ${accountId}
-      and (${mentionBoostCheckoutIntents.state} = 'pending'
-        or ${mentionBoostWithdrawals.state} = 'pending')
     union all
     select ${creditPackCheckoutIntents.id} from ${creditPackCheckoutIntents}
     where ${creditPackCheckoutIntents.accountId} = ${accountId}

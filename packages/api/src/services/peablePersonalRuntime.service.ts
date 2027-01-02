@@ -41,11 +41,6 @@ import {
   type PersonalCheckoutProvider,
 } from './personalPlanCheckout.service';
 import { loadProductBillingCatalogue } from './productBillingCatalogue.service';
-import {
-  createMentionBoostCheckout,
-  mentionBoostConfigurationSchema,
-} from './mentionBoostCheckout.service';
-import { createMentionBoostWithdrawals } from './mentionBoostWithdrawal.service';
 import { createCreditPackCheckout } from './creditPackCheckout.service';
 import { processMentionPlusWithdrawals } from './mentionPlusWithdrawal.service';
 import { mentionPlusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
@@ -67,7 +62,6 @@ export const peablePersonalRuntimeConfigurationSchema = peablePersonalManagement
       })
       .strict()
       .optional(),
-    mentionBoost: mentionBoostConfigurationSchema.optional(),
     eventsEnabled: z.boolean(),
     recoveryEnabled: z.boolean(),
     recoveryIntervalMilliseconds: z.number().check(integerCheck()).min(60_000).max(86_400_000),
@@ -148,8 +142,6 @@ export function createPeablePersonalRuntime(
       throw new Error('Reviewed product price required');
   const clock = dependencies.clock ?? (() => new Date());
   const namespace = configuration.namespace;
-  const mentionBoost = createMentionBoostCheckout(client, configuration, clock);
-  const mentionBoostWithdrawals = createMentionBoostWithdrawals(client, configuration, clock);
   const creditPacks = createCreditPackCheckout(
     client,
     configuration,
@@ -512,8 +504,7 @@ export function createPeablePersonalRuntime(
       case 'checkout.session.async_payment_failed': {
         if (
           typeof object.client_reference_id === 'string' &&
-          ((await mentionBoost.receive(object.client_reference_id, objectId)) ||
-            (await creditPacks.receive(object.client_reference_id, objectId)))
+          (await creditPacks.receive(object.client_reference_id, objectId))
         )
           return { status: 'recorded' as const };
         const intent =
@@ -565,8 +556,6 @@ export function createPeablePersonalRuntime(
     management: { configuration, client },
     checkoutProvider,
     oxyOneCheckoutProvider,
-    mentionBoost,
-    mentionBoostWithdrawals,
     creditPacks,
     recoverWithdrawals: () =>
       processMentionPlusWithdrawals({ client, contextFor: loadContext }, clock()),
@@ -700,8 +689,6 @@ export async function recoverPeablePersonalSources(): Promise<PeablePersonalReco
   try {
     const consumerRecovery = await Promise.allSettled([
       configured.recoverWithdrawals(),
-      configured.mentionBoost.recover(),
-      configured.mentionBoostWithdrawals.recover(),
       configured.creditPacks.recover(),
     ]);
     if (consumerRecovery.some((result) => result.status === 'rejected')) {

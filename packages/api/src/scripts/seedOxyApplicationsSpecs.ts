@@ -772,7 +772,7 @@ export const SEED_APPS: SeedAppSpec[] = [
       {
         on: platformReceiver('mention-boost'),
         effect: 'write',
-        purpose: 'Starts and checks the Boost payments you request for Mention posts.',
+        purpose: 'Reads your Business Boost credit and spends it on the posts you boost.',
       },
       {
         on: PEABLE_APPLICATION_ID,
