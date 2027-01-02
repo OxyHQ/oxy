@@ -188,7 +188,13 @@ function PersonalPlansContent() {
                     {display.currency !== 'USD' && (
                       <ThemedText>{formatPersonalPlanPrice(plan.price, locale)}</ThemedText>
                     )}
-                    <ThemedText>{t('payments.one.noTrial')}</ThemedText>
+                    <ThemedText>
+                      {t(
+                        plan.price.interval === 'year'
+                          ? 'payments.one.noTrialAnnual'
+                          : 'payments.one.noTrial',
+                      )}
+                    </ThemedText>
                     <ThemedText>{t('payments.one.finalTaxInclusive')}</ThemedText>
                   </>
                 )}
