@@ -967,6 +967,136 @@ describe('the authenticator — the second step', () => {
   });
 });
 
+describe('a sign-in in progress is never replaced, nor asked about once spent', () => {
+  /** This sign-in registers its account on the device before its session is installed. */
+  const deviceListsTheAccount = () =>
+    act(() => emit(makeSnapshot({ directory: directory('ctx-alice'), hasSession: false })));
+
+  it('keeps the chosen account on screen while its session is installed, never the picker', async () => {
+    let install: () => void = () => undefined;
+    handleWebSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          install = () => resolve(undefined);
+        }),
+    );
+    oxyServices.auth.email.confirm.mockResolvedValueOnce(CHOICE);
+    renderPanel({ host: 'dialog' });
+    await reachCheckEmail();
+    type('signin-code', '123456');
+    fireEvent.click(await screen.findByRole('button', { name: /Ada at work/ }));
+    await waitFor(() => expect(handleWebSession).toHaveBeenCalledTimes(1));
+
+    deviceListsTheAccount();
+    expect(screen.queryByRole('button', { name: 'Continue as @alice' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Ada at work/ })).toBeTruthy();
+
+    await act(async () => install());
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+    expect(controller.chooseContext).not.toHaveBeenCalled();
+    expect(controller.signInWithOxy).not.toHaveBeenCalled();
+  });
+
+  it('keeps what is being typed when the device turns out to know an account', async () => {
+    renderPanel({ host: 'dialog' });
+    type('signin-identifier', 'ada@example.com');
+
+    deviceListsTheAccount();
+    expect((screen.getByTestId('signin-identifier') as HTMLInputElement).value).toBe(
+      'ada@example.com',
+    );
+  });
+
+  it('does not ask for the link while a typed code is checked, or after it signed in', async () => {
+    jest.useFakeTimers();
+    try {
+      let answer: (value: unknown) => void = () => undefined;
+      oxyServices.auth.email.confirm.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      renderPanel({ host: 'dialog' });
+      await reachCheckEmail();
+      type('signin-code', '123456');
+      await act(async () => {
+        jest.advanceTimersByTime(EMAIL_SIGNIN_POLL_MS * 2);
+      });
+      expect(oxyServices.auth.email.collect).not.toHaveBeenCalled();
+
+      await act(async () => answer(SESSION));
+      expect(onSignedIn).toHaveBeenCalledTimes(1);
+      // The host has not closed the screen yet: the request is spent.
+      await act(async () => {
+        jest.advanceTimersByTime(EMAIL_SIGNIN_POLL_MS * 3);
+      });
+      expect(oxyServices.auth.email.collect).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('asks again after a wrong code: the link may still be opened', async () => {
+    jest.useFakeTimers();
+    try {
+      oxyServices.auth.email.confirm.mockRejectedValueOnce(apiError('EMAIL_CODE_INVALID'));
+      renderPanel({ host: 'dialog' });
+      await reachCheckEmail();
+      type('signin-code', '000000');
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(EMAIL_SIGNIN_POLL_MS);
+      });
+      expect(oxyServices.auth.email.collect).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not restore a finished sign-in when the dialog remounts the screen', async () => {
+    jest.useFakeTimers();
+    try {
+      const view = renderPanel({ host: 'dialog' });
+      await reachCheckEmail();
+      type('signin-code', '123456');
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(onSignedIn).toHaveBeenCalledTimes(1);
+      // A tick of the "Send a new email" countdown.
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      view.unmount();
+      renderPanel({ host: 'dialog' });
+      expect(screen.queryByTestId('signin-code')).toBeNull();
+      expect(screen.getByTestId('signin-identifier')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("says why a session the email's link handed over could not be installed", async () => {
+    jest.useFakeTimers();
+    try {
+      renderPanel({ host: 'dialog' });
+      await reachCheckEmail();
+      oxyServices.auth.email.collect.mockResolvedValueOnce(SESSION);
+      handleWebSession.mockRejectedValueOnce(new Error('storage refused'));
+      await act(async () => {
+        jest.advanceTimersByTime(EMAIL_SIGNIN_POLL_MS);
+      });
+      expect(onSignedIn).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('a returning device — the account picker', () => {
   it('in the dialog, signed out: the device account reads "Continue as @handle" and signs in as it', async () => {
     snapshot = makeSnapshot({ directory: directory('ctx-alice'), hasSession: false });
