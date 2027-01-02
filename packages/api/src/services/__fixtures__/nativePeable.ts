@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { Peable } from '@peable.to/sdk';
+import { type Peable, PeableInvalidRequestError } from '@peable.to/sdk';
 
 /**
  * An in-memory stand-in for the native Orbit objects Oxy's personal-plan runtime
@@ -212,6 +212,24 @@ export function nativePeable(options: NativePeableOptions) {
           );
         },
         retrieve: async (key: string) => get(sessions, key, 'checkout session'),
+        // Peable cancels the payment the payer started with the session, and
+        // refuses a session that ended or whose payment is already moving.
+        expire: async (key: string) => {
+          const row = sessions.get(key);
+          if (!row) throw notFound('checkout session');
+          const payment = payments.get(row.payment_intent as string);
+          if (
+            row.status !== 'open' ||
+            ['processing', 'requires_capture', 'succeeded'].includes(payment?.status as string)
+          )
+            throw new PeableInvalidRequestError('only an open checkout session can be expired', {
+              statusCode: 400,
+              code: 'checkout_session_not_open',
+            });
+          if (payment) payment.status = 'canceled';
+          row.status = 'expired';
+          return structuredClone(row);
+        },
         list: ({ customer }: { customer?: string }) => {
           const page = list([...sessions.values()].filter((row) => !customer || row.customer === customer));
           return Object.assign(Promise.resolve(page), {
@@ -246,6 +264,17 @@ export function nativePeable(options: NativePeableOptions) {
         list(
           [...invoices.values()].filter((row) => !subscription || row.subscription === subscription),
         ),
+      voidInvoice: async (key: string) => {
+        const row = invoices.get(key);
+        if (!row) throw notFound('invoice');
+        if (row.status !== 'open' && row.status !== 'uncollectible')
+          throw new PeableInvalidRequestError('only an open invoice can be voided', {
+            statusCode: 400,
+            code: 'invoice_unexpected_state',
+          });
+        row.status = 'void';
+        return structuredClone(row);
+      },
     },
     paymentIntents: { retrieve: async (key: string) => get(payments, key, 'payment intent') },
     refunds: {

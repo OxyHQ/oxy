@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/services",
-  "version": "18.1.2",
+  "version": "18.1.3",
   "description": "Oxy account UI for React Native, Expo and web, with the existing Bloom package for legacy clients.",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",
@@ -195,7 +195,7 @@
     "generate:bloom-version": "bun scripts/bloom-version.mjs"
   },
   "dependencies": {
-    "@oxy.so/contracts": "workspace:^7.31.0",
+    "@oxy.so/contracts": "workspace:^7.33.0",
     "color": "^5.0.3",
     "@peable.to/sdk": "^7.0.0",
     "qrcode": "^1.5.4",

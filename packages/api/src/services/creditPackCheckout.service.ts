@@ -31,6 +31,7 @@ import {
   SESSION_WINDOW_SECONDS,
   type CheckoutSession,
   assertOneTimeSession,
+  expireOpenSession,
   findSessionByReference,
   hostedCheckoutUrl,
   lockPersonalBillingAccount,
@@ -293,6 +294,24 @@ export function createCreditPackCheckout(
     return current;
   }
 
+  /** Peable holds no session for this order, so nobody can pay it. */
+  async function closeWithoutSession(intent: Intent) {
+    const [closed] = await getDb()
+      .update(intents)
+      .set({ state: 'closed', closedReason: 'unpaid' })
+      .where(
+        and(
+          eq(intents.id, intent.id),
+          eq(intents.state, 'pending'),
+          isNull(intents.providerSessionId),
+        ),
+      )
+      .returning();
+    const current = closed ?? (await findIntent(intent.id));
+    if (!current) throw new Error('Credit pack intent disappeared');
+    return current;
+  }
+
   async function reconcile(initial: Intent, allowCreate: boolean) {
     assertBinding(initial);
     if (initial.state !== 'pending') return result(initial);
@@ -371,20 +390,7 @@ export function createCreditPackCheckout(
     }
     if (!session) {
       if (!expiredBeforeLookup) return result(intent);
-      const [closed] = await getDb()
-        .update(intents)
-        .set({ state: 'closed', closedReason: 'unpaid' })
-        .where(
-          and(
-            eq(intents.id, intent.id),
-            eq(intents.state, 'pending'),
-            isNull(intents.providerSessionId),
-          ),
-        )
-        .returning();
-      const current = closed ?? (await findIntent(intent.id));
-      if (!current) throw new Error('Credit pack intent disappeared');
-      return result(current);
+      return result(await closeWithoutSession(intent));
     }
     const current = await observe(intent, session);
     const url =
@@ -434,6 +440,28 @@ export function createCreditPackCheckout(
         recoveryCursor = intent.id;
       }
       if (pending.length < 50) recoveryCursor = undefined;
+    },
+    /** The account is closing: call off each order it did not pay. One whose
+     * payment is already moving stays `pending`. */
+    async releaseUnpaid(accountId: string) {
+      const pending = await getDb()
+        .select()
+        .from(intents)
+        .where(and(eq(intents.accountId, accountId), eq(intents.state, 'pending')))
+        .orderBy(asc(intents.id));
+      if (pending.length) await assertBillingDatabaseNamespace(getDb(), namespace);
+      for (const intent of pending) {
+        // Adopts a session whose response was lost, and records what it settled.
+        await reconcile(intent, false);
+        const current = await findIntent(intent.id);
+        if (current?.state !== 'pending') continue;
+        if (!current.providerSessionId) {
+          await closeWithoutSession(current);
+          continue;
+        }
+        await expireOpenSession(client, current.providerSessionId);
+        await reconcile(current, false);
+      }
     },
     async start(accountId: string, productId: string, request: CreditPackCheckoutRequest) {
       await assertBillingDatabaseNamespace(getDb(), namespace);

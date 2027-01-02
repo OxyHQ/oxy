@@ -747,6 +747,22 @@ describe('deleting an account without a key', () => {
     expect(screen.queryByText('Your account is deleted.')).toBeNull();
   });
 
+  it('says a payment is still settling instead of a generic failure', async () => {
+    deleteAccount.mockRejectedValueOnce(apiError('CHECKOUT_PAYMENT_SETTLING', 409));
+    render(<OxyDeleteAccountPanel />);
+    type('delete-account-confirm', 'ada');
+    press('reauth-send-code');
+    await screen.findByTestId('reauth-code');
+    type('reauth-code', '123456');
+    press('reauth-submit');
+
+    await waitFor(() =>
+      expect(alertText()).toBe(
+        "A payment you made is still being processed. Wait until it's done, then delete your account.",
+      ),
+    );
+  });
+
   it('sends a keyed account to Commons instead', () => {
     user = { id: 'user-1', username: 'ada', publicKey: '04ab' };
     render(<OxyDeleteAccountPanel />);

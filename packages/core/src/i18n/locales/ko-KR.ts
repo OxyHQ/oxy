@@ -352,6 +352,12 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling: '결제가 아직 처리 중입니다. 완료된 후에 계정을 삭제하세요.',
+      paymentUnverified:
+        '완료되지 않은 결제가 처리되었는지 확인하지 못했습니다. 아무것도 삭제되지 않았습니다. 몇 분 후에 다시 시도하세요.',
+      subscriptionActive: '활성 구독이 있습니다. 먼저 구독을 취소한 다음 계정을 삭제하세요.',
+    },
     keyless: {
       subtitle:
         '@{{username}}과(와) 그 안의 모든 것이 영구적으로 삭제됩니다. 사용자 이름을 입력한 다음 이메일로 받은 코드로 확인하세요.',

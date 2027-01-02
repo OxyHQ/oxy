@@ -3,7 +3,7 @@
  * intent is persisted first, then one hosted Checkout Session bound to it, and
  * only a provider readback of that session says it was paid.
  */
-import type { Peable } from '@peable.to/sdk';
+import { type Peable, PeableError } from '@peable.to/sdk';
 import { eq } from '@oxy.so/db/drizzle';
 import type { Transaction } from '../config/postgres';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
@@ -86,6 +86,18 @@ export async function findSessionByReference(
     match = session;
   }
   return match;
+}
+
+/** Call off an open session, and with it the payment the payer started but did
+ * not finish. Peable answers `checkout_session_not_open` when the session
+ * already ended or its payment is already moving: the caller re-reads it. Any
+ * other failure is thrown, because it proves nothing about the payment. */
+export async function expireOpenSession(client: Peable, sessionId: string): Promise<void> {
+  try {
+    await client.checkout.sessions.expire(sessionId);
+  } catch (error) {
+    if (!(error instanceof PeableError && error.code === 'checkout_session_not_open')) throw error;
+  }
 }
 
 /** `paid` only for a complete, taxed, paid order with its payment. */

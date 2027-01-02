@@ -26,6 +26,8 @@ export {
   parseContract,
 } from './check';
 
+export { ACCOUNT_DELETION_ERROR_CODES } from './accountDeletion';
+
 export {
   ACCOUNT_CATEGORY_IDS,
   ACCOUNT_CATEGORY_KINDS,

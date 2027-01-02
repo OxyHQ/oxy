@@ -148,7 +148,7 @@ public func reauthOutcome(_ input: ReauthInput, totpEnabled: Bool) -> ReauthOutc
   return .proof(jsonObject(proof))
 }
 
-/// The catalog key of a refused security call (`describeApiError`): the reauth and sign-in-method refusals, else the sign-in
+/// The catalog key of a refused security call (`describeApiError`): the reauth, sign-in-method and deletion refusals, else the sign-in
 /// screens' words.
 public func securityFailureKey(_ failure: SignInFailure) -> String {
   switch failure.code ?? "" {
@@ -162,6 +162,12 @@ public func securityFailureKey(_ failure: SignInFailure) -> String {
     return "signInSecurity.errors.passwordRequired"
   case "EMAIL_UNCHANGED":
     return "signInSecurity.errors.emailUnchanged"
+  case "CHECKOUT_PAYMENT_SETTLING":
+    return "deleteAccount.errors.paymentSettling"
+  case "CHECKOUT_STATUS_UNAVAILABLE":
+    return "deleteAccount.errors.paymentUnverified"
+  case "SUBSCRIPTION_ACTIVE":
+    return "deleteAccount.errors.subscriptionActive"
   default:
     return describeFailure(failure)
   }

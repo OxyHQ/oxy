@@ -679,13 +679,16 @@ export async function resumePersonalPlanCheckout(
 /** Trusted adapter observation only: never exposed as a browser cancellation endpoint.
  * A provider must prove the exact session is terminal and cannot charge before release.
  */
+/** `providerSessionId: null` closes an intent Peable holds no session for; one
+ * that gained a session meanwhile refuses, and a dispatch still running finds
+ * the intent closed and never hands out its URL. */
 export async function closePersonalPlanCheckoutFromProvider(input: {
   intentId: string;
   subjectAccountId: string;
   mode: string;
   environment: string;
   providerAccountRef: string;
-  providerSessionId: string;
+  providerSessionId: string | null;
   reason: 'expired' | 'canceled';
 }) {
   return getDb().transaction(async (tx) => {

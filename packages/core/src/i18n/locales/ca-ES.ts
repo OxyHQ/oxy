@@ -398,6 +398,14 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling:
+        "Un pagament que has fet encara s'està processant. Espera que acabi i després elimina el compte.",
+      paymentUnverified:
+        "No hem pogut comprovar si un pagament teu que va quedar obert s'ha completat. No s'ha eliminat res. Torna-ho a provar d'aquí a uns minuts.",
+      subscriptionActive:
+        'Tens una subscripció activa. Cancel·la-la primer i després elimina el compte.',
+    },
     keyless: {
       subtitle:
         "@{{username}} i tot el que conté s'eliminen per sempre. Escriu el teu nom d'usuari i confirma amb un codi que t'enviem per correu.",

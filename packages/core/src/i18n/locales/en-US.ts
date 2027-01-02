@@ -2132,6 +2132,14 @@ const dict = {
       identityUnreadable:
         "Couldn't read this device's identity storage. Unlock your device and try again.",
     },
+    errors: {
+      paymentSettling:
+        "A payment you made is still being processed. Wait until it's done, then delete your account.",
+      paymentUnverified:
+        "We couldn't check whether an open payment of yours went through. Nothing was deleted. Try again in a few minutes.",
+      subscriptionActive:
+        'You have an active subscription. Cancel it first, then delete your account.',
+    },
     keyless: {
       subtitle:
         '@{{username}} and everything in it are deleted for good. Type your username, then confirm with a code we email you.',

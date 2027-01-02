@@ -2143,6 +2143,14 @@ const dict = {
       identityUnreadable:
         'No se pudo leer el almacén de identidad de este dispositivo. Desbloquea el dispositivo e inténtalo de nuevo.',
     },
+    errors: {
+      paymentSettling:
+        'Un pago que hiciste aún se está procesando. Espera a que termine y luego elimina tu cuenta.',
+      paymentUnverified:
+        'No hemos podido comprobar si un pago tuyo que quedó abierto se completó. No se ha eliminado nada. Inténtalo de nuevo en unos minutos.',
+      subscriptionActive:
+        'Tienes una suscripción activa. Cancélala primero y luego elimina tu cuenta.',
+    },
     keyless: {
       subtitle:
         '@{{username}} y todo lo que contiene se eliminan para siempre. Escribe tu nombre de usuario y confirma con un código que te enviamos por email.',

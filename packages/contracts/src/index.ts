@@ -1883,3 +1883,5 @@ export type {
 } from './aidReview';
 export * from './appProfiles';
 export * from './accountDeletionOrganizations';
+export { ACCOUNT_DELETION_ERROR_CODES } from './client/accountDeletion';
+export type { AccountDeletionErrorCode } from './client/accountDeletion';

@@ -343,6 +343,122 @@ it('keeps an open or unpaid checkout pending', async () => {
   expect((await t.intent()).state).toBe('pending');
 });
 
+it('closes a confirmed checkout once Peable voids the invoice nobody paid', async () => {
+  const t = await fixture();
+  await t.start();
+  const pending = await t.intent();
+  const sessionId = pending.providerSessionId as string;
+  const { subscription, invoice } = t.peable.complete(sessionId, { ...t.period, paidAt: null });
+  t.peable.expire(sessionId);
+  await t.runtime.recoverCheckout(pending.id);
+  expect((await t.intent()).state).toBe('pending');
+  t.peable.setSubscription(subscription.id as string, { status: 'incomplete_expired' });
+  const row = t.peable.raw.invoices.get(invoice.id);
+  if (!row) throw new Error('invoice missing');
+  row.status = 'void';
+  expect(await t.runtime.recoverCheckout(pending.id)).toEqual({ status: 'no_invoice' });
+  expect(await t.intent()).toMatchObject({ state: 'closed', closedReason: 'expired' });
+});
+
+describe('releasing the checkouts of an account that is closing', () => {
+  it('expires an abandoned open session at Peable, then closes the intent', async () => {
+    const t = await fixture();
+    await t.start();
+    const pending = await t.intent();
+    await t.runtime.releaseUnpaidCheckouts(t.f.payer);
+    expect(t.peable.raw.sessions.get(pending.providerSessionId as string)?.status).toBe('expired');
+    expect(await t.intent()).toMatchObject({ state: 'closed', closedReason: 'expired' });
+    // Nothing left to release, and no session was opened along the way.
+    await t.runtime.releaseUnpaidCheckouts(t.f.payer);
+    expect(t.peable.raw.sessions.size).toBe(1);
+  });
+
+  it('adopts and expires a session whose response was lost', async () => {
+    const t = await fixture();
+    await t.start();
+    const pending = await t.intent();
+    await getDb()
+      .update(personalPlanCheckoutIntents)
+      .set({
+        state: 'reserved',
+        providerSessionId: null,
+        checkoutUrl: null,
+        providerSessionExpiresAt: null,
+      })
+      .where(eq(personalPlanCheckoutIntents.id, pending.id));
+    await t.runtime.releaseUnpaidCheckouts(t.f.payer);
+    expect(t.peable.raw.sessions.get(pending.providerSessionId as string)?.status).toBe('expired');
+    expect((await t.intent()).state).toBe('closed');
+  });
+
+  it('closes a reservation Peable has no session for without opening one', async () => {
+    const t = await fixture();
+    const create = jest.spyOn(t.peable.client.checkout.sessions, 'create');
+    create.mockRejectedValueOnce(new Error('never reached Peable'));
+    await expect(t.start()).rejects.toThrow('never reached Peable');
+    expect((await t.intent()).state).toBe('reserved');
+    create.mockClear();
+    await t.runtime.releaseUnpaidCheckouts(t.f.payer);
+    expect(create).not.toHaveBeenCalled();
+    expect(await t.intent()).toMatchObject({ state: 'closed', closedReason: 'canceled' });
+  });
+
+  it('calls off a payment the payer confirmed and did not finish', async () => {
+    const t = await fixture();
+    await t.start();
+    const pending = await t.intent();
+    const sessionId = pending.providerSessionId as string;
+    const { invoice } = t.peable.complete(sessionId, { ...t.period, paidAt: null });
+    const session = t.peable.raw.sessions.get(sessionId);
+    if (!session) throw new Error('session missing');
+    session.status = 'open';
+    await t.runtime.releaseUnpaidCheckouts(t.f.payer);
+    expect(session.status).toBe('expired');
+    expect(t.peable.raw.payments.get(invoice.payment_intent as string)?.status).toBe('canceled');
+    expect(t.peable.raw.invoices.get(invoice.id)?.status).toBe('void');
+    expect((await t.intent()).state).toBe('closed');
+  });
+
+  it('keeps holding while a payment is settling, and records it once it is paid', async () => {
+    const t = await fixture();
+    await t.start();
+    const pending = await t.intent();
+    const sessionId = pending.providerSessionId as string;
+    const { subscription, invoice } = t.peable.complete(sessionId, { ...t.period, paidAt: null });
+    const payment = t.peable.raw.payments.get(invoice.payment_intent as string);
+    const row = t.peable.raw.invoices.get(invoice.id);
+    if (!payment || !row) throw new Error('payment missing');
+    payment.status = 'processing';
+    await t.runtime.releaseUnpaidCheckouts(t.f.payer);
+    expect(row.status).toBe('open');
+    expect((await t.intent()).state).toBe('pending');
+    Object.assign(payment, {
+      status: 'succeeded',
+      amount_received: payment.amount,
+      latest_charge: 'ch_settled',
+    });
+    Object.assign(row, {
+      status: 'paid',
+      amount_paid: row.amount_due,
+      amount_remaining: '0',
+      status_transitions: { paid_at: t.period.start },
+    });
+    t.peable.setSubscription(subscription.id as string, { status: 'active' });
+    await t.runtime.releaseUnpaidCheckouts(t.f.payer);
+    expect((await t.intent()).state).toBe('fulfilled');
+  });
+
+  it('releases nothing when Peable cannot answer', async () => {
+    const t = await fixture();
+    await t.start();
+    jest
+      .spyOn(t.peable.client.checkout.sessions, 'expire')
+      .mockRejectedValueOnce(new Error('unreachable'));
+    await expect(t.runtime.releaseUnpaidCheckouts(t.f.payer)).rejects.toThrow('unreachable');
+    expect((await t.intent()).state).toBe('pending');
+  });
+});
+
 it('rejects a session that is not the intent’s before reading any invoice', async () => {
   const t = await fixture();
   await t.start();

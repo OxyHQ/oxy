@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### A checkout nobody paid no longer blocks deleting an account
+
+- Opening a checkout reserves a pending intent, and any pending intent refused `DELETE /users/me` with a generic 409 until Peable's session expired about a day later. The deletion now asks Peable: an open session is expired there (which cancels a payment the person started and did not finish), a session whose response was lost is found first, a reservation with no session is closed, and a payment that did go through is recorded. Oxy One, standalone plans and credit packs alike. No session is ever opened and nothing is charged.
+- Only a payment already moving still refuses, with 409 `CHECKOUT_PAYMENT_SETTLING`. When Peable cannot be asked the answer is 503 `CHECKOUT_STATUS_UNAVAILABLE` and nothing is deleted. A live subscription answers 409 `SUBSCRIPTION_ACTIVE`, and is checked first, so a deletion refused for it calls nothing off.
+- A checkout the person confirmed and never paid is closed once Peable voids its first invoice. It stayed pending for good, because its expired session had a subscription. No migration.
+
 ### Mail to `support@oxy.so` also reaches Gemies, and Gemies answers from it
 
 - A non-spam message to `support@oxy.so` (plus-tags included) is still delivered to the `oxy` mailbox exactly as before, and is now also queued for Gemies (`POST /support/inbound-email`) in the same transaction, through the existing Inbox event outbox. A 4xx other than 408 and 429 dead-letters that delivery at once; ordinary Inbox events keep their retries.

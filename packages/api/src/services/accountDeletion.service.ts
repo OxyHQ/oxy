@@ -12,7 +12,10 @@
  *     lost their mailboxes, backup, sessions and social graph and THEN hit a
  *     foreign key violation. A live subscription, an in-flight reservation or a
  *     live BYOK connection refuses the deletion with a 409 (see
- *     {@link assertAccountDeletable}).
+ *     {@link assertAccountDeletable}). A checkout that was opened and never
+ *     paid is not one of those: it is called off at Peable
+ *     ({@link releaseUnpaidCheckouts}), and only a payment already on its way
+ *     refuses.
  *  2. The closure fence (`beginAccountClosure`), then every optional datum:
  *     email data, the identity backup, the keychain, sessions, device
  *     sessions, the social graph.
@@ -22,22 +25,24 @@
  *     (OxyHQ/Mention#1178) commit in the same transaction.
  */
 import { eq } from '@oxy.so/db/drizzle';
-import type { OrganizationDeletionChoices } from '@oxy.so/contracts';
+import { ACCOUNT_DELETION_ERROR_CODES, type OrganizationDeletionChoices } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { aidDecisions } from '../db/schema/aidDecisions';
 import { identityBackups } from '../db/schema/identityBackups';
 import { identityBackupOptOuts } from '../db/schema/identityBackupOptOuts';
 import { keychainVaults } from '../db/schema/keychain';
 import { users } from '../db/schema/users';
-import { ConflictError } from '../utils/error';
+import { ApiError, ConflictError } from '../utils/error';
 import { logger } from '../utils/logger';
 import graphCache from '../utils/graphCache';
 import userCache from '../utils/userCache';
 import {
   archiveAccountForRetention,
   beginAccountClosure,
+  checkoutPaymentSettling,
   deleteDisposableWallets,
   describeAccountFinancialHolds,
+  subscriptionActive,
   type AccountFinancialHolds,
   type RetainedRecordCount,
 } from './accountFinancialHolds.service';
@@ -54,6 +59,7 @@ import {
   type DeletedApplicationContent,
 } from './applicationDeletion.service';
 import { emailService } from './email.service';
+import { getPeablePersonalRuntime } from './peablePersonalRuntime.service';
 import sessionService from './session.service';
 import deviceSessionService from './deviceSession.service';
 import { userService } from './user.service';
@@ -75,8 +81,8 @@ export type AccountDeletionResult =
 
 /**
  * Refuse, with the route's 409s, a deletion something must be dealt with
- * first. Every refusal is a thing the account's OWNER decides, never a side
- * effect of deleting it:
+ * first. Every refusal is a thing the account's OWNER decides, or a payment to
+ * wait for, never a side effect of deleting it:
  *
  * - a live subscription — cancelling somebody's payment agreement is not this
  *   workflow's decision, and if Stripe were unreachable the alternative would
@@ -88,20 +94,7 @@ export type AccountDeletionResult =
  *   Kaana-held ciphertext the `RESTRICT` exists to protect.
  */
 export function assertAccountDeletable(holds: AccountFinancialHolds): void {
-  if (holds.pendingCheckoutIntentIds.length > 0) {
-    throw new ConflictError(
-      'This account has a checkout still in flight. Wait for authoritative payment or terminal reconciliation before closing it.',
-      { checkoutIntents: holds.pendingCheckoutIntentIds },
-    );
-  }
-  if (holds.hasLiveSubscription) {
-    throw new ConflictError(
-      'This account has a live subscription. Cancel it first, then delete the account.',
-      {
-        subscriptions: holds.liveSubscriptionIds,
-      },
-    );
-  }
+  if (holds.hasLiveSubscription) throw subscriptionActive(holds.liveSubscriptionIds);
   if (holds.heldReservations > 0) {
     throw new ConflictError(
       'This account has inference reservations still in flight. Try again once they settle.',
@@ -120,6 +113,48 @@ export function assertAccountDeletable(holds: AccountFinancialHolds): void {
 }
 
 /**
+ * End, at Peable, every checkout the account opened and never paid.
+ *
+ * A pending checkout is only a reservation: most are a page somebody closed.
+ * Asking Peable tells them apart, so the unpaid ones expire there first (they
+ * can never be charged afterwards) and a paid one is recorded as what it
+ * bought. When Peable cannot be asked nothing is assumed: the deletion waits.
+ */
+async function releaseUnpaidCheckouts(userId: string): Promise<void> {
+  try {
+    const peable = getPeablePersonalRuntime();
+    if (!peable) throw new Error('Peable billing runtime is not running');
+    await peable.releaseUnpaidCheckouts(userId);
+  } catch (error) {
+    logger.error(
+      'Account deletion could not verify a pending checkout',
+      error instanceof Error ? error : new Error(String(error)),
+      { userId },
+    );
+    throw new ApiError(
+      503,
+      'The state of a checkout of this account could not be verified. Try again later.',
+      ACCOUNT_DELETION_ERROR_CODES.checkoutStatusUnavailable,
+    );
+  }
+}
+
+/** What stands in the way once every unpaid checkout is out of it. */
+async function settleAccountHolds(userId: string): Promise<AccountFinancialHolds> {
+  const holds = await describeAccountFinancialHolds(userId);
+  // First, so a deletion refused for another reason calls nothing off.
+  assertAccountDeletable(holds);
+  if (holds.pendingCheckoutIntentIds.length === 0) return holds;
+  await releaseUnpaidCheckouts(userId);
+  // Read again: a payment just recorded may be a live subscription now.
+  const settled = await describeAccountFinancialHolds(userId);
+  assertAccountDeletable(settled);
+  if (settled.pendingCheckoutIntentIds.length > 0)
+    throw checkoutPaymentSettling(settled.pendingCheckoutIntentIds);
+  return settled;
+}
+
+/**
  * Delete (or, with retained financial records, archive) `userId`. The caller
  * has already established that the deletion is wanted and allowed.
  *
@@ -132,8 +167,7 @@ export async function deleteAccount(
   username: string | null,
   options: { organizations?: OrganizationDeletionChoices } = {},
 ): Promise<AccountDeletionResult> {
-  const holds = await describeAccountFinancialHolds(userId);
-  assertAccountDeletable(holds);
+  const holds = await settleAccountHolds(userId);
 
   // The durable closure fence, before any optional data goes. Provider-
   // connection creation locks this same account row and requires it to remain
