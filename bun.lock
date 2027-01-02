@@ -500,7 +500,7 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.31.1",
+      "version": "7.32.0",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -515,7 +515,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.95.5",
+      "version": "7.95.6",
       "dependencies": {
         "@noble/ciphers": "^2.5.0",
         "@noble/curves": "catalog:",
@@ -749,7 +749,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "18.0.3",
+      "version": "18.0.4",
       "dependencies": {
         "@oxy.so/contracts": "workspace:^7.31.0",
         "@peable.to/sdk": "^7.0.0",
@@ -974,7 +974,7 @@
     "@lottiefiles/dotlottie-react": "^0.22.3",
     "@noble/curves": "2.5.0",
     "@oxy.so/bloom": "24.5.0",
-    "@oxy.so/core": "^7.95.5",
+    "@oxy.so/core": "^7.95.6",
     "@rolldown/plugin-babel": "^0.3.2",
     "@shopify/react-native-skia": "2.14.0",
     "@tanstack/query-async-storage-persister": "^5.108",

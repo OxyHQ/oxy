@@ -1,5 +1,10 @@
 # Changelog — `@oxy.so/core`
 
+## 7.95.6
+
+- New strings for the three parts of a date of birth (`signup.birthdate.day`, `.month`,
+  `.year`), in all 16 locales.
+
 ## 7.95.5
 
 - The sign-in form can label the account creation divider with “Or” in all 16

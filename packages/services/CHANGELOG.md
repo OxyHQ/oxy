@@ -1,5 +1,24 @@
 # Changelog
 
+## 18.0.4
+
+- **Sign-in no longer jumps to the account picker or the QR code after an email code.** The
+  panel stays on its step, busy, until the session it just collected is active, and the
+  email request is not asked about meanwhile, so one sign-in is collected once.
+- **Date of birth is a day, a month and a year**, each its own list in the order of the
+  language, on sign-up and in the profile editor. It replaces a calendar that moved one
+  month at a time.
+- **The location editor opens with its field** whether an app asks for `location` or
+  `locations`, a place typed but not added is saved, and the profile an app holds follows
+  the saved places.
+- **A new profile photo says it is saved when it is**: the crop and photo screens stay open
+  and busy until the upload and the profile update finish, and stay open when either fails.
+- **Deleting an account ends**: the screen closes with a confirmation and the local session
+  is cleared, also when the server already took the account off the device.
+- **The account dialog fits small windows**: a compact header, buttons in reach at 360px, no
+  text under the Back button while scrolling on web, and an email address wraps after
+  its "@", never inside a word.
+
 ## 18.0.3
 
 - Sign-in shows a single explanation under the title and separates “Create
