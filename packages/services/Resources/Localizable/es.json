@@ -1519,6 +1519,7 @@
   "signin.noAccount": "¿No tienes cuenta?",
   "signin.oneAccount": "Con una cuenta de Oxy entras en las apps de Oxy",
   "signin.oneAccountInApp": "Con una cuenta de Oxy entras en {app} y en el resto de apps de Oxy",
+  "signin.or": "O",
   "signin.orContinueWith": "o continúa con",
   "signin.password.forgot": "¿La has olvidado? Recibe un código por email",
   "signin.password.label": "Contraseña",

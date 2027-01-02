@@ -1524,6 +1524,7 @@ let ENGLISH_TEXT: [String: String] = [
   "signin.noAccount": "Don't have an account?",
   "signin.oneAccount": "One Oxy account works across Oxy apps",
   "signin.oneAccountInApp": "One Oxy account works across {app} and other Oxy apps",
+  "signin.or": "Or",
   "signin.orContinueWith": "or continue with",
   "signin.password.forgot": "Forgot it? Get a code by email",
   "signin.password.label": "Password",

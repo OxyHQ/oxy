@@ -15,6 +15,7 @@ const dict = {
       signingIn: 'Iniciant sessió…',
     },
     subtitleToApp: 'per continuar a {{app}}',
+    or: 'O',
     orContinueWith: 'o continua amb',
     qr: {
       title: 'Tens Commons al mòbil?',

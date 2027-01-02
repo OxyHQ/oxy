@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.95.5
+
+- The sign-in form can label the account creation divider with “Or” in all 16
+  locales. The single-account explanation, including its host app variant, is
+  also translated in every locale. The device-code screen keeps its uppercase label.
+
 ## 7.95.4
 
 - The client account dialog snapshot exposes the optional `userCode` already supplied by the

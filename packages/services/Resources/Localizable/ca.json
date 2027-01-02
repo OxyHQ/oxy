@@ -539,6 +539,7 @@
   "signin.noAccount": "No tens compte?",
   "signin.oneAccount": "Amb un compte d'Oxy entres a les apps d'Oxy",
   "signin.oneAccountInApp": "Amb un compte d'Oxy entres a {app} i a la resta d'apps d'Oxy",
+  "signin.or": "O",
   "signin.orContinueWith": "o continua amb",
   "signin.password.forgot": "L'has oblidada? Rep un codi per correu",
   "signin.password.label": "Contrasenya",

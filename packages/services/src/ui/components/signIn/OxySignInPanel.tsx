@@ -126,7 +126,7 @@ type Step =
 export interface OxySignInPanelProps {
   /** This screen signed the origin in. */
   onSignedIn: () => void;
-  /** "Don't have an account? Create account". */
+  /** Start creating an account from the identifier step. */
   onCreateAccount: () => void;
   /** An email or username to pre-fill, skipping the picker (a re-authentication). */
   loginHint?: string;
@@ -788,11 +788,8 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
       const description = adding
         ? t('signin.addAccountSubtitle')
         : resolvedAppName
-          ? t('signin.subtitleToApp', { app: resolvedAppName })
-          : t('signin.subtitle');
-      const oneAccount = resolvedAppName
-        ? t('signin.oneAccountInApp', { app: resolvedAppName })
-        : t('signin.oneAccount');
+          ? t('signin.oneAccountInApp', { app: resolvedAppName })
+          : t('signin.oneAccount');
 
       const continueWithOxyButton = (
         <Button
@@ -810,22 +807,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
 
       form = (
         <OxyAuthScreen inSplit={splits}>
-          <OxyAuthScreenHeader
-            title={title}
-            description={
-              <View style={styles.intro}>
-                <Text style={[styles.introLine, { color: theme.colors.textSecondary }]}>
-                  {description}
-                </Text>
-                <Text
-                  testID="signin-one-account"
-                  style={[styles.oneAccount, { color: theme.colors.textSecondary }]}
-                >
-                  {oneAccount}
-                </Text>
-              </View>
-            }
-          />
+          <OxyAuthScreenHeader title={title} description={description} />
 
           {/* The Commons way in, then the email. On the web from `md` the QR
               beside the form IS the Commons way in; below `md` this screen is
@@ -887,22 +869,18 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
               disabled={rateLimitSeconds > 0}
               testID="signin-identifier-continue"
             />
-            <View style={styles.createAccount}>
-              <Text style={[styles.createAccountPrompt, { color: theme.colors.textSecondary }]}>
-                {t('signin.noAccount')}
-              </Text>
-              <Button
-                appearance="outline"
-                tone="neutral"
-                size="lg"
-                fullWidth
-                onPress={onCreateAccount}
-                accessibilityLabel={t('signin.createAccount')}
-                testID="create-account-link"
-              >
-                {t('signin.createAccount')}
-              </Button>
-            </View>
+            <Divider>{t('signin.or')}</Divider>
+            <Button
+              appearance="outline"
+              tone="neutral"
+              size="lg"
+              fullWidth
+              onPress={onCreateAccount}
+              accessibilityLabel={t('signin.createAccount')}
+              testID="create-account-link"
+            >
+              {t('signin.createAccount')}
+            </Button>
           </View>
           <OxyAuthTerms />
         </OxyAuthScreen>
@@ -938,25 +916,6 @@ const styles = StyleSheet.create({
   note: {
     fontSize: 14,
     lineHeight: 20,
-    textAlign: 'center',
-  },
-  intro: {
-    gap: 8,
-  },
-  introLine: {
-    fontSize: 18,
-    lineHeight: 28,
-  },
-  oneAccount: {
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  createAccount: {
-    gap: 8,
-  },
-  createAccountPrompt: {
-    fontSize: 16,
-    lineHeight: 22,
     textAlign: 'center',
   },
 });

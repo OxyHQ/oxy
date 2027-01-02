@@ -13,6 +13,12 @@ test('sign-in explains one Oxy account, and names the host app when the dialog k
   );
 });
 
+test('the account creation divider uses sentence case in the current language', () => {
+  expect(en.signin.or).toBe('Or');
+  expect(es.signin.or).toBe('O');
+  expect(ca.signin.or).toBe('O');
+});
+
 test('signup says whether a username is free, in English, Spanish and Catalan', () => {
   expect(en.signup.username.available).toBe('This username is available.');
   expect(en.signup.username.taken).toBe('That username is taken.');
