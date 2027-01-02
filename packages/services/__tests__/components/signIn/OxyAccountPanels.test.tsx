@@ -146,6 +146,7 @@ import { AccountDialogHostProvider } from '../../../src/ui/components/accountDia
 import { OxySignUpPanel } from '../../../src/ui/components/signIn/OxySignUpPanel';
 import { clearSignInFlows } from '../../../src/ui/components/signIn/signInFlowStore';
 import { OxyDeleteAccountPanel } from '../../../src/ui/components/signIn/OxyDeleteAccountPanel';
+import DeleteAccountScreen from '../../../src/ui/screens/DeleteAccountScreen';
 import { OxyPasswordPanel } from '../../../src/ui/components/signIn/OxyPasswordPanel';
 import { OxyAuthenticatorPanel } from '../../../src/ui/components/signIn/OxyAuthenticatorPanel';
 
@@ -164,11 +165,24 @@ const bornYearsAgo = (years: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-15`;
 };
 
+/** The three lists of the date-of-birth field, and the ISO date they show. */
+const BIRTHDATE_LISTS = ['Year', 'Month', 'Day'];
+const birthdateList = (name: string) => screen.getByLabelText(name) as HTMLSelectElement;
+const chooseBirthdate = (iso: string) => {
+  for (const [index, part] of iso.split('-').entries()) {
+    fireEvent.change(birthdateList(BIRTHDATE_LISTS[index]), {
+      target: { value: `${Number(part)}` },
+    });
+  }
+};
+const chosenBirthdate = () =>
+  BIRTHDATE_LISTS.map((name) => birthdateList(name).value.padStart(2, '0')).join('-');
+
 /** From the username step to the email step, giving a date of birth on the way. */
 const continueToEmail = async (dateOfBirth = ADULT_BIRTHDATE) => {
   press('signup-username-continue');
   await screen.findByTestId('signup-birthdate');
-  type('signup-birthdate', dateOfBirth);
+  chooseBirthdate(dateOfBirth);
   press('signup-birthdate-continue');
   await screen.findByTestId('signup-email');
 };
@@ -199,7 +213,7 @@ describe('creating an account', () => {
       'Step 2 of 4, Date of birth',
     );
     // An adult's date brings no note about guardians.
-    type('signup-birthdate', ADULT_BIRTHDATE);
+    chooseBirthdate(ADULT_BIRTHDATE);
     expect(screen.queryByTestId('signup-birthdate-guardian-note')).toBeNull();
     press('signup-birthdate-continue');
     await screen.findByTestId('signup-email');
@@ -363,7 +377,7 @@ describe('creating an account', () => {
     expect(screen.queryByTestId('signup-email')).toBeNull();
 
     // Picking one clears the complaint.
-    type('signup-birthdate', ADULT_BIRTHDATE);
+    chooseBirthdate(ADULT_BIRTHDATE);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -374,15 +388,15 @@ describe('creating an account', () => {
     type('signup-username', 'ada');
     press('signup-username-continue');
     await screen.findByTestId('signup-birthdate');
-    type('signup-birthdate', dateOfBirth);
+    chooseBirthdate(dateOfBirth);
     expect(screen.getByTestId('signup-birthdate-guardian-note').textContent).toBe(
       'If you are under 13, your account needs a parent or guardian. You invite them right after creating it.',
     );
     // A teenager's date takes the note away again.
-    type('signup-birthdate', bornYearsAgo(15));
+    chooseBirthdate(bornYearsAgo(15));
     expect(screen.queryByTestId('signup-birthdate-guardian-note')).toBeNull();
 
-    type('signup-birthdate', dateOfBirth);
+    chooseBirthdate(dateOfBirth);
     press('signup-birthdate-continue');
     await screen.findByTestId('signup-email');
     type('signup-email', 'ada@example.com');
@@ -398,9 +412,7 @@ describe('creating an account', () => {
     type('signup-username', 'ada');
     await continueToEmail();
     press('signup-back');
-    expect((screen.getByTestId('signup-birthdate') as HTMLInputElement).value).toBe(
-      ADULT_BIRTHDATE,
-    );
+    expect(chosenBirthdate()).toBe(ADULT_BIRTHDATE);
     press('signup-birthdate-back');
     expect((screen.getByTestId('signup-username') as HTMLInputElement).value).toBe('ada');
   });
@@ -588,6 +600,56 @@ describe('deleting an account without a key', () => {
     });
     expect(logout).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Your account is deleted.')).toBeTruthy();
+  });
+
+  it('says it is done as soon as it is, without waiting for the sign-out', async () => {
+    // Signing out takes the account away: what the panel reads is gone with it.
+    let signedOut: () => void = () => undefined;
+    logout.mockImplementationOnce(() => {
+      user = null;
+      return new Promise<undefined>((resolve) => {
+        signedOut = () => resolve(undefined);
+      });
+    });
+    const onDeleted = jest.fn();
+    render(<OxyDeleteAccountPanel onDeleted={onDeleted} />);
+    type('delete-account-confirm', 'ada');
+    press('reauth-send-code');
+    await screen.findByTestId('reauth-code');
+    type('reauth-code', '123456');
+    press('reauth-submit');
+
+    expect(await screen.findByText('Your account is deleted.')).toBeTruthy();
+    expect(onDeleted).not.toHaveBeenCalled();
+    await act(async () => signedOut());
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it('still finishes when the sign-out fails: the account is already gone', async () => {
+    logout.mockRejectedValueOnce(new Error('offline'));
+    const onDeleted = jest.fn();
+    render(<OxyDeleteAccountPanel onDeleted={onDeleted} />);
+    type('delete-account-confirm', 'ada');
+    press('reauth-send-code');
+    await screen.findByTestId('reauth-code');
+    type('reauth-code', '123456');
+    press('reauth-submit');
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Your account is deleted.')).toBeTruthy();
+  });
+
+  it('closes its surface once the account is gone, and says so', async () => {
+    const onClose = jest.fn();
+    render(<DeleteAccountScreen onClose={onClose} goBack={jest.fn()} />);
+    type('delete-account-confirm', 'ada');
+    press('reauth-send-code');
+    await screen.findByTestId('reauth-code');
+    type('reauth-code', '123456');
+    press('reauth-submit');
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(toast.success).toHaveBeenCalledWith('Your account is deleted.');
   });
 
   it('asks for the authenticator code too when the account has one', async () => {

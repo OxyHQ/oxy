@@ -19,7 +19,7 @@
 import React from 'react';
 import { render, act, waitFor } from '@testing-library/react';
 import { AUTH_STATE_STORAGE_KEY } from '@oxy.so/core/session';
-import { type SessionLoginResponse, type User } from '@oxy.so/core';
+import type { SessionLoginResponse, User } from '@oxy.so/core';
 import type { DeviceSessionState } from '@oxy.so/contracts';
 
 jest.mock('../../src/ui/session', () => {
@@ -155,6 +155,10 @@ function buildFakeClient(initial: DeviceSessionState) {
     switchAccount,
     signOut,
     getState: () => state,
+    /** The server took every account off this device, as an account deletion does. */
+    detachAccounts: () => {
+      if (state) state = { ...state, accounts: [], activeAccountId: null };
+    },
     // The dialog controller reads the directory on every snapshot build, so a
     // stand-in that omits these is not a SessionClient. Null is the honest
     // answer for a fake that was never given one.
@@ -460,6 +464,19 @@ describe('Mutations routed through SessionClient (Task 3)', () => {
     await waitFor(() => expect(captured.sessionsLength).toBe(1));
     await waitFor(() => expect(captured.activeSessionId).toBe(SESSION_A2));
     expect(captured.isAuthenticated).toBe(true);
+  });
+
+  it('logout() finishes the sign-out when the server already took the account off the device', async () => {
+    // What deleting an account does before it answers.
+    const { fake } = await bootWithDeviceState(singleAccountDeviceState());
+    fake.detachAccounts();
+    let result: Awaited<ReturnType<ReturnType<typeof getOxyApi>['logout']>> | undefined;
+    await act(async () => {
+      result = await getOxyApi().logout();
+    });
+    expect(result?.status).toBe('signed-out');
+    expect(fake.signOut).not.toHaveBeenCalled();
+    await waitFor(() => expect(captured.isAuthenticated).toBe(false));
   });
 
   it('does not sign out the current account when an older logout is superseded', async () => {
