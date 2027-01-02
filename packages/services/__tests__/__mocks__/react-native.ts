@@ -190,6 +190,8 @@ const domSafeProps = (props: Record<string, unknown>): Record<string, unknown> =
   if (typeof props['aria-expanded'] === 'boolean') {
     out['aria-expanded'] = props['aria-expanded'];
   }
+  // A host ref is the DOM node, as on react-native-web.
+  if (props.ref) out.ref = props.ref;
   return out;
 };
 

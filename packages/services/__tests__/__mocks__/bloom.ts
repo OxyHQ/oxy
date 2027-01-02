@@ -188,36 +188,58 @@ export const CodeBlock = ({
   );
 
 /**
- * `@oxy.so/bloom/date-picker` `DatePicker`: a native date input. It hands the
- * picked day back as a local `Date`, as the real picker does, and `null` when
- * the field is cleared.
+ * `@oxy.so/bloom/select`: a native `<select>`, named by its content's label. The
+ * empty option is the trigger with nothing chosen.
  */
-export const DatePicker = ({
-  value,
-  onChange,
-  accessibilityLabel,
-  disabled,
-  testID,
-}: {
-  value?: Date | null;
-  onChange?: (date: Date | null) => void;
-  accessibilityLabel?: string;
+const SelectValueContext = createContext<{
+  value?: string;
+  onValueChange?: (value: string) => void;
   disabled?: boolean;
-  testID?: string;
-} & Record<string, unknown>) =>
-  createElement('input', {
-    type: 'date',
-    'aria-label': accessibilityLabel,
-    'data-testid': testID,
-    disabled,
-    value: value
-      ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
-      : '',
-    onChange: (event: { target: { value: string } }) => {
-      const [year, month, day] = event.target.value.split('-').map(Number);
-      onChange?.(event.target.value ? new Date(year, month - 1, day) : null);
+}>({});
+export const Select = ({
+  value,
+  onValueChange,
+  disabled,
+  children,
+}: {
+  value?: string;
+  onValueChange?: (value: string) => void;
+  disabled?: boolean;
+  children?: ReactNode;
+}) =>
+  createElement(
+    SelectValueContext.Provider,
+    { value: { value, onValueChange, disabled } },
+    children,
+  );
+export const SelectTrigger = () => null;
+export const SelectValue = () => null;
+export const SelectIcon = () => null;
+export const SelectItem = () => null;
+export const SelectItemIndicator = () => null;
+export const SelectItemText = () => null;
+export const SelectContent = ({
+  label,
+  items,
+}: {
+  label?: string;
+  items: ReadonlyArray<{ value: string; label: string }>;
+} & Record<string, unknown>) => {
+  const { value, onValueChange, disabled } = useContext(SelectValueContext);
+  return createElement(
+    'select',
+    {
+      'aria-label': label,
+      value: value ?? '',
+      disabled,
+      onChange: (event: { target: { value: string } }) => onValueChange?.(event.target.value),
     },
-  });
+    createElement('option', { value: '' }),
+    ...items.map((item) =>
+      createElement('option', { key: item.value, value: item.value }, item.label),
+    ),
+  );
+};
 
 /** `@oxy.so/bloom/wizard` `WizardProgress`: the count line, named like the real bar. */
 export const WizardProgress = ({
@@ -1150,3 +1172,9 @@ export const CarouselDots = ({
     'data-count': count,
     'data-index': index,
   });
+
+/** `@oxy.so/bloom/phone-input`: enough of the country table to hold a dial code. */
+export const COUNTRIES = [{ iso2: 'US', dial: '1', name: 'United States' }];
+export const findCountry = (iso2: string) =>
+  COUNTRIES.find((country) => country.iso2 === iso2) ?? COUNTRIES[0];
+export const PhoneInput = () => null;
