@@ -167,6 +167,28 @@ it('clears a pending confirmation when the account changes', () => {
   expect(mockCancel).not.toHaveBeenCalled();
 });
 
+it('says annual billing for an annual plan, never monthly', () => {
+  mockPlans = [
+    {
+      offerId: 'synthetic-annual',
+      offerVersion: 1,
+      displayName: 'Oxy One Pro',
+      benefits: [],
+      price: {
+        currency: 'USD',
+        amountMinorUnits: 28790,
+        interval: 'year',
+        trial: 'none',
+        taxTreatment: 'inclusive',
+        merchantTotal: 'final',
+      },
+    },
+  ];
+  render(<PersonalPlansCard />);
+  expect(screen.getByText('payments.one.noTrialAnnual')).toBeTruthy();
+  expect(screen.queryByText('payments.one.noTrial')).toBeNull();
+});
+
 it('shows the catalogue monthly price without offering checkout or trial', () => {
   mockPlans = [
     {
