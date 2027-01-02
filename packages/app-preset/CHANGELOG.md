@@ -1,5 +1,15 @@
 # Changelog: `@oxy.so/app-preset`
 
+## 6.9.6
+
+### Fixed
+
+- Static web exports with Expo 58.1.5 now support `@expo/router-server` 58.0.28.
+  The hydration adapter uses Expo Router’s loader path for grouped and dynamic
+  routes, including search parameters. Route titles, metadata and document
+  attributes still render with Expo Router’s `Head` component. Earlier supported
+  versions retain their existing loader keys.
+
 ## 6.9.5
 
 - Accept Services 18.x with the restored Expo plugins. Keep supporting 13.4 through 16.x and
