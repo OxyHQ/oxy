@@ -30,6 +30,15 @@ export function officialBotEntries(apps: readonly SeedAppSpec[] = SEED_APPS): Of
 }
 
 /**
+ * The username of the account the bot is minted under: its own declaration, else
+ * its application's owner account, else `undefined` (the seed refuses: an
+ * official bot never falls back to an account nobody named).
+ */
+export function officialBotOwnerUsername(entry: OfficialBotEntry): string | undefined {
+  return entry.bot.ownerAccountUsername ?? entry.application.ownerAccountUsername;
+}
+
+/**
  * The declared official bot with this exact (stored, lowercase) username, or
  * null. The only way a bot handle without the `bot` suffix, or a reserved one,
  * is admitted: `AccountService.createChildAccount` asks this when its caller
@@ -84,8 +93,8 @@ export function computeOfficialBotPlan(
     return {
       kind: 'refuse',
       reason:
-        `the username "${entry.name}" is held by a bot outside ${entry.application.name}'s ` +
-        'owner account. This seed adopts only a bot it could have minted.',
+        `the username "${entry.name}" is held by a bot outside its owner account. ` +
+        'This seed adopts only a bot it could have minted.',
     };
   }
   if (holder.accountStatus !== 'active') {

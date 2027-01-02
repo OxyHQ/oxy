@@ -5,8 +5,9 @@
  *
  * For each declared bot this:
  *
- *   - mints a `bot` account under the application's owner account
- *     (`ownerAccountUsername`), born with the declared name, bio, colour and
+ *   - mints a `bot` account under its owner account (the bot's own
+ *     `ownerAccountUsername`, else its application's; Alia sits under Gemies'
+ *     project account, Oxana under the platform owner `oxy`), born with the declared name, bio, colour and
  *     character, through `AccountService.createChildAccount` with `officialBot`:
  *     the one path that admits a bot handle without the `bot` suffix, or a
  *     reserved one, and only one the registry declares;
@@ -16,7 +17,7 @@
  *
  * The owner account becomes the bot's `owner` member, so the owning
  * organization's owners and admins hold it through the tree (ADR 0056), as they
- * hold every account of the application.
+ * hold every account below it.
  *
  * Safety:
  *   - No deletes, renames or re-parents. Re-running writes nothing once seeded.
@@ -24,10 +25,10 @@
  *   - ONLY_OFFICIAL_BOTS is REQUIRED: a run mints only the bots somebody named.
  *
  * Run (inside the oxy-api image, working dir /app; `seed-official-bots.yml`):
- *   ONLY_OFFICIAL_BOTS='alia' DRY_RUN=1 bun run packages/api/scripts/seed-official-bots.ts
+ *   ONLY_OFFICIAL_BOTS='alia,oxana' DRY_RUN=1 bun run packages/api/scripts/seed-official-bots.ts
  *
  * Prints `OXY_OFFICIAL_BOT_MAPPING_JSON=[{ username, application, accountId, created }]`:
- * the account ids the applications record (Gemies' migration for Alia's row).
+ * the account ids the applications record (Gemies' migrations for Alia's and Oxana's rows).
  */
 
 import { sql } from '@oxy.so/db/drizzle';
@@ -36,6 +37,7 @@ import { users } from '../src/db/schema/users';
 import {
   computeOfficialBotPlan,
   officialBotEntries,
+  officialBotOwnerUsername,
   type OfficialBotEntry,
   type OfficialBotObservation,
 } from '../src/scripts/officialBotSpecs';
@@ -76,17 +78,18 @@ async function seed(entries: readonly OfficialBotEntry[]): Promise<void> {
     [];
 
   for (const entry of entries) {
-    const ownerUsername = entry.application.ownerAccountUsername;
+    const ownerUsername = officialBotOwnerUsername(entry);
     if (ownerUsername === undefined) {
       throw new Error(
         `${entry.application.name} declares the official bot "${entry.name}" but no ` +
-          "`ownerAccountUsername`: an official bot lives under its application's own account.",
+          '`ownerAccountUsername`, on the bot or on the application: an official bot lives ' +
+          'under an account the registry names.',
       );
     }
     const ownerId = await accountIdOfUsername(ownerUsername);
     if (ownerId === null) {
       throw new Error(
-        `The owner account "${ownerUsername}" of ${entry.application.name} does not exist.`,
+        `The owner account "${ownerUsername}" of the official bot "${entry.name}" does not exist.`,
       );
     }
 

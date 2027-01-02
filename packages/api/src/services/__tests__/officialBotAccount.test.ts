@@ -8,7 +8,9 @@
 import { eq } from '@oxy.so/db/drizzle';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
+import { declaredOfficialBot } from '../../scripts/officialBotSpecs';
 import { accountService } from '../account.service';
+import { insertOrganizationProfiles } from '../accountCreation.service';
 
 beforeAll(async () => {
   await connectPostgres();
@@ -95,5 +97,50 @@ describe('an official bot', () => {
     await expect(
       accountService.createChildAccount(ownerId, ownerId, ALIA, { officialBot: true }),
     ).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('is minted for Oxana as the registry declares her, directly under the platform owner organization', async () => {
+    // The platform owner, `oxy`, is a root organization (the account that owns every official
+    // application), not a project account like Alia's owner: a bot lives under either.
+    const owner = await getDb().transaction(async (tx) => {
+      const [row] = await tx
+        .insert(users)
+        .values({
+          username: `platform-owner-${Date.now().toString(36)}`,
+          color: 'teal',
+          kind: 'organization',
+        })
+        .returning({ id: users.id });
+      // An organization account needs its directory profile in the same transaction.
+      await insertOrganizationProfiles(tx, [{ accountId: row.id, claimStatus: 'claimed' }]);
+      return row;
+    });
+    const oxana = declaredOfficialBot('oxana');
+    if (oxana === null) throw new Error('the registry declares no @oxana');
+    const { account, membership } = await accountService.createChildAccount(
+      owner.id,
+      owner.id,
+      {
+        kind: 'bot',
+        username: oxana.bot.username,
+        name: { displayName: oxana.bot.displayName },
+        bio: oxana.bot.bio,
+        color: oxana.bot.color,
+        character: oxana.bot.character,
+      },
+      { officialBot: true },
+    );
+    expect(account.username).toBe('oxana');
+    expect(account.kind).toBe('bot');
+    expect(account.parentAccountId).toBe(owner.id);
+    expect(account.color).toBe('#7c3aed');
+    expect(account.character).toEqual({
+      shape: 'capsule',
+      eyes: 'oval',
+      eyewear: 'none',
+      accessory: 'none',
+    });
+    expect(account.bio).toBe("Oxy's support assistant.");
+    expect(membership.role).toBe('owner');
   });
 });
