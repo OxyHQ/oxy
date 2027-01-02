@@ -10,7 +10,7 @@
  * It is presented as the `AccountDialog` route on the shared Bloom SURFACE STACK
  * (`@oxy.so/bloom/surfaces`) — `OxyContext.openAccountDialog` calls
  * `presentDetached('AccountDialog', …, { placement: { base: 'bottom', md:
- * 'center' }, dismissOnBackdrop: false, maxWidth: 420 })`, so the STACK owns the
+ * 'center' }, dismissOnBackdrop: false, dismissOnBack: true, maxWidth: 420 })`, so the STACK owns the
  * responsive `<Dialog>` chrome and this component renders only its content. That
  * replaces the previous standalone controlled `<Dialog open={isAccountDialogOpen}>`
  * mount: dismissal now flows through the stack (backdrop/swipe disabled), and the
@@ -35,7 +35,7 @@ import { useAccountDialogSnapshot } from '../hooks/accountDialogSnapshot';
  *
  * Presented as the `AccountDialog` surface (route) on the shared Bloom surface
  * stack; the surface owns the `<Dialog>` chrome (responsive `{ base: 'bottom',
- * md: 'center' }` placement, `dismissOnBackdrop={false}`, `maxWidth={420}` — set
+ * md: 'center' }` placement, `dismissOnBackdrop={false}`, `dismissOnBack`, `maxWidth={420}` — set
  * by `OxyContext` when it presents this surface), so this component renders ONLY
  * the content. Open it via `useOxy().openAccountDialog(view?)` or the imperative
  * `openAccountDialog('signin')`; the view-enum (`accounts|signin|qr|add|signup`)

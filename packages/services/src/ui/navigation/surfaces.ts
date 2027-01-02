@@ -162,7 +162,7 @@ function presentInternal<K extends RouteName>(
           navStack,
           surface,
           navigation: surfaceNavigation,
-          dismissOnBackdrop: bloomOpts.dismissOnBackdrop ?? true,
+          dismissOnBack: bloomOpts.dismissOnBack ?? bloomOpts.dismissOnBackdrop ?? true,
         }),
       bloomOpts,
     );

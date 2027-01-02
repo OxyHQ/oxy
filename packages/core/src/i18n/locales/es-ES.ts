@@ -193,6 +193,7 @@ const dict = {
       generic: 'Algo ha ido mal. Inténtalo de nuevo.',
     },
     subtitleToApp: 'para continuar en {{app}}',
+    or: 'O',
     orContinueWith: 'o continúa con',
     qr: {
       title: '¿Tienes Commons en el móvil?',

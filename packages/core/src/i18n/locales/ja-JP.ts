@@ -1,5 +1,7 @@
 const dict = {
   signin: {
+    oneAccount: '1つのOxyアカウントですべてのOxyアプリを使えます',
+    oneAccountInApp: '1つのOxyアカウントで{{app}}やその他のOxyアプリを使えます',
     title: 'サインイン',
     subtitle: 'Oxy アカウントを使用',
     addAccountTitle: '別のアカウントを追加',
@@ -13,6 +15,7 @@ const dict = {
       signingIn: 'サインインしています…',
     },
     subtitleToApp: '{{app}} に進む',
+    or: 'または',
     orContinueWith: 'または次で続行',
     qr: {
       title: 'スマートフォンに Commons が入っていますか？',

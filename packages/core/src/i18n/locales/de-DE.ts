@@ -1,5 +1,7 @@
 const dict = {
   signin: {
+    oneAccount: 'Ein Oxy-Konto für alle Oxy-Apps',
+    oneAccountInApp: 'Ein Oxy-Konto für {{app}} und alle anderen Oxy-Apps',
     title: 'Anmelden',
     subtitle: 'Verwende dein Oxy-Konto',
     addAccountTitle: 'Weiteres Konto hinzufügen',
@@ -13,6 +15,7 @@ const dict = {
       signingIn: 'Anmeldung läuft…',
     },
     subtitleToApp: 'um mit {{app}} fortzufahren',
+    or: 'Oder',
     orContinueWith: 'oder weiter mit',
     qr: {
       title: 'Hast du Commons auf deinem Smartphone?',

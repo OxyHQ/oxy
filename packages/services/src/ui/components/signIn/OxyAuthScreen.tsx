@@ -28,7 +28,11 @@ import { LogoIcon } from '../logo/LogoIcon';
 const LOGO_HEIGHT = 56;
 
 const TITLE = { fontSize: 48, lineHeight: 48, fontWeight: '800', letterSpacing: -1.2 } as const;
-const DESCRIPTION = { fontSize: 18, lineHeight: 28 } as const;
+const DESCRIPTION = {
+  fontSize: 18,
+  lineHeight: 28,
+  ...(Platform.OS === 'web' && { textWrap: 'balance' }),
+} as const;
 const TERMS = { fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 24 } as const;
 /** A title focused by code is a place, not a control: no focus ring. */
 const PLACE = { outlineWidth: 0 } as const;
@@ -71,7 +75,12 @@ export const OxyAuthScreenHeader: React.FC<OxyAuthScreenHeaderProps> = ({
         </Text>
         {description != null && description !== '' ? (
           typeof description === 'string' ? (
-            <Text style={[DESCRIPTION, { color: theme.colors.textSecondary }]}>{description}</Text>
+            <Text
+              textBreakStrategy="balanced"
+              style={[DESCRIPTION, { color: theme.colors.textSecondary }]}
+            >
+              {description}
+            </Text>
           ) : (
             description
           )
@@ -183,7 +192,7 @@ const styles = StyleSheet.create({
   screen: { width: '100%', alignSelf: 'center', gap: 24 },
   screenCap: { maxWidth: 448 },
   stack: { gap: 24 },
-  titleBlock: { maxWidth: '90%', gap: 8 },
+  titleBlock: { gap: 8 },
   centered: { minHeight: 300, alignItems: 'center', justifyContent: 'center' },
 });
 

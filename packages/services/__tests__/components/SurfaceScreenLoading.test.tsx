@@ -130,7 +130,7 @@ it('allows the user to cancel while a non-dismissible surface is loading', async
     <SurfaceScreen
       navStack={stack}
       navigation={navigation}
-      dismissOnBackdrop={false}
+      dismissOnBack={false}
       surface={{ dismiss } as unknown as SurfaceControls}
     />,
   );
@@ -213,7 +213,7 @@ it('respects a surface that cannot be dismissed by system back while loading', (
     <SurfaceScreen
       navStack={stack}
       navigation={navigation}
-      dismissOnBackdrop={false}
+      dismissOnBack={false}
       surface={{ dismiss } as unknown as SurfaceControls}
     />,
   );

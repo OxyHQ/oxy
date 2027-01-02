@@ -257,6 +257,9 @@ describe('the entry — an email or username, and the Commons way in', () => {
     expect(screen.getByTestId('signin-identifier-continue')).toBeTruthy();
     expect(screen.getByTestId('create-account-link')).toBeTruthy();
     expect(screen.getByText('One Oxy account works across Oxy apps')).toBeTruthy();
+    expect(screen.queryByText('Use your Oxy account')).toBeNull();
+    expect(screen.getByText('Or')).toBeTruthy();
+    expect(screen.queryByText("Don't have an account?")).toBeNull();
     expect(screen.getByRole('button', { name: 'Create account' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Create account' })).toBeNull();
     expect(screen.getByText('Terms of Service')).toBeTruthy();
@@ -356,6 +359,7 @@ describe('the entry — an email or username, and the Commons way in', () => {
 
   it('names the host app in the explanation when the dialog knows it', () => {
     renderPanel({ appName: 'Mention' });
+    expect(screen.queryByText('to continue to Mention')).toBeNull();
     expect(
       screen.getByText('One Oxy account works across Mention and other Oxy apps'),
     ).toBeTruthy();
@@ -982,6 +986,8 @@ describe('a returning device — the account picker', () => {
 
     expect(screen.queryByText('Choose an account')).toBeNull();
     expect(screen.getByText('Add another account')).toBeTruthy();
+    expect(screen.getByText('Sign in with another account')).toBeTruthy();
+    expect(screen.queryByText('One Oxy account works across Oxy apps')).toBeNull();
   });
 
   it('in the dialog, signed out, titles the entry "Sign in" even though the device lists an account (#1375)', () => {
