@@ -3,7 +3,11 @@ import { sql } from '@oxy.so/db/drizzle';
 import { check, index, integer, pgTable, text, uniqueIndex } from '@oxy.so/db/drizzle/pg-core';
 import { users } from './users';
 
-/** A one-time order, independent of subscription offers and entitlements. */
+/**
+ * The retired Oxy-run Boost checkout's orders. Nothing reads or writes this table
+ * or `mention_boost_withdrawals`: both were empty when the checkout was removed
+ * (2027-01-02), and a later migration drops them.
+ */
 export const mentionBoostCheckoutIntents = pgTable(
   'mention_boost_checkout_intents',
   {
