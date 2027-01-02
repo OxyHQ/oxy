@@ -24,7 +24,8 @@
  *   itself created — test, emulator and E2E identities, and key registrations
  *   abandoned before choosing a username — never a person's account;
  * - a live subscription, in-flight reservation or live BYOK connection refuses
- *   that account, as the route does;
+ *   that account, as the route does, and so does a pending checkout, which only
+ *   the running API can verify at Peable;
  * - ANY refusal in the PLAN stops the whole run before anything is deleted.
  *   All-or-nothing covers the plan only: each deletion then re-reads its row
  *   under `FOR UPDATE` and refuses if anything the plan checked changed since
@@ -174,6 +175,11 @@ export async function planAccountDeletions(
     }
 
     const holds = await describeAccountFinancialHolds(account.id);
+    if (holds.pendingCheckoutIntentIds.length > 0) {
+      // Only the running API can ask Peable whether it was paid.
+      refused.push({ identifier, reason: 'has a pending checkout: the owner can delete it' });
+      continue;
+    }
     const settled = new Set(await (settlesProviderConnections?.(account.id) ?? []));
     const remainingConnections = holds.liveProviderConnections.filter((id) => !settled.has(id));
     try {

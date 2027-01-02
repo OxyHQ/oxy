@@ -7,6 +7,7 @@
  */
 
 import {
+  ACCOUNT_DELETION_ERROR_CODES,
   DATE_OF_BIRTH_REFUSALS,
   EMAIL_VERIFICATION_ERROR_CODES,
   SIGN_IN_ERROR_CODES,
@@ -98,6 +99,12 @@ export function describeApiError(error: unknown, t: Translate, fallback?: string
       return t('emailCode.errors.expired');
     case EMAIL_VERIFICATION_ERROR_CODES.unavailable:
       return t('emailCode.errors.unavailable');
+    case ACCOUNT_DELETION_ERROR_CODES.checkoutPaymentSettling:
+      return t('deleteAccount.errors.paymentSettling');
+    case ACCOUNT_DELETION_ERROR_CODES.checkoutStatusUnavailable:
+      return t('deleteAccount.errors.paymentUnverified');
+    case ACCOUNT_DELETION_ERROR_CODES.subscriptionActive:
+      return t('deleteAccount.errors.subscriptionActive');
     // A malformed request: every screen checks the contract before sending, so
     // this is the backstop for a rule the client does not know yet.
     case ErrorCodes.BAD_REQUEST:

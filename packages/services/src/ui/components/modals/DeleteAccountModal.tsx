@@ -9,13 +9,15 @@ import { TextField, TextFieldInput } from '@oxy.so/bloom/text-field';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { surfaces, type SurfaceControls } from '@oxy.so/bloom/surfaces';
 import { createTokenStyles } from '@oxy.so/bloom/theme';
+import type { Translate } from '../../hooks/useI18n';
+import { describeApiError } from '../../utils/apiErrorMessage';
 
 interface DeleteAccountModalProps {
   /** The presenting surface's controls (from `surfaces.present`). */
   surface: SurfaceControls;
   username: string;
   onDelete: (confirmText: string) => Promise<void>;
-  t: (key: string, params?: Record<string, string>) => string | undefined;
+  t: Translate;
 }
 
 /**
@@ -49,11 +51,7 @@ const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
       await onDelete(confirmUsername);
       surface.dismiss(true);
     } catch (err: unknown) {
-      setError(
-        (err instanceof Error ? err.message : null) ||
-          t('deleteAccount.error') ||
-          'Failed to delete account',
-      );
+      setError(describeApiError(err, t, t('deleteAccount.error')));
     } finally {
       setIsDeleting(false);
     }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 18.1.3
+
+Needs `@oxy.so/core` 7.97.0 and `@oxy.so/contracts` 7.33.0.
+
+- **A refused account deletion says why**: a payment still being processed, a payment that
+  could not be checked, or a subscription to cancel first. All three read "Something went
+  wrong. Please try again.", and the dialog of an account with a key showed the server's
+  English.
+
 ## 18.1.2
 
 - The Oxy sign-in dialog and sheet use the full-size Oxy mark, heading and

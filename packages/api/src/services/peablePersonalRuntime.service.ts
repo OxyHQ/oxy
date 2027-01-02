@@ -42,6 +42,7 @@ import {
 } from './personalPlanCheckout.service';
 import { loadProductBillingCatalogue } from './productBillingCatalogue.service';
 import { createCreditPackCheckout } from './creditPackCheckout.service';
+import { expireOpenSession, findSessionByReference } from './peableOneTimeOrder.service';
 import { processMentionPlusWithdrawals } from './mentionPlusWithdrawal.service';
 import { mentionPlusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
 import {
@@ -96,6 +97,9 @@ export const PEABLE_PERSONAL_EVENT_TYPES = [
 ] as const;
 
 const ignored = { status: 'ignored' as const };
+
+/** A payment that failed or was called off: nothing is moving and nothing will. */
+const DEAD_PAYMENT_STATUSES: ReadonlySet<string> = new Set(['requires_payment_method', 'canceled']);
 
 /** Reconciliation outcomes that recorded something about what an account owns. */
 const ACCESS_RECORDED = new Set(['recorded', 'revoked', 'fenced', 'updated', 'review_required']);
@@ -330,6 +334,59 @@ export function createPeablePersonalRuntime(
     return subscription;
   }
 
+  type CheckoutIntent = NonNullable<Awaited<ReturnType<typeof intentWhere>>>;
+
+  /** A crash after Peable created the session but before Oxy stored it: adopt
+   * the session this intent made rather than opening a second one. */
+  async function adoptLostSession(intent: CheckoutIntent) {
+    if (!intent.customerRef) return false;
+    const session = await findSessionByReference(client, {
+      customerId: intent.customerRef,
+      createdAt: intent.createdAt,
+      reference: intent.id,
+      label: 'checkout',
+    });
+    if (!session) return false;
+    await getDb()
+      .update(personalPlanCheckoutIntents)
+      .set({
+        providerSessionId: session.id,
+        providerSessionExpiresAt: new Date(peableInstantToIso(session.expires_at)),
+        checkoutUrl: session.url,
+        state: 'pending',
+      })
+      .where(
+        and(
+          eq(personalPlanCheckoutIntents.id, intent.id),
+          isNull(personalPlanCheckoutIntents.providerSessionId),
+          inArray(personalPlanCheckoutIntents.state, ['reserved', 'pending']),
+        ),
+      );
+    return true;
+  }
+
+  async function closeCheckout(intent: CheckoutIntent, reason: 'expired' | 'canceled') {
+    await closePersonalPlanCheckoutFromProvider({
+      intentId: intent.id,
+      subjectAccountId: intent.subjectAccountId,
+      providerSessionId: intent.providerSessionId,
+      providerAccountRef: configuration.merchantId,
+      ...namespace,
+      reason,
+    });
+    announceAccessChange(intent.subjectAccountId);
+  }
+
+  /** The invoice a checkout's subscription started with. */
+  async function firstInvoice(subscriptionId: string) {
+    const invoices = await client.invoices.list({ subscription: subscriptionId, limit: 100 });
+    const initial = invoices.data.filter(
+      (invoice) => invoice.billing_reason === 'subscription_create',
+    );
+    if (initial.length !== 1) throw new Error('Peable initial invoice unavailable');
+    return initial[0];
+  }
+
   async function recoverCheckout(intentId: string) {
     if (!configuration.recoveryEnabled && !configuration.eventsEnabled)
       throw new Error('Peable recovery disabled');
@@ -350,35 +407,7 @@ export function createPeablePersonalRuntime(
     if (intent.state === 'closed') return { status: 'no_invoice' as const };
     const snapshot = personalCheckoutSnapshotFromIntent(intent);
     if (!intent.providerSessionId) {
-      // A crash after Peable created the session but before Oxy stored it:
-      // adopt the session this intent made rather than opening a second one.
-      if (snapshot) {
-        const sessions = await client.checkout.sessions.list({
-          customer: snapshot.customerId,
-          limit: 100,
-        });
-        const own = sessions.data.filter((session) => session.client_reference_id === intent.id);
-        if (own.length > 1) throw new Error('Peable checkout sessions are ambiguous');
-        const session = own[0];
-        if (session?.url) {
-          await getDb()
-            .update(personalPlanCheckoutIntents)
-            .set({
-              providerSessionId: session.id,
-              providerSessionExpiresAt: new Date(peableInstantToIso(session.expires_at)),
-              checkoutUrl: session.url,
-              state: 'pending',
-            })
-            .where(
-              and(
-                eq(personalPlanCheckoutIntents.id, intent.id),
-                isNull(personalPlanCheckoutIntents.providerSessionId),
-                inArray(personalPlanCheckoutIntents.state, ['reserved', 'pending']),
-              ),
-            );
-          return { status: 'checkout_pending' as const };
-        }
-      }
+      if (await adoptLostSession(intent)) return { status: 'checkout_pending' as const };
       const provider =
         (intent.offerKind === 'bundle' ? oxyOneCheckoutProvider : checkoutProvider) ??
         (process.env.NODE_ENV === 'test' ? dependencies.checkoutProvider : undefined);
@@ -404,20 +433,11 @@ export function createPeablePersonalRuntime(
       throw new Error('Peable checkout session binding differs');
     if (session.status === 'open') return { status: 'checkout_pending' as const };
     const subscription = await subscriptionForSession(session.id, snapshot.customerId);
-    if (session.status === 'expired') {
-      if (subscription) return { status: 'checkout_pending' as const };
-      await closePersonalPlanCheckoutFromProvider({
-        intentId: intent.id,
-        subjectAccountId: intent.subjectAccountId,
-        providerSessionId: intent.providerSessionId,
-        providerAccountRef: configuration.merchantId,
-        ...namespace,
-        reason: 'expired',
-      });
-      announceAccessChange(intent.subjectAccountId);
+    if (!subscription) {
+      if (session.status !== 'expired') return { status: 'checkout_pending' as const };
+      await closeCheckout(intent, 'expired');
       return { status: 'no_invoice' as const };
     }
-    if (!subscription) return { status: 'checkout_pending' as const };
     if (
       subscription.priceId !== snapshot.priceId ||
       subscription.livemode !== (namespace.mode === 'live') ||
@@ -427,11 +447,13 @@ export function createPeablePersonalRuntime(
       throw new Error('Peable checkout subscription binding differs');
     // The checkout owns its immutable first invoice; the latest invoice may
     // already be a renewal when a delayed completion is recovered.
-    const invoices = await client.invoices.list({ subscription: subscription.id, limit: 100 });
-    const initial = invoices.data.filter(
-      (invoice) => invoice.billing_reason === 'subscription_create',
-    );
-    if (initial.length !== 1) throw new Error('Peable initial invoice unavailable');
+    const initial = await firstInvoice(subscription.id);
+    // The payer confirmed but never paid, and Peable gave up on the invoice: a
+    // void invoice can never be paid, so this checkout is over.
+    if (initial.status === 'void') {
+      await closeCheckout(intent, 'expired');
+      return { status: 'no_invoice' as const };
+    }
     const result = await reconcilePeablePersonalInvoiceState(
       client,
       {
@@ -449,13 +471,73 @@ export function createPeablePersonalRuntime(
         interval: intent.billingInterval,
         origin: intent.offerKind,
       },
-      initial[0].id,
+      initial.id,
       clock,
     );
     if (intent.switchFromSourceId && (result.status === 'recorded' || result.status === 'replayed'))
       await recoverCheckout(intent.id);
     // After the plan switch too: the client reads the outcome of both at once.
     return announcedWhenRecorded(snapshot.subjectAccountId, result);
+  }
+
+  /** Call off what the payer left unpaid in an ended or ending checkout: the
+   * open session, or the first invoice of a subscription they confirmed and did
+   * not pay. A payment Peable is already moving is left to settle. */
+  async function callOffUnpaid(intent: CheckoutIntent, sessionId: string) {
+    await expireOpenSession(client, sessionId);
+    if (!intent.customerRef) return;
+    const subscription = await subscriptionForSession(sessionId, intent.customerRef);
+    if (!subscription) return;
+    const invoice = await firstInvoice(subscription.id);
+    if (invoice.status !== 'open' && invoice.status !== 'uncollectible') return;
+    const paymentId = peableReference(invoice.payment_intent);
+    if (paymentId) {
+      const payment = await client.paymentIntents.retrieve(paymentId);
+      if (!DEAD_PAYMENT_STATUSES.has(payment.status)) return;
+    }
+    await client.invoices.voidInvoice(invoice.id);
+  }
+
+  /**
+   * The account is closing: end every checkout it left unpaid, from what Peable
+   * says each one is, and record any it did pay. Never opens a session. What is
+   * still `pending` afterwards has a payment on its way.
+   */
+  async function releaseUnpaidCheckouts(accountId: string) {
+    const held = await getDb()
+      .select({ id: personalPlanCheckoutIntents.id })
+      .from(personalPlanCheckoutIntents)
+      .where(
+        and(
+          eq(personalPlanCheckoutIntents.subjectAccountId, accountId),
+          or(
+            inArray(personalPlanCheckoutIntents.state, ['reserved', 'pending']),
+            and(
+              eq(personalPlanCheckoutIntents.state, 'fulfilled'),
+              isNotNull(personalPlanCheckoutIntents.switchFromSourceId),
+              isNull(personalPlanCheckoutIntents.switchCompletedAt),
+            ),
+          ),
+        ),
+      );
+    for (const { id } of held) {
+      let intent = await intentWhere(eq(personalPlanCheckoutIntents.id, id));
+      if (!intent) throw new Error('Peable checkout intent unavailable');
+      if (!intent.providerSessionId && intent.state !== 'fulfilled') {
+        await assertBillingDatabaseNamespace(getDb(), namespace);
+        await assertPeableBillingMerchant(client, configuration);
+        if (!(await adoptLostSession(intent))) {
+          await closeCheckout(intent, 'canceled');
+          continue;
+        }
+      }
+      await recoverCheckout(id);
+      intent = await intentWhere(eq(personalPlanCheckoutIntents.id, id));
+      if (intent?.state !== 'pending' || !intent.providerSessionId) continue;
+      await callOffUnpaid(intent, intent.providerSessionId);
+      await recoverCheckout(id);
+    }
+    await creditPacks.releaseUnpaid(accountId);
   }
 
   /** A subscription Oxy has no source for yet is either one its checkout is
@@ -560,6 +642,7 @@ export function createPeablePersonalRuntime(
     recoverWithdrawals: () =>
       processMentionPlusWithdrawals({ client, contextFor: loadContext }, clock()),
     recoverCheckout,
+    releaseUnpaidCheckouts,
     /** One signed delivery. The SDK verifies the signature and the timestamp
      * window before anything is read; the event then only names objects. */
     async receive(rawBody: string, signature: string) {

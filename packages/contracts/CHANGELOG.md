@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.33.0
+
+Additive.
+
+- **`ACCOUNT_DELETION_ERROR_CODES`** (root and `/client`): why `DELETE /users/me` could not finish, when the person can act on it. `CHECKOUT_PAYMENT_SETTLING` (409) is a payment on its way, `CHECKOUT_STATUS_UNAVAILABLE` (503) a checkout whose payment could not be checked, `SUBSCRIPTION_ACTIVE` (409) a subscription to cancel first. The API answered all of them as `CONFLICT`.
+
 ## 7.32.0
 
 Additive.

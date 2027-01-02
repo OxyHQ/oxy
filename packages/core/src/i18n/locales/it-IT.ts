@@ -356,6 +356,13 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling:
+        'Un tuo pagamento è ancora in elaborazione. Aspetta che sia completato, poi elimina il tuo account.',
+      paymentUnverified:
+        'Non siamo riusciti a verificare se un tuo pagamento rimasto aperto è andato a buon fine. Non è stato eliminato nulla. Riprova tra qualche minuto.',
+      subscriptionActive: 'Hai un abbonamento attivo. Annullalo prima, poi elimina il tuo account.',
+    },
     keyless: {
       subtitle:
         '@{{username}} e tutto il suo contenuto vengono eliminati per sempre. Scrivi il tuo nome utente, poi conferma con un codice che ti inviamo via email.',

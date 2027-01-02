@@ -1,5 +1,10 @@
 # Changelog — `@oxy.so/core`
 
+## 7.97.0
+
+- New strings for a refused account deletion (`deleteAccount.errors.paymentSettling`,
+  `.paymentUnverified`, `.subscriptionActive`), in all 16 locales.
+
 ## 7.96.0
 
 - `users.deleteMe` resolves when the server signs the account out before it answers, which

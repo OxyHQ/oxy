@@ -387,3 +387,27 @@ test('closes an expired order unpaid and rejects an altered total', async () => 
     closedReason: 'unpaid',
   });
 });
+
+test('releases an unpaid order of a closing account and keeps one still settling', async () => {
+  const f = await fixture();
+  const abandoned = f.order();
+  await f.start(abandoned);
+  const sessionId = f.onlySession();
+  await f.runtime.releaseUnpaidCheckouts(f.payer.id);
+  expect(f.peable.raw.sessions.get(sessionId)?.status).toBe('expired');
+  expect(await f.status(abandoned.idempotencyKey)).toMatchObject({
+    state: 'closed',
+    closedReason: 'unpaid',
+  });
+
+  const paying = f.order();
+  await f.start(paying);
+  const payingSession = [...f.peable.raw.sessions.keys()].find((id) => id !== sessionId);
+  if (!payingSession) throw new Error('Expected a second Peable order');
+  f.peable.completePayment(payingSession, 'card', false);
+  await f.runtime.releaseUnpaidCheckouts(f.payer.id);
+  expect(await f.status(paying.idempotencyKey)).toMatchObject({ state: 'pending' });
+  expect((await describeAccountFinancialHolds(f.payer.id)).pendingCheckoutIntentIds).toHaveLength(
+    1,
+  );
+});

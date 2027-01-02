@@ -21,6 +21,7 @@ let currentServiceAppId: string | undefined;
 let signatureValid = true;
 let forceArchive = false;
 let afterHoldsRead: (() => Promise<void>) | undefined;
+let releaseUnpaidCheckouts: ((accountId: string) => Promise<void>) | undefined;
 
 jest.mock('../../middleware/auth', () => ({
   authMiddleware: (req: { user?: { id: string } }, _res: unknown, next: () => void) => {
@@ -89,6 +90,9 @@ jest.mock('../../services/accountFinancialHolds.service', () => {
     },
   };
 });
+jest.mock('../../services/peablePersonalRuntime.service', () => ({
+  getPeablePersonalRuntime: () => releaseUnpaidCheckouts && { releaseUnpaidCheckouts },
+}));
 jest.mock('../../utils/logger', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
@@ -154,7 +158,7 @@ afterAll(async () => {
 
 async function callDelete(
   body: unknown,
-): Promise<{ status: number; body: { data?: { retained?: boolean } } }> {
+): Promise<{ status: number; body: { error?: string; data?: { retained?: boolean } } }> {
   const address = server.address() as AddressInfo;
   const payload = JSON.stringify(body);
   return new Promise((resolve, reject) => {
@@ -441,7 +445,11 @@ async function checkoutFixture(
   };
 }
 
-it('HTTP closure refuses a live pending session and preserves checkout correlation and optional data', async () => {
+afterEach(() => {
+  releaseUnpaidCheckouts = undefined;
+});
+
+it('HTTP closure refuses a checkout still settling and preserves its correlation and optional data', async () => {
   const { person, photoId } = await seedPersonWithUploads();
   currentUserId = person.id;
   signatureValid = true;
@@ -453,8 +461,15 @@ it('HTTP closure refuses a live pending session and preserves checkout correlati
   }));
   const checkout = await fixture.start();
   if (checkout.state !== 'pending') throw new Error('Expected pending checkout');
-  const response = await callDelete(deleteBody(person.username ?? ''));
-  expect(response.status).toBe(409);
+  // Peable unasked proves nothing either way: the person is told to retry.
+  const unverified = await callDelete(deleteBody(person.username ?? ''));
+  expect(unverified).toMatchObject({ status: 503, body: { error: 'CHECKOUT_STATUS_UNAVAILABLE' } });
+  // Asked, and the payment is on its way: the release leaves it pending.
+  const release = jest.fn(async () => undefined);
+  releaseUnpaidCheckouts = release;
+  const settling = await callDelete(deleteBody(person.username ?? ''));
+  expect(settling).toMatchObject({ status: 409, body: { error: 'CHECKOUT_PAYMENT_SETTLING' } });
+  expect(release).toHaveBeenCalledWith(person.id);
   const holds = await describeAccountFinancialHolds(person.id);
   expect(holds.pendingCheckoutIntentIds).toEqual([checkout.intentId]);
   await expect(archiveAccountForRetention(person.id)).rejects.toMatchObject({ statusCode: 409 });
@@ -473,16 +488,17 @@ it('HTTP closure refuses a live pending session and preserves checkout correlati
       .from(accountClosureFences)
       .where(eq(accountClosureFences.accountId, person.id)),
   ).toEqual([]);
-  // Only the exact trusted terminal observation releases closure; history is retained.
-  await closePersonalPlanCheckoutFromProvider({
-    intentId: checkout.intentId,
-    subjectAccountId: person.id,
-    mode: 'live',
-    environment: 'production',
-    providerAccountRef: 'merch_closure_fixture',
-    providerSessionId: 'cs_closure',
-    reason: 'expired',
-  });
+  // An abandoned checkout is called off as part of the same deletion; history is retained.
+  releaseUnpaidCheckouts = (subjectAccountId) =>
+    closePersonalPlanCheckoutFromProvider({
+      intentId: checkout.intentId,
+      subjectAccountId,
+      mode: 'live',
+      environment: 'production',
+      providerAccountRef: 'merch_closure_fixture',
+      providerSessionId: 'cs_closure',
+      reason: 'expired',
+    });
   expect((await callDelete(deleteBody(person.username ?? ''))).status).toBe(200);
   expect(
     (await getDb().select().from(users).where(eq(users.id, person.id)))[0]?.accountStatus,
@@ -528,7 +544,7 @@ it('reservation holds closure during remote dispatch and after a lost response w
         throw new Error(`Checkout ended before provider dispatch (${result.state})`);
       }),
     ]);
-    expect((await callDelete(deleteBody(person.username ?? ''))).status).toBe(409);
+    expect((await callDelete(deleteBody(person.username ?? ''))).status).toBe(503);
     await expect(beginAccountClosure(person.id)).rejects.toMatchObject({ statusCode: 409 });
   } finally {
     release();
@@ -540,8 +556,8 @@ it('reservation holds closure during remote dispatch and after a lost response w
     .where(eq(personalPlanCheckoutIntents.subjectAccountId, person.id));
   expect(intent.state).toBe('reserved');
   expect(intent.providerSessionId).toBeNull();
-  // Unknown remote effect stays held: neither time passing nor missing session proves expiry.
-  expect((await callDelete(deleteBody(person.username ?? ''))).status).toBe(409);
+  // Unknown remote effect stays held: only Peable's answer proves there is no session.
+  expect((await callDelete(deleteBody(person.username ?? ''))).status).toBe(503);
   expect(await getDb().select().from(files).where(eq(files.id, photoId))).toHaveLength(1);
   expect(await owed(person.id)).toEqual([]);
 });

@@ -360,6 +360,13 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling:
+        'Pembayaran yang kamu lakukan masih diproses. Tunggu sampai selesai, lalu hapus akunmu.',
+      paymentUnverified:
+        'Kami tidak dapat memeriksa apakah pembayaranmu yang masih terbuka sudah berhasil. Tidak ada yang dihapus. Coba lagi dalam beberapa menit.',
+      subscriptionActive: 'Kamu punya langganan aktif. Batalkan dulu, lalu hapus akunmu.',
+    },
     keyless: {
       subtitle:
         '@{{username}} beserta seluruh isinya akan dihapus selamanya. Ketik nama pengguna Anda, lalu konfirmasi dengan kode yang kami kirim lewat email.',

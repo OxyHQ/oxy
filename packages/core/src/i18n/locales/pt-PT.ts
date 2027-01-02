@@ -358,6 +358,14 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling:
+        'Um pagamento que fizeste ainda está a ser processado. Espera que termine e depois elimina a tua conta.',
+      paymentUnverified:
+        'Não conseguimos verificar se um pagamento teu que ficou em aberto foi concluído. Nada foi eliminado. Tenta novamente dentro de alguns minutos.',
+      subscriptionActive:
+        'Tens uma subscrição ativa. Cancela-a primeiro e depois elimina a tua conta.',
+    },
     keyless: {
       subtitle:
         '@{{username}} e tudo o que contém são eliminados para sempre. Escreve o teu nome de utilizador e confirma com um código que te enviamos por email.',

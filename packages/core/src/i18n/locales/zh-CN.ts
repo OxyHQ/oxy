@@ -345,6 +345,12 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling: '你的一笔付款仍在处理中。请等待处理完成，然后再删除账号。',
+      paymentUnverified:
+        '我们无法确认你一笔未完成的付款是否已成功。没有删除任何内容。请几分钟后重试。',
+      subscriptionActive: '你有一个有效的订阅。请先取消订阅，然后再删除账号。',
+    },
     keyless: {
       subtitle:
         '@{{username}} 及其中的一切将被永久删除。请输入你的用户名，然后用我们发到你邮箱的验证码确认。',

@@ -58,7 +58,7 @@
 import { eq, or, sql } from '@oxy.so/db/drizzle';
 import { executeRows } from '@oxy.so/db';
 import { getDb, type Transaction } from '../config/postgres';
-import { LIVE_PRODUCT_PLAN_STATUSES } from '@oxy.so/contracts';
+import { ACCOUNT_DELETION_ERROR_CODES, LIVE_PRODUCT_PLAN_STATUSES } from '@oxy.so/contracts';
 import { inferenceProviderConnections } from '../db/schema/inferenceProviderConnections';
 import { inferenceProviderCredentialOperations } from '../db/schema/inferenceProviderCredentialOperations';
 import { accessSubscriptionSources } from '../db/schema/productAccess';
@@ -75,7 +75,7 @@ import { personalPlanCheckoutIntents } from '../db/schema/personalPlanCheckoutIn
 import { creditPackCheckoutIntents } from '../db/schema/creditPackCheckoutIntents';
 import { mentionBoostCreditReceipts } from '../db/schema/mentionBoostCredits';
 import type { DatabaseOrTransaction } from '../config/postgres';
-import { ConflictError, NotFoundError } from '../utils/error';
+import { ApiError, ConflictError, NotFoundError } from '../utils/error';
 
 /** A foreign key into `users` whose delete action blocks the delete. */
 export interface RestrictingReference {
@@ -139,7 +139,8 @@ export interface AccountFinancialHolds {
   readonly heldReservations: number;
   /** Reserved or pending checkout operations, including an indeterminate dispatch.
    * Expiry/timeout cannot prove the provider cannot charge; only an exact
-   * authoritative terminal observation releases this hold. */
+   * authoritative terminal observation releases this hold. The deletion asks
+   * Peable for one (`releaseUnpaidCheckouts` in `accountDeletion.service.ts`). */
   readonly pendingCheckoutIntentIds: readonly string[];
   /**
    * BYOK connections whose credential is still active in Kaana custody, by id.
@@ -249,6 +250,26 @@ function pendingCheckoutOperations(db: DatabaseOrTransaction, accountId: string)
     where ${mentionBoostCreditReceipts.payerAccountId} = ${accountId}
       and ${mentionBoostCreditReceipts.state} = 'held'
   `,
+  );
+}
+
+/** A payment for a checkout of this account is on its way: a wait, never a choice. */
+export function checkoutPaymentSettling(checkoutIntents: readonly string[]): ApiError {
+  return new ApiError(
+    409,
+    'A payment for a checkout of this account is still settling. Try again once it has settled.',
+    ACCOUNT_DELETION_ERROR_CODES.checkoutPaymentSettling,
+    { checkoutIntents },
+  );
+}
+
+/** The account still pays for something; ending that is its owner's decision. */
+export function subscriptionActive(subscriptions: readonly string[]): ApiError {
+  return new ApiError(
+    409,
+    'This account has a live subscription. Cancel it first, then delete the account.',
+    ACCOUNT_DELETION_ERROR_CODES.subscriptionActive,
+    { subscriptions },
   );
 }
 
@@ -516,10 +537,7 @@ async function establishAccountClosureFence(
     // timeout and local expiry are not permission to discard correlation.
     const pendingCheckouts = await pendingCheckoutOperations(tx, account.id);
     if (pendingCheckouts.length)
-      throw new ConflictError(
-        'This account has a checkout still in flight. Wait for authoritative payment or terminal reconciliation before closing it.',
-        { checkoutIntents: pendingCheckouts.map((row) => row.id) },
-      );
+      throw checkoutPaymentSettling(pendingCheckouts.map((row) => row.id));
 
     // Product source creation/update takes the same account row lock. Re-read
     // after acquiring it so a concurrent award cannot race the closure fence.
@@ -528,11 +546,7 @@ async function establishAccountClosureFence(
       .from(accessSubscriptionSources)
       .where(sql`(${accessSubscriptionSources.payerAccountId} = ${account.id} or ${accessSubscriptionSources.beneficiaryAccountId} = ${account.id})
         and ${accessSubscriptionSources.status} = any(${sql.param([...LIVE_PRODUCT_PLAN_STATUSES])}::text[])`);
-    if (liveSources.length)
-      throw new ConflictError(
-        'This account has a live product subscription source. Cancel it before closing the account.',
-        { subscriptions: liveSources.map((row) => row.id) },
-      );
+    if (liveSources.length) throw subscriptionActive(liveSources.map((row) => row.id));
 
     const outstandingCustody = await tx
       .select({ id: inferenceProviderConnections.id })

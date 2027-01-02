@@ -363,6 +363,13 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling:
+        'Eine deiner Zahlungen wird noch verarbeitet. Warte, bis sie abgeschlossen ist, und lösche dann dein Konto.',
+      paymentUnverified:
+        'Wir konnten nicht prüfen, ob eine offene Zahlung von dir durchgegangen ist. Es wurde nichts gelöscht. Versuche es in ein paar Minuten noch einmal.',
+      subscriptionActive: 'Du hast ein aktives Abo. Kündige es zuerst und lösche dann dein Konto.',
+    },
     keyless: {
       subtitle:
         '@{{username}} und alles darin werden endgültig gelöscht. Gib deinen Benutzernamen ein und bestätige mit einem Code, den wir dir per E-Mail schicken.',

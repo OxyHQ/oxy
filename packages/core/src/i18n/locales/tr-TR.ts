@@ -357,6 +357,13 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling:
+        'Yaptığın bir ödeme hâlâ işleniyor. Tamamlanmasını bekle, sonra hesabını sil.',
+      paymentUnverified:
+        'Açık kalan bir ödemenin tamamlanıp tamamlanmadığını kontrol edemedik. Hiçbir şey silinmedi. Birkaç dakika sonra tekrar dene.',
+      subscriptionActive: 'Etkin bir aboneliğin var. Önce onu iptal et, sonra hesabını sil.',
+    },
     keyless: {
       subtitle:
         '@{{username}} ve içindeki her şey kalıcı olarak silinir. Kullanıcı adınızı yazın, ardından size e-postayla göndereceğimiz kodla onaylayın.',

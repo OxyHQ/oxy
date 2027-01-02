@@ -12,6 +12,19 @@ describe('describeApiError', () => {
     );
   });
 
+  it('says what stands in the way of deleting an account', () => {
+    expect(describeApiError(failure({ code: 'CHECKOUT_PAYMENT_SETTLING', status: 409 }), t)).toBe(
+      "A payment you made is still being processed. Wait until it's done, then delete your account.",
+    );
+    // A 503 with a reason of its own is not the generic server error.
+    expect(describeApiError(failure({ code: 'CHECKOUT_STATUS_UNAVAILABLE', status: 503 }), t)).toBe(
+      "We couldn't check whether an open payment of yours went through. Nothing was deleted. Try again in a few minutes.",
+    );
+    expect(describeApiError(failure({ code: 'SUBSCRIPTION_ACTIVE', status: 409 }), t)).toBe(
+      'You have an active subscription. Cancel it first, then delete your account.',
+    );
+  });
+
   it('names what the caller was doing when nothing more specific is known', () => {
     expect(
       describeApiError(failure({ code: 'SOMETHING_NEW', status: 409 }), t, 'Could not save'),

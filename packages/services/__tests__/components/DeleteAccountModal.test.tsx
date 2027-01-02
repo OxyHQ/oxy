@@ -36,9 +36,12 @@ describe('DeleteAccountModal', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it("shows a failed deletion's message in the Bloom field and stays open", async () => {
+  it("says why a deletion was refused in the person's language and stays open", async () => {
     const onDelete = jest.fn(async () => {
-      throw new Error('Signature verification failed');
+      throw Object.assign(new Error('English for developers'), {
+        code: 'CHECKOUT_PAYMENT_SETTLING',
+        status: 409,
+      });
     });
     const surface = renderModal(onDelete);
 
@@ -46,7 +49,7 @@ describe('DeleteAccountModal', () => {
 
     expect(onDelete).toHaveBeenCalledWith('nate');
     const notice = screen.getByRole('alert');
-    expect(notice.textContent).toBe('Signature verification failed');
+    expect(notice.textContent).toBe('deleteAccount.errors.paymentSettling');
     expect(surface.dismiss).not.toHaveBeenCalled();
   });
 

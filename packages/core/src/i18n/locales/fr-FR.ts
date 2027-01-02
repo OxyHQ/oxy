@@ -363,6 +363,13 @@ const dict = {
     },
   },
   deleteAccount: {
+    errors: {
+      paymentSettling:
+        "Un de tes paiements est encore en cours de traitement. Attends qu'il soit terminé, puis supprime ton compte.",
+      paymentUnverified:
+        "Nous n'avons pas pu vérifier si un de tes paiements resté ouvert a abouti. Rien n'a été supprimé. Réessaie dans quelques minutes.",
+      subscriptionActive: "Tu as un abonnement actif. Annule-le d'abord, puis supprime ton compte.",
+    },
     keyless: {
       subtitle:
         "@{{username}} et tout son contenu sont supprimés définitivement. Saisissez votre nom d'utilisateur, puis confirmez avec un code que nous vous envoyons par e-mail.",
