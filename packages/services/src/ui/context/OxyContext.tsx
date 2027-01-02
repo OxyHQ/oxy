@@ -108,7 +108,7 @@ import type { OxyContextState, OxyRuntimeProviderProps, CommitInput } from './ox
 import { DEFAULT_SESSION_VALIDITY_MS } from './oxyContextHelpers';
 import { useFollow } from '../hooks/useFollow';
 import { commitDeviceSetAndResolve } from './commitSessionFlow';
-import { clearSignInFlows } from '../components/signIn/signInFlowStore';
+import { clearSignInFlows, closeSignInFlows } from '../components/signIn/signInFlowStore';
 import { useOxyAccountGraph } from './useOxyAccountGraph';
 import { AppAssertionProvider } from '../appAssertion/AppAssertionContext';
 
@@ -341,6 +341,7 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
 
   const [initialized, setInitialized] = useState(false);
   const [accountDialogOpen, setAccountDialogOpen] = useState(false);
+  const accountDialogOpenRef = useRef(false);
 
   // Code outside React (an action settling a write of the signed-in person)
   // reaches the runtime through `activeRuntime()`; it holds no copy of its own.
@@ -602,7 +603,7 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
     });
   }, [resolveRegisteredLane, runtime, clientIdProp, oxyServices]);
 
-  const { signIn, logout, logoutAll } = useAuthOperations({
+  const { signIn, logout, logoutAll, deleteAccount } = useAuthOperations({
     ensureDeviceSessionLane,
     oxyServices,
     store: authStore,
@@ -1211,6 +1212,8 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
         return;
       }
       const nextView = view ?? 'accounts';
+      // A new opening starts over.
+      if (!accountDialogOpenRef.current) clearSignInFlows(accountDialogControllerRef.current);
       // Synchronously, while the press is still being handled.
       startBrowserBridge();
       accountDialogControllerRef.current?.setView(nextView);
@@ -1339,11 +1342,12 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
     notifyAccountDialogVisibility(accountDialogOpen);
   }, [accountDialogOpen]);
 
-  // A closed dialog forgets the sign-in or sign-up step it was on: the next
-  // open starts over. (While it is open the step survives the surface's
-  // breakpoint remount — `signInFlowStore`.)
+  // A closed dialog forgets the sign-in or sign-up step it was on, except one
+  // that has just signed in: the dialog still shows it while it animates away.
+  // (While it is open the step survives a remount — `signInFlowStore`.)
   useEffect(() => {
-    if (!accountDialogOpen) clearSignInFlows(accountDialogControllerRef.current);
+    accountDialogOpenRef.current = accountDialogOpen;
+    if (!accountDialogOpen) closeSignInFlows(accountDialogControllerRef.current);
   }, [accountDialogOpen]);
 
   // ── Cached first paint ───────────────────────────────────────────────────
@@ -1786,6 +1790,7 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       startNativeOAuthSignIn: startNativeOAuthSignInForContext,
       requestOAuthConsent: requestOAuthConsentForContext,
       logout,
+      deleteAccount,
       logoutAll,
       switchSession: switchSessionForContext,
       removeSession: logout,
@@ -1845,6 +1850,7 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       startNativeOAuthSignInForContext,
       requestOAuthConsentForContext,
       logout,
+      deleteAccount,
       logoutAll,
       switchSessionForContext,
       refreshSessionsForContext,

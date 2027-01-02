@@ -6,7 +6,7 @@
  *   offline-session marker.
  * - `deleteMe` sends the reauth proof as-is, waits as long as a deletion takes (the 5 s default cut it off while the
  *   server went on and deleted the account), counts an account that is gone after a lost answer as deleted, and keeps
- *   every real failure a failure.
+ *   every real failure a failure. Its answer counts even though the session it was sent with is over by then.
  * - `byPublicKey` is a pre-session lookup: no bearer, no preflight.
  * - `bySessions` sorts and dedupes ids so the POST body is a stable key.
  */
@@ -193,6 +193,67 @@ describe('users writes', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
       },
     );
+  });
+
+  describe('deleteMe, which ends the session it is sent with', () => {
+    // The server signs the account out of every device before it answers, so the
+    // push has usually cleared this client's session by the time the answer
+    // comes. It was discarded as another session's, and the deletion read as failed.
+    const reauth = { password: 'pw' };
+    const headerOf = (call: [RequestInfo | URL, RequestInit?]) =>
+      new Headers(call[1]?.headers).get('authorization');
+    const sentThen = (whileInFlight: () => void, answer: () => Response | Promise<Response>) => {
+      fetchMock.mockImplementationOnce(async () => {
+        whileInFlight();
+        return answer();
+      });
+    };
+
+    it.each([
+      ['signed out', () => oxy.session.clear()],
+      ['on another account', () => oxy.session.setAccessToken(makeJwt({ userId: 'other' }))],
+    ])('keeps the answer that finds this client %s', async (_where, change) => {
+      sentThen(change, () => jsonResponse({ message: 'deleted' }));
+      await expect(oxy.users.deleteMe('me', { reauth })).resolves.toEqual({ message: 'deleted' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a refusal a refusal, and never sends the deletion as the other account', async () => {
+      const other = makeJwt({ userId: 'other' });
+      const refresh = jest.fn(async () => other);
+      oxy.http.setAuthRefreshHandler(refresh);
+      sentThen(
+        () => oxy.session.setAccessToken(other),
+        () => jsonResponse({ message: 'nope', code: 'UNAUTHORIZED' }, 401),
+      );
+      await expect(oxy.users.deleteMe('me', { reauth })).rejects.toMatchObject({ status: 401 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(refresh).not.toHaveBeenCalled();
+      expect(oxy.session.accessToken).toBe(other);
+    });
+
+    it('after a lost answer asks about the deleted account, not the one this client moved to', async () => {
+      const mine = oxy.session.accessToken;
+      sentThen(
+        () => oxy.session.setAccessToken(makeJwt({ userId: 'other' })),
+        () => Promise.reject(new TypeError('Network request failed')),
+      );
+      fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'gone', code: 'NOT_FOUND' }, 401));
+      await expect(oxy.users.deleteMe('me', { reauth })).resolves.toEqual({
+        message: 'Account deleted successfully',
+      });
+      expect(headerOf(fetchMock.mock.calls[1])).toBe(`Bearer ${mine}`);
+    });
+
+    it('is the only request that outlives its session', async () => {
+      sentThen(
+        () => oxy.session.clear(),
+        () => jsonResponse({ id: 'me', username: 'me', name: { displayName: 'Me' } }),
+      );
+      await expect(oxy.users.me()).rejects.toMatchObject({
+        code: 'AUTH_SESSION_CHANGED',
+      });
+    });
   });
 
   it('byPublicKey sends no bearer', async () => {

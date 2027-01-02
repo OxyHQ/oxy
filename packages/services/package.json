@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/services",
-  "version": "18.0.4",
+  "version": "18.1.0",
   "description": "Oxy account UI for React Native, Expo and web, with the existing Bloom package for legacy clients.",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",
@@ -250,7 +250,7 @@
   "//@oxy.so/bloom": "Bloom 23.0.0 is required: Services styles through React Native styles and Bloom's colour tokens (`createTokenStyles` from `@oxy.so/bloom/theme`) and passes no `className`, which Bloom 23 no longer takes; apps need no NativeWind for Services. First-party Bloom peers remain open above this minimum.",
   "//@oxy.so/bloom-data": "Required: OxyProvider opens each account's @oxy.so/bloom-data store from the session (one store per account, with the durable copy Services owns: a SQLite file on a device, an IndexedDB database on the web), and Services writes every person it reads into its User entity there, which apps' entities refer to. One instance per app, like Bloom; first-party, so the range is open.",
   "//@react-native-async-storage/async-storage": "Required, though Services itself reads it only for the one-time move off it (data/deviceStorage.ts: its device key-value data now lives in bloom-data, each key copied over the first time it is read, and its dead keys, among them the React Query caches 14.x kept, deleted once). @oxy.so/core and @oxy.so/protocol load it on a device for the device id, the identity marker and the crypto storage, and Expo autolinks only non-optional peers (docs/engineering/package-rules.md, Native peers; __tests__/packaging/requiredNativePeers.test.ts).",
-  "//@oxy.so/core": "Core 7.95.6 supplies the signed-out dialog's optional short code alongside its QR and the current localized sign-in copy. The legacy bloom.json still reads core at ../core.",
+  "//@oxy.so/core": "Core 7.96.0 keeps the answer of the request that deletes the account (`endsSession`), which the server sends after it has signed the account out. The legacy bloom.json still reads core at ../core.",
   "//react-native": "Expo SDK 58, React Native 0.83 to 0.88 and React 19.2+. Bloom 23 needs react-native-reanimated 4.6 (React Native 0.83 to 0.87) and react-native-gesture-handler 3.3, and Expo SDK 58 is the first SDK that ships both (reanimated 4.7.1, gesture-handler 3.3), so it is the floor of every Expo module here; compat/expo-58 installs that stack as an external consumer and checks it on every CI run (`bun check.mjs`): every peer here admits it, services' published src typechecks against its types, <OxyProvider> mounts and settles its cold boot on iOS, web (react-native-web 0.21) and react-native-macos 0.83 with the native modules macOS lacks absent. React Native 0.83 stays admitted for Astro, Oxy's browser: react-native-macos 0.83 is its latest release and the oldest React Native Bloom 23's reanimated supports.",
   "peerDependencies": {
     "@expo/app-integrity": ">=0.1.10 <59.0.0",

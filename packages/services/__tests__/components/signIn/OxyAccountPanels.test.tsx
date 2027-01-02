@@ -64,12 +64,12 @@ const oxyServices = {
       disable: jest.fn(async (_reauth: unknown) => ({ success: true as const })),
     },
   },
-  users: {
-    deleteMe: jest.fn(async (_confirmText: string, _reauth: unknown) => ({ message: 'deleted' })),
-  },
 };
+/** The provider's operation: the server's deletion, then this app's session of the account. */
+const deleteAccount = jest.fn(async (_confirmText: string, _proof: unknown, onGone?: () => void) =>
+  onGone?.(),
+);
 const handleWebSession = jest.fn(async (_session: unknown) => undefined);
-const logout = jest.fn(async () => undefined);
 let user: { id: string; username: string; publicKey?: string } | null = {
   id: 'user-1',
   username: 'ada',
@@ -90,7 +90,7 @@ jest.mock('../../../src/ui/context/oxyRuntimeContext', () => ({
     currentLanguage: 'es-ES',
     campaignAttribution: { utmSource: 'newsletter' },
     handleWebSession,
-    logout,
+    deleteAccount,
     user,
     accountDialogController: dialogController,
   }),
@@ -144,7 +144,10 @@ import {
 } from '../../../src/ui/utils/usernameLookupBudget';
 import { AccountDialogHostProvider } from '../../../src/ui/components/accountDialogHost';
 import { OxySignUpPanel } from '../../../src/ui/components/signIn/OxySignUpPanel';
-import { clearSignInFlows } from '../../../src/ui/components/signIn/signInFlowStore';
+import {
+  clearSignInFlows,
+  closeSignInFlows,
+} from '../../../src/ui/components/signIn/signInFlowStore';
 import { OxyDeleteAccountPanel } from '../../../src/ui/components/signIn/OxyDeleteAccountPanel';
 import DeleteAccountScreen from '../../../src/ui/screens/DeleteAccountScreen';
 import { OxyPasswordPanel } from '../../../src/ui/components/signIn/OxyPasswordPanel';
@@ -562,6 +565,43 @@ describe('creating an account in the dialog', () => {
     expect(screen.getByTestId('signup-username')).toBeTruthy();
     clearSignInFlows(dialogController);
   });
+
+  it('stays on its last step, busy, when the new account makes the app remount the dialog', async () => {
+    clearSignInFlows(dialogController);
+    let installed: () => void = () => undefined;
+    handleWebSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          installed = () => resolve(undefined);
+        }),
+    );
+    const onSignedIn = jest.fn();
+    const panel = () => (
+      <OxySignUpPanel host="dialog" onSignedIn={onSignedIn} onSignIn={jest.fn()} />
+    );
+    const first = render(panel());
+    type('signup-username', 'ada');
+    await continueToEmail();
+    type('signup-email', 'ada@example.com');
+    press('signup-email-continue');
+    await screen.findByTestId('email-code');
+    type('email-code', '123456');
+    await waitFor(() => expect(handleWebSession).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    const second = render(panel());
+    const resend = () => screen.getByTestId('email-code-resend') as HTMLButtonElement;
+    expect(resend().disabled).toBe(true);
+    await act(async () => installed());
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+    second.unmount();
+
+    // And while the closed dialog animates away.
+    closeSignInFlows(dialogController);
+    render(panel());
+    expect(resend().disabled).toBe(true);
+    clearSignInFlows(dialogController);
+  });
 });
 
 describe('deleting an account without a key', () => {
@@ -595,18 +635,20 @@ describe('deleting an account without a key', () => {
         destructive: true,
       }),
     );
-    expect(oxyServices.users.deleteMe).toHaveBeenCalledWith('ada', {
-      reauth: { emailCode: { verificationId: 'r-1', code: '123456' } },
-    });
-    expect(logout).toHaveBeenCalledTimes(1);
+    expect(deleteAccount).toHaveBeenCalledWith(
+      'ada',
+      { reauth: { emailCode: { verificationId: 'r-1', code: '123456' } } },
+      expect.any(Function),
+    );
     expect(screen.getByText('Your account is deleted.')).toBeTruthy();
   });
 
   it('says it is done as soon as it is, without waiting for the sign-out', async () => {
     // Signing out takes the account away: what the panel reads is gone with it.
     let signedOut: () => void = () => undefined;
-    logout.mockImplementationOnce(() => {
+    deleteAccount.mockImplementationOnce((_confirmText, _proof, onGone) => {
       user = null;
+      onGone?.();
       return new Promise<undefined>((resolve) => {
         signedOut = () => resolve(undefined);
       });
@@ -623,20 +665,6 @@ describe('deleting an account without a key', () => {
     expect(onDeleted).not.toHaveBeenCalled();
     await act(async () => signedOut());
     expect(onDeleted).toHaveBeenCalledTimes(1);
-  });
-
-  it('still finishes when the sign-out fails: the account is already gone', async () => {
-    logout.mockRejectedValueOnce(new Error('offline'));
-    const onDeleted = jest.fn();
-    render(<OxyDeleteAccountPanel onDeleted={onDeleted} />);
-    type('delete-account-confirm', 'ada');
-    press('reauth-send-code');
-    await screen.findByTestId('reauth-code');
-    type('reauth-code', '123456');
-    press('reauth-submit');
-
-    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-    expect(screen.getByText('Your account is deleted.')).toBeTruthy();
   });
 
   it('closes its surface once the account is gone, and says so', async () => {
@@ -662,14 +690,16 @@ describe('deleting an account without a key', () => {
 
     press('reauth-submit');
     expect(alertText()).toBe('Enter the code from your authenticator app too.');
-    expect(oxyServices.users.deleteMe).not.toHaveBeenCalled();
+    expect(deleteAccount).not.toHaveBeenCalled();
 
     type('reauth-totp', '654321');
     press('reauth-submit');
     await waitFor(() =>
-      expect(oxyServices.users.deleteMe).toHaveBeenCalledWith('ada', {
-        reauth: { emailCode: { verificationId: 'r-1', code: '123456' }, totpCode: '654321' },
-      }),
+      expect(deleteAccount).toHaveBeenCalledWith(
+        'ada',
+        { reauth: { emailCode: { verificationId: 'r-1', code: '123456' }, totpCode: '654321' } },
+        expect.any(Function),
+      ),
     );
   });
 
@@ -684,7 +714,7 @@ describe('deleting an account without a key', () => {
     press('reauth-submit');
 
     await waitFor(() => expect(surfaces.confirm).toHaveBeenCalledTimes(1));
-    expect(oxyServices.users.deleteMe).not.toHaveBeenCalled();
+    expect(deleteAccount).not.toHaveBeenCalled();
     expect(onDeleted).not.toHaveBeenCalled();
     expect(screen.getByTestId('reauth-code')).toBeTruthy();
   });
@@ -703,7 +733,7 @@ describe('deleting an account without a key', () => {
   });
 
   it('keeps the account when the code is wrong', async () => {
-    oxyServices.users.deleteMe.mockRejectedValueOnce(apiError('REAUTH_INVALID'));
+    deleteAccount.mockRejectedValueOnce(apiError('REAUTH_INVALID'));
     render(<OxyDeleteAccountPanel />);
     type('delete-account-confirm', 'ada');
     press('reauth-send-code');
@@ -714,7 +744,7 @@ describe('deleting an account without a key', () => {
     await waitFor(() =>
       expect(alertText()).toBe("That didn't work. Check what you typed and try again."),
     );
-    expect(logout).not.toHaveBeenCalled();
+    expect(screen.queryByText('Your account is deleted.')).toBeNull();
   });
 
   it('sends a keyed account to Commons instead', () => {

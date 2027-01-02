@@ -13,6 +13,7 @@ import type {
   CreateAccountInput,
   ClientSession,
   ApiError,
+  DeleteAccountProof,
 } from '@oxy.so/core';
 import type {
   AccountDialogController,
@@ -165,6 +166,21 @@ export interface OxyContextState {
   requestOAuthConsent: (options: RequestOAuthConsentOptions) => Promise<OAuthConsentResult>;
 
   logout: (targetSessionId?: string) => Promise<LogoutResult>;
+  /**
+   * Delete the signed-in account for good, and end its session here. Rejects
+   * when the server did not delete it. Once it did, nothing of the account's
+   * session is left in this app, in whichever order the server's sign-out and
+   * its answer arrived, and any other account on the device stays signed in.
+   * Do not call `logout()` after it: that signs out whoever is active by then.
+   *
+   * `onGone` runs as soon as the server says the account is deleted, before its
+   * session here has been ended.
+   */
+  deleteAccount: (
+    confirmText: string,
+    proof: DeleteAccountProof,
+    onGone?: () => void,
+  ) => Promise<void>;
   logoutAll: () => Promise<void>;
   switchSession: (sessionId: string) => Promise<User>;
   /** The same operation as `logout(sessionId)`, with the same {@link LogoutResult}. */

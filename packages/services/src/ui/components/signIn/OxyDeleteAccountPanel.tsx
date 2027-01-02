@@ -12,11 +12,14 @@
  */
 
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { surfaces } from '@oxy.so/bloom/surfaces';
+import { toast } from '@oxy.so/bloom/toast';
 import { useOxy } from '../../context/oxyRuntimeContext';
 import { useI18n } from '../../hooks/useI18n';
-import { OxyAuthScreen, OxyAuthScreenHeader } from './OxyAuthScreen';
+import { describeApiError } from '../../utils/apiErrorMessage';
+import { useAccountDeletionFlow } from './accountDeletionFlow';
+import { OxyAuthLoading, OxyAuthScreen, OxyAuthScreenHeader } from './OxyAuthScreen';
 import { ReauthStep } from './ReauthStep';
 import { AccountFlowField, AccountFlowNotice } from './accountFlowParts';
 import { accountSecurityFallback, useAccountSecurityState } from './accountSecurityState';
@@ -33,12 +36,24 @@ export const OxyDeleteAccountPanel: React.FC<OxyDeleteAccountPanelProps> = ({
   onCancel,
 }) => {
   const { t } = useI18n();
-  const { user, oxyServices, logout } = useOxy();
+  const { user, deleteAccount } = useOxy();
   const security = useAccountSecurityState();
   const [confirmText, setConfirmText] = useState('');
-  const [deleted, setDeleted] = useState(false);
+  const [deletion, setDeletion] = useAccountDeletionFlow();
+  // Whether the confirmation step that sent the deletion is still on screen.
+  // The server signs the account out before it answers, which takes that step
+  // away, and in some apps this whole screen with it.
+  const [startedHere, setStartedHere] = useState(false);
+  const stepShown = startedHere && deletion !== null && user?.id === deletion.accountId;
+  const stepShownRef = useRef(false);
+  useEffect(() => {
+    stepShownRef.current = stepShown;
+    return () => {
+      stepShownRef.current = false;
+    };
+  }, [stepShown]);
 
-  if (deleted) {
+  if (deletion?.phase === 'deleted') {
     return (
       <OxyAuthScreen>
         <OxyAuthScreenHeader
@@ -48,6 +63,9 @@ export const OxyDeleteAccountPanel: React.FC<OxyDeleteAccountPanelProps> = ({
       </OxyAuthScreen>
     );
   }
+
+  // Signed out of it already; the server's answer is on its way.
+  if (deletion && !stepShown) return <OxyAuthLoading />;
 
   if (security.keyed) {
     return (
@@ -94,12 +112,22 @@ export const OxyDeleteAccountPanel: React.FC<OxyDeleteAccountPanelProps> = ({
           cancelLabel: t('common.cancel'),
           destructive: true,
         });
-        if (!confirmed) return;
-        await oxyServices.users.deleteMe(confirmText.trim(), { reauth: proof });
-        // Said before signing out: that takes this account away, and without it
-        // the panel has no security state to read and would wait for one.
-        setDeleted(true);
-        await logout().catch(() => undefined);
+        if (!confirmed || !user) return;
+        setStartedHere(true);
+        setDeletion({ accountId: user.id, phase: 'deleting' });
+        try {
+          // Said as soon as it is true, before the sign-out is finished here.
+          await deleteAccount(confirmText.trim(), { reauth: proof }, () =>
+            setDeletion({ accountId: user.id, phase: 'deleted' }),
+          );
+        } catch (reason) {
+          const reportedInPlace = stepShownRef.current;
+          setDeletion(null);
+          // The step says what went wrong; gone, it cannot.
+          if (reportedInPlace) throw reason;
+          toast.error(describeApiError(reason, t));
+          return;
+        }
         onDeleted?.();
       }}
       secondary={onCancel ? { label: t('common.cancel'), onPress: onCancel } : undefined}

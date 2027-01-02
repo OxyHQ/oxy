@@ -14,6 +14,7 @@ import { type SurfaceNavStack, useSurfaceNavState } from '../navigation/surfaceN
 import { getSurfaceConfig } from '../navigation/surfaceRegistry';
 import { SurfaceHeaderContext, type SurfaceHeaderContent } from '../hooks/useSurfaceHeader';
 import { SurfaceFrameWidthContext } from '../hooks/useSurfaceFrameWidth';
+import { SurfaceOwnerContext } from '../hooks/useSurfaceOwner';
 import type { BaseScreenProps } from '../types/navigation';
 import { useI18n } from '../hooks/useI18n';
 
@@ -348,7 +349,9 @@ function SurfaceScreen({
     <SurfaceHeaderContext.Provider value={headerContext}>
       <SurfaceFrameWidthContext.Provider value={setScreenWidth}>
         <ScreenErrorBoundary screenName={top.route}>
-          <ScreenComponent {...screenProps} />
+          <SurfaceOwnerContext.Provider value={navStack}>
+            <ScreenComponent {...screenProps} />
+          </SurfaceOwnerContext.Provider>
         </ScreenErrorBoundary>
       </SurfaceFrameWidthContext.Provider>
     </SurfaceHeaderContext.Provider>

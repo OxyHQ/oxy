@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 import { logoutIsolatedOAuthSession, readIsolatedOAuthSession } from '../isolatedOAuthSession';
 import { isSessionChangedError } from '../../utils/sessionChangedError';
-import type { ApiError, User } from '@oxy.so/core';
+import type { ApiError, DeleteAccountProof, User } from '@oxy.so/core';
 import type { AuthStateStore, IdentityBinding, SessionClient } from '@oxy.so/core/session';
 import type { ClientSession, SessionLoginResponse } from '@oxy.so/core';
 import type { OxyRuntime } from '../../runtime';
 import type { LogoutResult } from '../oxyContextTypes';
+import { endDeletedAccountSession } from '../endDeletedAccountSession';
 import { DeviceManager } from '@oxy.so/core/session';
 import { fetchSessionsWithFallback } from '../../utils/sessionHelpers';
 import { handleAuthError, isInvalidSessionError } from '../../utils/errorHandlers';
@@ -62,6 +63,12 @@ export interface UseAuthOperationsResult {
   signIn: (publicKey: string, deviceName?: string) => Promise<User>;
   /** Logout from current session. Never rejects — see {@link LogoutResult}. */
   logout: (targetSessionId?: string) => Promise<LogoutResult>;
+  /** Delete the signed-in account and end its session here. */
+  deleteAccount: (
+    confirmText: string,
+    proof: DeleteAccountProof,
+    onGone?: () => void,
+  ) => Promise<void>;
   /** Logout from all sessions */
   logoutAll: () => Promise<void>;
 }
@@ -438,6 +445,49 @@ export const useAuthOperations = ({
   );
 
   /**
+   * Delete the signed-in account, then end what this app holds of it.
+   */
+  const deleteAccount = useCallback(
+    async (confirmText: string, proof: DeleteAccountProof, onGone?: () => void): Promise<void> => {
+      const accountId = runtime.getSnapshot().account?.id ?? null;
+      const before = await store.load().catch(() => null);
+      await oxyServices.users.deleteMe(confirmText, proof);
+      onGone?.();
+      if (accountId === null || readIsolatedOAuthSession(runtime)) {
+        await clearSessionState();
+        return;
+      }
+      // An identity-bound app holds one account, pinned: its sign-out can only
+      // ever be that account's.
+      if (identityBinding && runtime.getSnapshot().activeSessionId) {
+        await logout();
+        return;
+      }
+      await endDeletedAccountSession(accountId, before, {
+        oxyServices,
+        store,
+        runtime,
+        sessionClient,
+        syncFromClient,
+        clearSessionState,
+        identityBound: identityBinding !== undefined,
+        logger,
+      });
+    },
+    [
+      clearSessionState,
+      identityBinding,
+      logger,
+      logout,
+      oxyServices,
+      runtime,
+      sessionClient,
+      store,
+      syncFromClient,
+    ],
+  );
+
+  /**
    * Logout from all sessions
    */
   const logoutAll = useCallback(async (): Promise<void> => {
@@ -523,6 +573,7 @@ export const useAuthOperations = ({
   return {
     signIn,
     logout,
+    deleteAccount,
     logoutAll,
   };
 };

@@ -453,15 +453,21 @@ export class UsersApi {
    * `DELETE /users/me`, waited for as long as a deletion takes. When no answer comes back at all (a timeout, a dropped
    * connection) the server may well have finished, so the account is asked for: gone means deleted, and the call
    * resolves. Any answer the server did give, a refusal included, is the answer and rejects as it always did.
+   *
+   * The server signs the account out of every device before it answers, so this client's session is usually gone, or
+   * another account's, by then: `endsSession` keeps the answer.
    */
   private async sendDeletion(body: Record<string, unknown>): Promise<{ message: string }> {
+    const sentWith = this.ctx.oxy.session.accessToken;
+    const sentAs = this.ctx.oxy.session.userId;
     try {
       return await this.ctx.request<{ message: string }>('DELETE', '/users/me', body, {
         cache: false,
+        endsSession: true,
         timeout: ACCOUNT_DELETION_TIMEOUT_MS,
       });
     } catch (error) {
-      if (await this.accountIsGoneAfterLostAnswer(error)) {
+      if (await this.accountIsGoneAfterLostAnswer(error, sentAs, sentWith)) {
         return { message: 'Account deleted successfully' };
       }
       throw error;
@@ -473,14 +479,23 @@ export class UsersApi {
    * nobody (404), since a deleted account's sessions are all ended. Only for a request that never got an HTTP answer
    * (status 0: a timeout or a network failure) and was not cancelled by the caller; an account that still answers is
    * not gone, and neither is one asked about from a device that is offline.
+   *
+   * It is asked as the account being deleted, even when this client has moved on to another account or to none since:
+   * that other account answering says nothing about this one.
    */
-  private async accountIsGoneAfterLostAnswer(error: unknown): Promise<boolean> {
+  private async accountIsGoneAfterLostAnswer(
+    error: unknown,
+    sentAs: string | null,
+    sentWith: string | null,
+  ): Promise<boolean> {
     if (extractErrorStatus(error) !== 0 || isCancelledError(error)) return false;
+    const movedOn = sentWith !== null && this.ctx.oxy.session.userId !== sentAs;
     try {
       await this.ctx.request('GET', '/users/me', undefined, {
         cache: false,
         retry: false,
         timeout: ACCOUNT_GONE_CHECK_TIMEOUT_MS,
+        ...(movedOn ? { headers: { Authorization: `Bearer ${sentWith}` } } : {}),
       });
       return false;
     } catch (probe) {

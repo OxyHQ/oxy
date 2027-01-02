@@ -58,7 +58,11 @@ export const InlineCommonsQr: React.FC<{ controller: AccountDialogController | n
   useEffect(() => {
     if (!controller || !shown) return;
     const { signIn: current } = controller.getSnapshot();
-    if (!(current.inline && (current.phase === 'starting' || current.phase === 'waiting'))) {
+    // An approved one is installing its session, which can remount this block: a
+    // new request would take the sign-in away from it.
+    const running =
+      current.phase === 'starting' || current.phase === 'waiting' || current.phase === 'authorized';
+    if (!(current.inline && running)) {
       void controller.startInlineQr();
     }
     return () => {
