@@ -1,4 +1,4 @@
-/** A registry entry that sells (ADR 0076); no real application declares `commerce` yet. */
+/** A registry entry that sells (ADR 0076), independent of what real applications declare. */
 jest.mock('../../scripts/seedOxyApplicationsSpecs', () => {
   const actual = jest.requireActual('../../scripts/seedOxyApplicationsSpecs');
   return {

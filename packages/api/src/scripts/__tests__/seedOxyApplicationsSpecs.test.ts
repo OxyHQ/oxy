@@ -1324,7 +1324,7 @@ describe('what Oxy services do for people (ADR 0066)', () => {
         'oxy:tools read',
         'oxy:product-access read',
         'oxy:mention-boost write',
-        '6a2f851751b784a86fd0e958 read',
+        '6a2f851751b784a86fd0e958 write',
         'oxy:app-profiles write',
         '6a2f851751b784a86fd0e92b write',
       ],
@@ -1374,12 +1374,18 @@ describe('what Oxy applications sell on Peable (ADR 0076)', () => {
   });
 
   it('declares exactly the applications that sell on the Oxy merchant, and their scopes', () => {
-    // None yet: each consumer declares its scope in the migration phase that
-    // moves it (Peable ADR 0027).
+    // Each consumer declares its scope in the migration phase that moves it
+    // (Peable ADR 0027); Mention is the first, for its paid Boost.
     expect(
       Object.fromEntries(
         SEED_APPS.flatMap((spec) => (spec.commerce ? [[spec.name, spec.commerce.app]] : [])),
       ),
-    ).toEqual({});
+    ).toEqual({ Mention: 'mention' });
+  });
+
+  it('lets Mention open and refund a payment on Peable for the person who asked for it', () => {
+    expect(
+      declaredDelegation(SEED_APPS, MENTION_APPLICATION_ID, PEABLE_APPLICATION_ID, 'write'),
+    ).toBeDefined();
   });
 });
