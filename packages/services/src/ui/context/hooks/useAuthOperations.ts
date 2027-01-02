@@ -354,14 +354,18 @@ export const useAuthOperations = ({
         // server-authoritative `SessionClient` state — SERVER revocation now
         // goes through `sessionClient.signOut(...)` instead of the
         // bearer/cookie logout endpoints.
-        const targetAccountId = sessionClient
-          .getState()
-          ?.accounts.find((account) => account.sessionId === sessionToLogout)?.accountId;
-        if (!targetAccountId) {
+        const device = sessionClient.getState();
+        const targetAccountId = device?.accounts.find(
+          (account) => account.sessionId === sessionToLogout,
+        )?.accountId;
+        if (targetAccountId) {
+          await sessionClient.signOut({ accountId: targetAccountId });
+        } else if (!device || sessionToLogout !== activeSessionId) {
           throw new Error(`No device account found for session "${sessionToLogout}"`);
         }
-
-        await sessionClient.signOut({ accountId: targetAccountId });
+        // Otherwise the server has already taken the active account off this
+        // device (deleting an account detaches it everywhere before it answers):
+        // only the local half of the sign-out below is left.
 
         // The server has already decided what (if anything) remains active on
         // this device; reproject that truth onto the exposed sessions /

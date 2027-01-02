@@ -182,6 +182,10 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   const [useBackupCode, setUseBackupCode] = useState(saved?.useBackupCode ?? false);
   const [longCode, setLongCode] = useState(saved?.longCode ?? false);
   const [pending, setPending] = useState(false);
+  // The session this screen obtained is being installed, or has been. The step
+  // stays as it is until the host closes the screen, but it is over: nothing in
+  // it may be pressed, and its spent request is never asked about again.
+  const [finishing, setFinishing] = useState(false);
   const [choosingId, setChoosingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,6 +195,8 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   );
 
   useEffect(() => {
+    // `finish` dropped the saved flow: a countdown tick must not put it back.
+    if (finishing) return;
     writeSignInFlow(flowOwner, SIGN_IN_FLOW_KEY, {
       step,
       identifier,
@@ -199,8 +205,9 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
       longCode,
       resendUntil: Date.now() + resendSeconds * 1000,
     } satisfies SavedSignInFlow);
-  }, [flowOwner, step, identifier, showForm, useBackupCode, longCode, resendSeconds]);
-  const blocked = pending || rateLimitSeconds > 0;
+  }, [flowOwner, step, identifier, showForm, useBackupCode, longCode, resendSeconds, finishing]);
+  const busy = pending || finishing;
+  const blocked = busy || rateLimitSeconds > 0;
 
   // The countdown after a 429: one tick a second until the person may retry.
   useEffect(() => {
@@ -292,6 +299,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
         return;
       }
       finishingRef.current = true;
+      setFinishing(true);
       writeSignInFlow(flowOwner, SIGN_IN_FLOW_KEY, undefined);
       const setup = firstFactorRef.current ?? undefined;
       firstFactorRef.current = null;
@@ -299,6 +307,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
         await handleWebSession(result as LoginResult, setup);
       } catch (reason) {
         finishingRef.current = false;
+        setFinishing(false);
         throw reason;
       }
       onSignedIn();
@@ -309,6 +318,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   /** Send the sign-in email and show "Check your email". */
   const startEmail = (name: string) => {
     if (blocked) return;
+    setShowForm(true);
     setError(null);
     setNotice(null);
     setPending(true);
@@ -434,36 +444,41 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   // The poll below finishes through the latest `finish` without restarting
   // when a parent re-renders with a new `onSignedIn`.
   const finishRef = useRef(finish);
+  const failRef = useRef(fail);
   useEffect(() => {
     finishRef.current = finish;
-  }, [finish]);
+    failRef.current = fail;
+  }, [finish, fail]);
 
   // While "Check your email" shows, ask whether the link was opened in this
-  // browser; stop when the step goes, and on a request that is gone. A session
-  // the server handed over is always committed, even if the step went away
-  // meanwhile: the request is spent, so it would otherwise be lost.
+  // browser; stop when the step goes, and on a request that is gone. Not while a
+  // typed code is being checked or its session installed: that spends the
+  // request, and asking about it then is a 401. A session the server handed over
+  // is always committed, even if the step went away meanwhile: the request is
+  // spent, so it would otherwise be lost.
   const emailRequest = step.name === 'check-email' ? step : null;
   const requestId = emailRequest?.requestId ?? null;
   const requestSecret = emailRequest?.requestSecret ?? null;
   const requestIdentifier = emailRequest?.identifier ?? '';
   useEffect(() => {
-    if (!requestId || !requestSecret) return;
+    if (!requestId || !requestSecret || busy) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       if (stopped) return;
-      try {
-        const result = await oxyServices.auth.email.collect({ requestId, requestSecret });
-        if (!('status' in result)) {
-          firstFactorRef.current = { method: 'emailCode' };
-          await finishRef.current(result, requestIdentifier, { requestId, requestSecret });
-          return;
-        }
-        if (stopped) return;
-      } catch (reason) {
-        if (stopped) return;
-        // A spent, expired or unknown request never approves: stop asking.
-        if (errorCode(reason) === SIGN_IN_ERROR_CODES.requestInvalid) return;
+      const collected = await oxyServices.auth.email
+        .collect({ requestId, requestSecret })
+        .catch((reason: unknown) =>
+          // A spent, expired or unknown request never approves: stop asking.
+          errorCode(reason) === SIGN_IN_ERROR_CODES.requestInvalid ? ('gone' as const) : null,
+        );
+      if (collected === 'gone') return;
+      if (collected && !('status' in collected)) {
+        firstFactorRef.current = { method: 'emailCode' };
+        await finishRef
+          .current(collected, requestIdentifier, { requestId, requestSecret })
+          .catch((reason: unknown) => failRef.current(reason));
+        return;
       }
       if (!stopped) timer = setTimeout(() => void poll(), EMAIL_SIGNIN_POLL_MS);
     };
@@ -472,7 +487,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [requestId, requestSecret, requestIdentifier, oxyServices]);
+  }, [requestId, requestSecret, requestIdentifier, oxyServices, busy]);
 
   const backToIdentifier = () => {
     setError(null);
@@ -522,7 +537,11 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
     }
   };
 
-  const showsPicker = pickerAllowed && !showForm && principals.length > 0;
+  // The picker is only ever where a sign-in starts. The device's accounts can
+  // arrive later — this very sign-in registers its account on the device — and
+  // must never replace a step in progress: a row pressed there starts another
+  // sign-in, whose QR took over the dialog while the first one was completing.
+  const showsPicker = pickerAllowed && !showForm && step.name === 'start' && principals.length > 0;
   // The web screen is the split card from `md`. In the account dialog it grows
   // the dialog to that card; below `md` the dialog is a bottom sheet, which a
   // width does not touch.
@@ -597,7 +616,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
               setCode('');
               setError(null);
             }}
-            disabled={pending}
+            disabled={busy}
             testID="signin-code-letters"
           />
           {notice ? <AccountFlowNotice testID="signin-notice">{notice}</AccountFlowNotice> : null}
@@ -605,7 +624,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
           <AccountFlowAction
             label={t('signin.actions.continue')}
             onPress={() => submitCode(code)}
-            pending={pending}
+            pending={busy}
             disabled={rateLimitSeconds > 0}
             testID="signin-code-continue"
           />
@@ -623,13 +642,13 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
             <SubtleLink
               label={t('signin.checkEmail.usePassword')}
               onPress={() => toPassword(request.identifier)}
-              disabled={pending}
+              disabled={busy}
               testID="signin-use-password"
             />
             <SubtleLink
               label={t('signin.checkEmail.differentAccount')}
               onPress={backToIdentifier}
-              disabled={pending}
+              disabled={busy}
               testID="signin-different-account"
             />
           </View>
@@ -663,7 +682,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
             <SubtleLink
               label={t('signin.checkEmail.differentAccount')}
               onPress={backToIdentifier}
-              disabled={pending}
+              disabled={busy}
               testID="signin-different-account"
             />
           </View>
@@ -698,7 +717,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
           <AccountFlowAction
             label={t('signin.actions.continue')}
             onPress={submitPassword}
-            pending={pending}
+            pending={busy}
             disabled={rateLimitSeconds > 0}
             testID="signin-password-continue"
           />
@@ -712,7 +731,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
             <SubtleLink
               label={t('signin.checkEmail.differentAccount')}
               onPress={backToIdentifier}
-              disabled={pending}
+              disabled={busy}
               testID="signin-different-account"
             />
           </View>
@@ -753,7 +772,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
           <AccountFlowAction
             label={t('signin.actions.continue')}
             onPress={() => submitSecondFactor(secondFactorCode)}
-            pending={pending}
+            pending={busy}
             disabled={rateLimitSeconds > 0}
             testID="signin-second-factor-continue"
           />
@@ -769,13 +788,13 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
                 setSecondFactorCode('');
                 setError(null);
               }}
-              disabled={pending}
+              disabled={busy}
               testID="signin-toggle-backup"
             />
             <SubtleLink
               label={t('signin.checkEmail.differentAccount')}
               onPress={backToIdentifier}
-              disabled={pending}
+              disabled={busy}
               testID="signin-different-account"
             />
           </View>
@@ -849,6 +868,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
               value={identifier}
               onChange={(value) => {
                 setIdentifier(withoutWhitespace(value));
+                setShowForm(true);
                 clearError();
               }}
               onSubmit={submitIdentifier}
@@ -865,7 +885,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
             <AccountFlowAction
               label={t('signin.actions.continue')}
               onPress={submitIdentifier}
-              pending={pending}
+              pending={busy}
               disabled={rateLimitSeconds > 0}
               testID="signin-identifier-continue"
             />

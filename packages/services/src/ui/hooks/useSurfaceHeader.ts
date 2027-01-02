@@ -48,6 +48,14 @@ interface SurfaceHeaderContextValue {
  */
 export const SurfaceHeaderContext = createContext<SurfaceHeaderContextValue | null>(null);
 
+/**
+ * Whether the screen is drawn inside an SDK surface (a dialog card or a bottom
+ * sheet, under a bar) rather than on a page of its own.
+ */
+export function useIsInSurface(): boolean {
+  return useContext(SurfaceHeaderContext) !== null;
+}
+
 type HeaderPrimaryAction = NonNullable<SurfaceHeaderContent['primaryAction']>;
 type HeaderAction = NonNullable<SurfaceHeaderContent['actions']>[number];
 type HeaderSearch = NonNullable<SurfaceHeaderContent['search']>;

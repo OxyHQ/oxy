@@ -218,6 +218,44 @@ describe('ChangeAvatarScreen', () => {
     expect(dismiss).toHaveBeenCalledWith({ removed: true });
   });
 
+  it('closes only once the removal is saved, and stays open when it is not', async () => {
+    (bloomSurfaces.confirm as jest.Mock).mockResolvedValue(true);
+    let answer: (saved: boolean) => void = () => undefined;
+    const onSave = jest.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(<ChangeAvatarScreen navigate={navigate} dismiss={dismiss} onSave={onSave} />);
+
+    await pressRow('changeAvatar.sources.remove.title');
+    expect(onSave).toHaveBeenCalledWith({ removed: true });
+    await act(async () => answer(false));
+    expect(dismiss).not.toHaveBeenCalled();
+
+    await pressRow('changeAvatar.sources.remove.title');
+    expect(dismiss).not.toHaveBeenCalled();
+    await act(async () => answer(true));
+    expect(dismiss).toHaveBeenCalledWith({ removed: true });
+  });
+
+  it('closes nothing for someone who left while it was being saved', async () => {
+    (bloomSurfaces.confirm as jest.Mock).mockResolvedValue(true);
+    let answer: (saved: boolean) => void = () => undefined;
+    const onSave = () =>
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      });
+    const view = render(
+      <ChangeAvatarScreen navigate={navigate} dismiss={dismiss} onSave={onSave} />,
+    );
+    await pressRow('changeAvatar.sources.remove.title');
+    view.unmount();
+    await act(async () => answer(true));
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+
   it('does nothing when the removal is declined', async () => {
     (bloomSurfaces.confirm as jest.Mock).mockResolvedValue(false);
     renderScreen();

@@ -7,7 +7,6 @@ import { Button } from '@oxy.so/bloom/button';
 import { TextField, TextFieldInput, TextFieldLabel, TextFieldHint } from '@oxy.so/bloom/text-field';
 import { PhoneInput, COUNTRIES, findCountry } from '@oxy.so/bloom/phone-input';
 import { Textarea } from '@oxy.so/bloom/textarea';
-import { DatePicker } from '@oxy.so/bloom/date-picker';
 import { Field } from '@oxy.so/bloom/field';
 import {
   Select,
@@ -20,16 +19,15 @@ import {
   SelectValue,
 } from '@oxy.so/bloom/select';
 import {
-  MIN_BIRTH_YEAR,
   PRONOUNS,
   USERNAME_MAX_LENGTH,
   stripDisallowedUsernameCharacters,
 } from '@oxy.so/contracts/client';
 import { useUsernameAvailability } from '../hooks/useUsernameAvailability';
 import { GroupedSection, GroupedSectionItem } from '@oxy.so/bloom/grouped-section';
+import { BirthDateField } from '../components/BirthDateField';
 import type { User } from '@oxy.so/core';
 import { useI18n } from '../hooks/useI18n';
-import { fromCalendarDate, toCalendarDate } from '../utils/calendarDate';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
 import { useOxy } from '../context/oxyRuntimeContext';
 import { useProfileEditing } from '../hooks/useProfileEditing';
@@ -53,6 +51,32 @@ export type ProfileFieldType =
   | 'locations'
   | 'links'
   | 'pronouns';
+
+/** The editors there are: `location` is another name of the locations list. */
+type ProfileEditor = Exclude<ProfileFieldType, 'location'>;
+const PROFILE_EDITORS: Record<ProfileFieldType, ProfileEditor> = {
+  displayName: 'displayName',
+  username: 'username',
+  bio: 'bio',
+  phone: 'phone',
+  address: 'address',
+  birthday: 'birthday',
+  location: 'locations',
+  locations: 'locations',
+  links: 'links',
+  pronouns: 'pronouns',
+};
+
+/**
+ * The editor a field opens. Apps open this screen by name with untyped props
+ * (`showBottomSheet`), so a field it does not know opens the first editor: a
+ * titled sheet with nothing in it is not an answer.
+ */
+function profileEditorFor(field: unknown): ProfileEditor {
+  return typeof field === 'string' && Object.keys(PROFILE_EDITORS).includes(field)
+    ? PROFILE_EDITORS[field as ProfileFieldType]
+    : 'displayName';
+}
 
 /**
  * Field configuration for each field type
@@ -99,7 +123,7 @@ type EditableListItem = {
  */
 function buildInitialProfileState(
   user: User | null,
-  fieldType: ProfileFieldType,
+  fieldType: ProfileEditor,
 ): { fieldValues: Record<string, string>; listItems: EditableListItem[] } {
   if (!user) {
     return { fieldValues: {}, listItems: [] };
@@ -184,8 +208,9 @@ function buildInitialProfileState(
 const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
   goBack,
   onClose,
-  fieldType = 'displayName',
+  fieldType: requestedField,
 }) => {
+  const fieldType = profileEditorFor(requestedField);
   // Editing "my" profile targets the ACTIVE account — writes authenticate as
   // the active session, which IS that account — so the initial field values
   // must mirror the active account (an org/project/bot when switched, else the
@@ -364,7 +389,6 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
         return {
           title: t('editProfile.items.birthday.title') || 'Birthday',
           subtitle: t('editProfile.items.birthday.subtitle') || 'Your date of birth',
-          // The shared date picker writes the same date-only API field.
           fields: [
             {
               key: 'dateOfBirth',
@@ -388,11 +412,6 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
             t('editProfile.items.links.subtitle') || 'Share your website, social profiles, etc.',
           fields: [],
           isList: true,
-        };
-      default:
-        return {
-          title: 'Edit Field',
-          fields: [],
         };
     }
   }, [fieldType, t, kind, invalidNameMessage]);
@@ -429,19 +448,18 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
     return isValid;
   }, [fieldConfig.fields, fieldValues]);
 
-  // Add item to list
-  const handleAddItem = useCallback(() => {
-    if (!newItemValue.trim()) return;
+  // The list with the location still in the input: typing one and pressing Save
+  // saves it, with or without pressing Add first.
+  const withTypedLocation = (): EditableListItem[] => {
+    const name = newItemValue.trim();
+    return name ? [...listItems, { id: `location-${Date.now()}`, name }] : listItems;
+  };
 
-    if (fieldType === 'locations') {
-      const newItem = {
-        id: `location-${Date.now()}`,
-        name: newItemValue.trim(),
-      };
-      setListItems((prev) => [...prev, newItem]);
-    }
+  // Add item to list
+  const handleAddItem = () => {
+    setListItems(withTypedLocation());
     setNewItemValue('');
-  }, [newItemValue, fieldType]);
+  };
 
   // Remove item from list
   const handleRemoveItem = useCallback((id: string) => {
@@ -455,7 +473,7 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
       let success = false;
       if (fieldType === 'locations') {
         success = await saveProfile({
-          locations: listItems.map((item) => ({
+          locations: withTypedLocation().map((item) => ({
             id: item.id,
             name: String(item.name || ''),
             ...(item.label !== undefined && { label: String(item.label) }),
@@ -506,7 +524,11 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
     }
   };
 
-  const saveDisabled = isSaving || (fieldType === 'username' && !usernameCheck.canSave);
+  const saveDisabled =
+    isSaving ||
+    (fieldType === 'username' && !usernameCheck.canSave) ||
+    // Two of a date's three parts are not a date.
+    (fieldType === 'birthday' && !fieldValues.dateOfBirth);
   useSurfaceHeader({
     title: fieldConfig.title,
     subtitle: fieldConfig.subtitle,
@@ -640,23 +662,15 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
     );
   };
 
-  // Keep birthdays date-only: local calendar components avoid UTC day shifts.
-  const renderBirthdayPicker = () => {
-    return (
-      <View style={styles.stack}>
-        <TextFieldLabel>{fieldConfig.title}</TextFieldLabel>
-        <DatePicker
-          value={fromCalendarDate(fieldValues.dateOfBirth)}
-          minDate={new Date(MIN_BIRTH_YEAR, 0, 1)}
-          maxDate={new Date()}
-          accessibilityLabel={fieldConfig.title}
-          placeholder={fieldConfig.fields[0].placeholder}
-          disabled={isSaving}
-          onChange={(date) => handleFieldChange('dateOfBirth', date ? toCalendarDate(date) : '')}
-        />
-      </View>
-    );
-  };
+  const renderBirthdayPicker = () => (
+    <BirthDateField
+      label={fieldConfig.title}
+      value={fieldValues.dateOfBirth || ''}
+      onChange={(date) => handleFieldChange('dateOfBirth', date)}
+      disabled={isSaving}
+      testID="profile-birthdate"
+    />
+  );
 
   // Links are edited as chips (reorder, add, edit); locations stay a text list.
   const renderListContent = () => {
@@ -758,7 +772,6 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
 export default React.memo(EditProfileFieldScreen);
 
 const styles = StyleSheet.create({
-  stack: { gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fill: { flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
   container: { gap: 24, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },

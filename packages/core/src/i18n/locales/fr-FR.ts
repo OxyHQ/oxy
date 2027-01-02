@@ -148,6 +148,9 @@ const dict = {
       subtitle:
         'Elle sert à appliquer les protections adaptées à votre âge. Personne d’autre ne la voit.',
       label: 'Date de naissance',
+      day: 'Jour',
+      month: 'Mois',
+      year: 'Année',
       required: 'Choisissez votre date de naissance.',
       guardianNote:
         'Si vous avez moins de 13 ans, votre compte a besoin d’un parent ou d’un tuteur. Vous l’invitez juste après l’avoir créé.',

@@ -146,6 +146,9 @@ const dict = {
       subtitle:
         'Ini dipakai untuk menerapkan perlindungan yang sesuai dengan usiamu. Tidak ada orang lain yang melihatnya.',
       label: 'Tanggal lahir',
+      day: 'Hari',
+      month: 'Bulan',
+      year: 'Tahun',
       required: 'Pilih tanggal lahirmu.',
       guardianNote:
         'Jika usiamu di bawah 13 tahun, akunmu memerlukan orang tua atau wali. Kamu mengundangnya segera setelah akun dibuat.',

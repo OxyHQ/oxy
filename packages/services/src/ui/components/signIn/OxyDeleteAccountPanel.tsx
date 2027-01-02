@@ -96,8 +96,10 @@ export const OxyDeleteAccountPanel: React.FC<OxyDeleteAccountPanelProps> = ({
         });
         if (!confirmed) return;
         await oxyServices.users.deleteMe(confirmText.trim(), { reauth: proof });
-        await logout().catch(() => undefined);
+        // Said before signing out: that takes this account away, and without it
+        // the panel has no security state to read and would wait for one.
         setDeleted(true);
+        await logout().catch(() => undefined);
         onDeleted?.();
       }}
       secondary={onCancel ? { label: t('common.cancel'), onPress: onCancel } : undefined}

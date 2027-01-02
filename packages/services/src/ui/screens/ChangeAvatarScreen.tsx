@@ -15,9 +15,10 @@
  * own async work (URL resolution + measurement), so no frame is left on screen
  * waiting.
  *
- * The surface resolves with an {@link AvatarCropResult} (the crop confirmed) or
- * an {@link AvatarRemovalResult} (the user removed their photo). This screen
- * performs NO writes: `useAvatarPicker` owns the single upload/removal path.
+ * This screen performs NO writes: `useAvatarPicker` owns the single
+ * upload/removal path and passes it in as `onSave`. The surface stays open and
+ * busy until that has finished, then resolves with the choice (an
+ * {@link AvatarCropResult}, or an {@link AvatarRemovalResult}).
  *
  * `expo-image-picker` is an optional peer dependency — it is loaded with
  * `await import(...)` so an app that never changes avatars need not install it,
@@ -38,6 +39,7 @@ import {
   AdmonitionButton,
 } from '@oxy.so/bloom/admonition';
 import { surfaces as bloomSurfaces } from '@oxy.so/bloom/surfaces';
+import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { toast } from '@oxy.so/bloom/toast';
 import { getNormalizedUserHandle, logger } from '@oxy.so/core';
@@ -47,7 +49,8 @@ import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
 import { SettingsIcon } from '../components/SettingsIcon';
 import type { BaseScreenProps } from '../types/navigation';
-import type { AvatarPickerSubject } from '../hooks/useAvatarPicker';
+import { useSaveAvatarChoice } from '../hooks/useSaveAvatarChoice';
+import type { AvatarPickerSubject, SaveAvatarChoice } from '../hooks/useAvatarPicker';
 
 /** Component name used in `logger` context for filtered diagnostics. */
 const LOG_COMPONENT = 'ChangeAvatarScreen';
@@ -145,7 +148,17 @@ function readSubject(value: unknown): AvatarPickerSubject | null {
   };
 }
 
-const ChangeAvatarScreen: React.FC<BaseScreenProps> = ({ navigate, dismiss, subject }) => {
+export interface ChangeAvatarScreenProps extends BaseScreenProps {
+  /** Saves the choice while the surface stays open (see `changeAvatar`). */
+  onSave?: SaveAvatarChoice;
+}
+
+const ChangeAvatarScreen: React.FC<ChangeAvatarScreenProps> = ({
+  navigate,
+  dismiss,
+  subject,
+  onSave,
+}) => {
   const bloomTheme = useTheme();
   const { t } = useI18n();
   const { user, oxyServices } = useOxy();
@@ -156,6 +169,9 @@ const ChangeAvatarScreen: React.FC<BaseScreenProps> = ({ navigate, dismiss, subj
   const [denied, setDenied] = useState<DeniedSource | null>(null);
   /** True while a source is being opened, so rows can't be double-fired. */
   const [busy, setBusy] = useState(false);
+  /** True while the removal is being written, which its row shows. */
+  const [removing, setRemoving] = useState(false);
+  const saveChoice = useSaveAvatarChoice(onSave, dismiss);
 
   useSurfaceHeader(useMemo(() => ({ title: t('changeAvatar.title') }), [t]));
 
@@ -184,9 +200,9 @@ const ChangeAvatarScreen: React.FC<BaseScreenProps> = ({ navigate, dismiss, subj
    */
   const goToCrop = useCallback(
     (cropProps: Record<string, unknown>) => {
-      navigate?.('AvatarCrop', cropProps);
+      navigate?.('AvatarCrop', { ...cropProps, onSave });
     },
-    [navigate],
+    [navigate, onSave],
   );
 
   /**
@@ -297,7 +313,7 @@ const ChangeAvatarScreen: React.FC<BaseScreenProps> = ({ navigate, dismiss, subj
     });
   }, [navigate, handleOxyFilePicked]);
 
-  /** Confirm, then resolve the surface with the removal so the caller writes it. */
+  /** Confirm, then save the removal; the surface closes once it is written. */
   const removeCurrentPhoto = useCallback(async () => {
     const confirmed = await bloomSurfaces.confirm({
       title: t('changeAvatar.remove.confirmTitle'),
@@ -308,8 +324,12 @@ const ChangeAvatarScreen: React.FC<BaseScreenProps> = ({ navigate, dismiss, subj
     });
     if (!confirmed) return;
     const removal: AvatarRemovalResult = { removed: true };
-    dismiss?.(removal);
-  }, [dismiss, t]);
+    setBusy(true);
+    setRemoving(true);
+    await saveChoice(removal);
+    setRemoving(false);
+    setBusy(false);
+  }, [saveChoice, t]);
 
   const openSystemSettings = useCallback(() => {
     void Linking.openSettings();
@@ -382,6 +402,9 @@ const ChangeAvatarScreen: React.FC<BaseScreenProps> = ({ navigate, dismiss, subj
           description={t('changeAvatar.sources.remove.description')}
           destructive
           disabled={busy || !currentAvatar}
+          rightElement={
+            removing ? <SpinnerIcon color={bloomTheme.colors.error} size={16} /> : undefined
+          }
           onPress={() => void removeCurrentPhoto()}
         />
       </GroupedSection>

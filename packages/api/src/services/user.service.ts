@@ -19,7 +19,7 @@ import { USERS_BY_IDS_INCLUDES, type UsersByIdsInclude } from '../schemas/users.
  *   rows, so a malformed id takes the "no such user" path.
  */
 
-import { and, eq, inArray, ne, notInArray, or, sql, type SQL } from '@oxy.so/db/drizzle';
+import { and, asc, eq, inArray, ne, notInArray, or, sql, type SQL } from '@oxy.so/db/drizzle';
 import { publicColumns } from '@oxy.so/db/assert';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { blocks } from '../db/schema/blocks';
@@ -99,7 +99,12 @@ import {
   isAssignableUserColor,
   isUserColorPreset,
 } from '../utils/profileColor';
-import { userIdentityFields, deriveIsFederated, toThemePreference } from '../utils/userTransform';
+import {
+  userIdentityFields,
+  deriveIsFederated,
+  primaryLocationOf,
+  toThemePreference,
+} from '../utils/userTransform';
 import {
   accountNameInvalidKey,
   accountNameInvalidMessage,
@@ -160,6 +165,8 @@ export interface SelfUserView extends PublicUserView {
    * are editable. Owner-only: it never rides a public view.
    */
   nameVerifiedAt: string | null;
+  /** The places saved on the profile, in the order they were saved. Owner-only. */
+  locations: SavedLocation[];
 }
 
 /**
@@ -218,6 +225,8 @@ export interface UserResponseSource {
   nameDisplay?: unknown;
   /** Owner-only: a `Date` (flat row) or ISO string (self view). */
   nameVerifiedAt?: unknown;
+  /** Owner-only: the saved places ({@link SelfUserView}). */
+  locations?: unknown;
   federationActorUri?: unknown;
   federationDomain?: unknown;
   privacyFediverseSharing?: unknown;
@@ -499,6 +508,51 @@ type SelfUserRow = PublicUserRow & {
   themePreferenceColorPreset: string | null;
 };
 
+/** One saved place, as the owner reads it and writes it back. */
+export type SavedLocation = Awaited<ReturnType<typeof readSavedLocations>>[number];
+
+/**
+ * The places an account saved on its profile, in the order it saved them. A save
+ * replaces the whole list at one instant, so the row ids, which ascend as the
+ * rows are written, order the places within it.
+ */
+async function readSavedLocations(userId: string) {
+  const rows = await getDb()
+    .select()
+    .from(userLocations)
+    .where(eq(userLocations.userId, userId))
+    .orderBy(asc(userLocations.createdAt), asc(userLocations.id));
+  return rows.map((location) => ({
+    id: location.locationKey,
+    name: location.name,
+    label: location.label ?? undefined,
+    type: location.type,
+    address: {
+      street: location.street ?? undefined,
+      streetNumber: location.streetNumber ?? undefined,
+      streetDetails: location.streetDetails ?? undefined,
+      postalCode: location.postalCode ?? undefined,
+      city: location.city ?? undefined,
+      state: location.state ?? undefined,
+      country: location.country ?? undefined,
+      formattedAddress: location.formattedAddress ?? undefined,
+    },
+    coordinates:
+      location.latitude !== null && location.longitude !== null
+        ? { lat: location.latitude, lon: location.longitude }
+        : undefined,
+    metadata: {
+      placeId: location.placeId ?? undefined,
+      osmId: location.osmId ?? undefined,
+      osmType: location.osmType ?? undefined,
+      countryCode: location.countryCode ?? undefined,
+      timezone: location.timezone ?? undefined,
+    },
+    createdAt: location.createdAt,
+    updatedAt: location.updatedAt,
+  }));
+}
+
 /**
  * Flat self row → the owner-facing view.
  *
@@ -507,8 +561,13 @@ type SelfUserRow = PublicUserRow & {
  * representable state — the check here keeps the DTO honest regardless.
  */
 async function toSelfUserView(row: SelfUserRow): Promise<SelfUserView> {
+  const [publicView, locations] = await Promise.all([
+    toPublicUserView(row),
+    readSavedLocations(row.id),
+  ]);
   const view: SelfUserView = {
-    ...(await toPublicUserView(row)),
+    ...publicView,
+    locations,
     userPreferences: { displayCurrency: row.preferenceDisplayCurrency ?? undefined },
     languages: row.languages,
     phone: row.phone ?? undefined,
@@ -717,39 +776,33 @@ export class UserService {
     userId = await resolveCanonicalUserId(userId);
     const db = getDb();
 
-    const [rows, ancestorRows, locationRows, linkRows, domainRows, balanceRows] = await Promise.all(
-      [
-        db.select(accountDocumentColumns).from(users).where(eq(users.id, userId)).limit(1),
-        db
-          .select({ ancestorId: userAncestors.ancestorId })
-          .from(userAncestors)
-          .where(eq(userAncestors.userId, userId))
-          .orderBy(userAncestors.depth),
-        db
-          .select()
-          .from(userLocations)
-          .where(eq(userLocations.userId, userId))
-          .orderBy(userLocations.createdAt),
-        db
-          .select()
-          .from(userLinkMetadata)
-          .where(eq(userLinkMetadata.userId, userId))
-          .orderBy(userLinkMetadata.position),
-        db
-          .select({
-            domain: userVerifiedDomains.domain,
-            verifiedAt: userVerifiedDomains.verifiedAt,
-            method: userVerifiedDomains.method,
-          })
-          .from(userVerifiedDomains)
-          .where(eq(userVerifiedDomains.userId, userId)),
-        db
-          .select({ total: ethosBalances.total })
-          .from(ethosBalances)
-          .where(eq(ethosBalances.userId, userId))
-          .limit(1),
-      ],
-    );
+    const [rows, ancestorRows, locations, linkRows, domainRows, balanceRows] = await Promise.all([
+      db.select(accountDocumentColumns).from(users).where(eq(users.id, userId)).limit(1),
+      db
+        .select({ ancestorId: userAncestors.ancestorId })
+        .from(userAncestors)
+        .where(eq(userAncestors.userId, userId))
+        .orderBy(userAncestors.depth),
+      readSavedLocations(userId),
+      db
+        .select()
+        .from(userLinkMetadata)
+        .where(eq(userLinkMetadata.userId, userId))
+        .orderBy(userLinkMetadata.position),
+      db
+        .select({
+          domain: userVerifiedDomains.domain,
+          verifiedAt: userVerifiedDomains.verifiedAt,
+          method: userVerifiedDomains.method,
+        })
+        .from(userVerifiedDomains)
+        .where(eq(userVerifiedDomains.userId, userId)),
+      db
+        .select({ total: ethosBalances.total })
+        .from(ethosBalances)
+        .where(eq(ethosBalances.userId, userId))
+        .limit(1),
+    ]);
 
     const row = rows[0];
     if (!row) return null;
@@ -799,35 +852,7 @@ export class UserService {
       birthday: row.birthday ?? undefined,
       links: linksMetadata.map((link) => link.url),
       linksMetadata,
-      locations: locationRows.map((location) => ({
-        id: location.locationKey,
-        name: location.name,
-        label: location.label ?? undefined,
-        type: location.type,
-        address: {
-          street: location.street ?? undefined,
-          streetNumber: location.streetNumber ?? undefined,
-          streetDetails: location.streetDetails ?? undefined,
-          postalCode: location.postalCode ?? undefined,
-          city: location.city ?? undefined,
-          state: location.state ?? undefined,
-          country: location.country ?? undefined,
-          formattedAddress: location.formattedAddress ?? undefined,
-        },
-        coordinates:
-          location.latitude !== null && location.longitude !== null
-            ? { lat: location.latitude, lon: location.longitude }
-            : undefined,
-        metadata: {
-          placeId: location.placeId ?? undefined,
-          osmId: location.osmId ?? undefined,
-          osmType: location.osmType ?? undefined,
-          countryCode: location.countryCode ?? undefined,
-          timezone: location.timezone ?? undefined,
-        },
-        createdAt: location.createdAt,
-        updatedAt: location.updatedAt,
-      })),
+      locations,
       verifiedDomains: domainRows,
       accountExpiresAfterInactivityDays: row.accountExpiresAfterInactivityDays ?? undefined,
       privacySettings: {
@@ -2403,6 +2428,12 @@ export class UserService {
       // the date a name was verified says how the account was vetted. `null`
       // while the name is editable.
       response.nameVerifiedAt = isoInstantOrNull(user.nameVerifiedAt);
+      // The saved places, and the one a profile shows. Owner-only as well: where
+      // someone lives or works is theirs, and nothing here says they publish it.
+      if (Array.isArray(user.locations)) {
+        response.locations = user.locations;
+        response.primaryLocation = primaryLocationOf(user.locations);
+      }
       // Portable theme preference — a personal setting, so it rides ONLY the
       // self payload (`GET /users/me`, `PUT /users/me`), which is what cold boot
       // loads. Gated with the other private fields so it never leaks onto other

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### A person in an Oxy app gets the follow target of a topic from `POST /v2/follow-targets`
+
+- `POST /v2/follow-targets` with `kind: "oxy.topic"` answers a person in one of Oxy's own apps with the platform's target for that topic, as `POST /topics/:slug/follow-target` does. A web sign-in makes the shared Oxy session, which belongs to no application, so the route refused it with 403 "This session was not created through an application authorization" although the same session may follow the target. Only the URI is read, it must name an existing topic (400, 404), and the stored snapshot is the catalogue's.
+- Nothing else opens: every other kind, namespaces, kinds and third parties stay on the application authorization and its `follow-targets:register` grant.
+
+### The owner's profile carries the saved locations
+
+- `GET` and `PUT /users/me` answer `locations` (oldest first) and `primaryLocation`, the name of the first. Both were written and never read back, so an app showed "Not set" after a save. They go to the account's owner only; no other viewer's answer changes. No migration.
+
 ### A deleted account's media is purged from the Cloudflare edge, and the purge is tracked
 
 - The account-storage deletion worker (`accountStorageDeletion.worker.ts`) now owes the `cloud.oxy.so` purge as durably as the delete: it records each public object's URL before deleting it (new table `storage_object_deletion_purges`, migration 0327), purges them 100 to a request with the existing Cloudflare helper, and completes a row only when none is owed. A failing purge leaves the objects deleted, the remaining URLs recorded and the row retrying on its usual backoff. A spelling a live asset with the same bytes still uses is never deleted, so its URL is never purged. No new environment variable or secret. See `docs/identity/account-storage-deletion.md`.

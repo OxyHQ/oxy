@@ -319,6 +319,9 @@ const dict = {
       title: 'When were you born?',
       subtitle: 'It sets the right protections for your age. Nobody else sees it.',
       label: 'Date of birth',
+      day: 'Day',
+      month: 'Month',
+      year: 'Year',
       required: 'Choose your date of birth.',
       guardianNote:
         'If you are under 13, your account needs a parent or guardian. You invite them right after creating it.',

@@ -368,6 +368,12 @@ export function mergeUsers(
   if (count !== undefined) merged._count = count;
   const relationship = mergeRelationship(existing.relationship, incoming.relationship);
   if (relationship !== undefined) merged.relationship = relationship;
+  // A copy with the saved places has all of them, so the one the profile shows
+  // is that copy's too: none once the last was removed, where the server sends
+  // no `primaryLocation`.
+  if (Array.isArray(incoming.locations) && !isMeaningful(incoming.primaryLocation)) {
+    delete merged.primaryLocation;
+  }
   if (cleared) {
     for (const field of cleared) {
       if (field === 'name.displayName') continue; // handled by `mergeName`.

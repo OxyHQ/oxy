@@ -6,23 +6,12 @@
  */
 
 import type React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { SurfaceBody } from '../components/SurfaceBody';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
-
-/** Bloom's large-title gutter (`screen-margin`), as the account dialog uses. */
-const SCREEN_MARGIN = 20;
 
 export const AccountSecurityPanelFrame: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   useSurfaceHeader({});
-  return <View style={styles.body}>{children}</View>;
+  return <SurfaceBody>{children}</SurfaceBody>;
 };
-
-const styles = StyleSheet.create({
-  body: {
-    paddingTop: 4,
-    paddingBottom: 20,
-    paddingHorizontal: SCREEN_MARGIN,
-  },
-});

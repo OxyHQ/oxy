@@ -145,6 +145,9 @@ const dict = {
       title: 'Quan vas néixer?',
       subtitle: 'Serveix per aplicar les proteccions adequades a la teva edat. Ningú més la veu.',
       label: 'Data de naixement',
+      day: 'Dia',
+      month: 'Mes',
+      year: 'Any',
       required: 'Tria la teva data de naixement.',
       guardianNote:
         'Si tens menys de 13 anys, el teu compte necessita la mare, el pare o un tutor. El convides just després de crear-lo.',

@@ -204,6 +204,24 @@ describe('storeUsers — a declared clear never beats a real value', () => {
   });
 });
 
+describe('storeUsers — the location a profile shows follows the saved places', () => {
+  it('goes with the last saved place, and stays when a copy carries none', () => {
+    seedFullEntry();
+    storeUsers({
+      id: 'u1',
+      locations: [{ id: 'a', name: 'Barcelona' }],
+      primaryLocation: 'Barcelona',
+    });
+    // A public profile of the same person carries neither field.
+    storeUsers({ id: 'u1', username: 'alice', bio: 'new bio' });
+    expect(readById('u1')?.primaryLocation).toBe('Barcelona');
+
+    storeUsers({ id: 'u1', locations: [] });
+    expect(readById('u1')?.locations).toEqual([]);
+    expect(readById('u1')).not.toHaveProperty('primaryLocation');
+  });
+});
+
 describe('storeUsers — a batch stays guarded', () => {
   it('never empties a field without a declaration', () => {
     // A batch is a multi-user projection: exactly the sparse source the guard

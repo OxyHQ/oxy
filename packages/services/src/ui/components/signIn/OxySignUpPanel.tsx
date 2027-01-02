@@ -19,14 +19,11 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { DatePicker } from '@oxy.so/bloom/date-picker';
-import { TextFieldLabel } from '@oxy.so/bloom/text-field';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { toast } from '@oxy.so/bloom/toast';
 import { Text } from '@oxy.so/bloom/typography';
 import type { EmailVerificationConfirmResponse } from '@oxy.so/contracts';
 import {
-  MIN_BIRTH_YEAR,
   SIGN_IN_ERROR_CODES,
   USERNAME_MAX_LENGTH,
   ageBandOf,
@@ -40,7 +37,6 @@ import { useI18n } from '../../hooks/useI18n';
 import { useUsernameAvailability } from '../../hooks/useUsernameAvailability';
 import { getCommonsAcquisitionUrl } from '../../utils/commonsStoreLinks';
 import { isWebBrowser } from '../../utils/isWebBrowser';
-import { fromCalendarDate, toCalendarDate } from '../../utils/calendarDate';
 import { renderHandlePreview } from '../../utils/handlePreview';
 import {
   shareUsernameLookup,
@@ -49,6 +45,7 @@ import {
 import { checkUsernameDraft, describeUsernameRefusal } from '../../utils/usernamePolicy';
 import { SubtleLink } from '../authChooser/primitives';
 import { useAccountDialogHost } from '../accountDialogHost';
+import { BirthDateField } from '../BirthDateField';
 import { OxyAuthScreen, OxyAuthScreenHeader, OxyAuthTerms } from './OxyAuthScreen';
 import { readSignInFlow, writeSignInFlow } from './signInFlowStore';
 import {
@@ -358,15 +355,11 @@ export const OxySignUpPanel: React.FC<OxySignUpPanelProps> = ({
           />
           {progress(1)}
           <View style={{ gap: 8 }}>
-            <TextFieldLabel>{t('signup.birthdate.label')}</TextFieldLabel>
-            <DatePicker
-              value={fromCalendarDate(dateOfBirth)}
-              minDate={new Date(MIN_BIRTH_YEAR, 0, 1)}
-              maxDate={new Date()}
-              accessibilityLabel={t('signup.birthdate.label')}
-              placeholder={t('signup.birthdate.label')}
+            <BirthDateField
+              label={t('signup.birthdate.label')}
+              value={dateOfBirth}
               onChange={(date) => {
-                setDateOfBirth(date ? toCalendarDate(date) : '');
+                setDateOfBirth(date);
                 if (error) setError(null);
               }}
               testID="signup-birthdate"

@@ -42,6 +42,7 @@ import { appGrants } from '../db/schema/appGrants';
 import { applicationWebOrigins } from '../db/schema/applicationRecognition';
 import { applications } from '../db/schema/applications';
 import { authSessions } from '../db/schema/authSessions';
+import type { AuthRequest } from '../middleware/auth';
 import { isFollowScope } from '../utils/applicationScopes';
 import { isTrustedApplication } from '@oxy.so/contracts';
 
@@ -110,6 +111,24 @@ export interface FollowSessionCaller {
   hostApplicationId: string | null;
   /** The browser's `Origin`, when one was sent. */
   origin: string | null;
+}
+
+/**
+ * The caller behind a request `authMiddleware` verified, or `null` when it
+ * carries no person's session.
+ */
+export function followSessionCallerOf(req: AuthRequest): FollowSessionCaller | null {
+  const userId = req.user?.id;
+  const sessionId = req.sessionId;
+  if (!userId || !sessionId) return null;
+  const { origin } = req.headers;
+  return {
+    userId,
+    sessionId,
+    sessionApplicationId: req.oxyToken?.applicationId ?? null,
+    hostApplicationId: req.oxyToken?.host?.applicationId ?? null,
+    origin: typeof origin === 'string' && origin ? origin : null,
+  };
 }
 
 type ApplicationTrust = Parameters<typeof isTrustedApplication>[0] & { id: string; status: string };

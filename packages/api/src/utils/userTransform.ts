@@ -112,6 +112,16 @@ export function toThemePreference(value: unknown): ThemePreference | undefined {
   return undefined;
 }
 
+/**
+ * The place a profile shows out of the saved `locations`: the first one, by name.
+ * `undefined` without one. Both user serializers answer it beside `locations`,
+ * so it is only ever on a response that already carries the owner's own list.
+ */
+export function primaryLocationOf(locations: unknown): string | undefined {
+  const first: unknown = Array.isArray(locations) ? locations[0] : undefined;
+  return (isRecord(first) && stringValue(first.name)?.trim()) || undefined;
+}
+
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
@@ -324,6 +334,7 @@ export function formatUserResponse(user: unknown) {
     bio: stringValue(user.bio),
     description: stringValue(user.description),
     locations: Array.isArray(user.locations) ? user.locations : undefined,
+    primaryLocation: primaryLocationOf(user.locations),
     links: Array.isArray(user.links)
       ? user.links.filter((link): link is string => typeof link === 'string')
       : undefined,
