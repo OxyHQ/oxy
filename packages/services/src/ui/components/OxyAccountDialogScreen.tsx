@@ -22,12 +22,12 @@
 
 import type React from 'react';
 import { useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
 import { useOxy } from '../context/oxyRuntimeContext';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
 import type { BaseScreenProps } from '../types/navigation';
 import OxyAuthChooser from './OxyAuthChooser';
+import { SurfaceBody } from './SurfaceBody';
 import { useAccountDialogSnapshot } from '../hooks/accountDialogSnapshot';
 
 /**
@@ -69,8 +69,9 @@ const OxyAccountDialogScreen: React.FC<BaseScreenProps> = ({ canGoBack }) => {
   // The account menu names the account in its first card; only back/close
   // belong in its bar. Active sign-in requests keep their informative title.
 
+  const title = view === 'qr' ? t('accountSwitcher.signInWithOxy') : undefined;
   useSurfaceHeader({
-    title: view === 'qr' ? t('accountSwitcher.signInWithOxy') : undefined,
+    title,
     onBack: showBack ? goBack : backsToHost ? closeAccountDialog : undefined,
   });
 
@@ -79,26 +80,10 @@ const OxyAccountDialogScreen: React.FC<BaseScreenProps> = ({ canGoBack }) => {
   }
 
   return (
-    <View style={styles.bodyContent}>
+    <SurfaceBody titled={title !== undefined}>
       <OxyAuthChooser onComplete={closeAccountDialog} />
-    </View>
+    </SurfaceBody>
   );
 };
-
-/**
- * The screen gutter. In the Dialog's nav-header mode the surface adds NO content
- * padding of its own — the large title and each screen own theirs — so this must
- * match Bloom's own large-title gutter (`screen-margin`, 20px) for the body to
- * line up with the title above it.
- */
-const SCREEN_MARGIN = 20;
-
-const styles = StyleSheet.create({
-  bodyContent: {
-    paddingTop: 4,
-    paddingBottom: 20,
-    paddingHorizontal: SCREEN_MARGIN,
-  },
-});
 
 export default OxyAccountDialogScreen;
