@@ -45,7 +45,7 @@ describe('OxyServices.mintFromDeviceSecret', () => {
     expect(makeRequestSpy).toHaveBeenCalledWith(
       'POST',
       '/session/device/token',
-      { deviceId: 'dev-1', deviceSecret: 'ds-1' },
+      { deviceId: 'dev-1', deviceSecret: 'ds-1', acceptSignedOut: true },
       expect.objectContaining({ cache: false, skipAuth: true, retry: false, bypassQueue: true }),
     );
   });
@@ -58,7 +58,7 @@ describe('OxyServices.mintFromDeviceSecret', () => {
     expect(makeRequestSpy).toHaveBeenCalledWith(
       'POST',
       '/session/device/token',
-      { deviceId: 'dev-1', deviceSecret: 'ds-1', accountId: 'vault-user' },
+      { deviceId: 'dev-1', deviceSecret: 'ds-1', acceptSignedOut: true, accountId: 'vault-user' },
       expect.anything(),
     );
     // The response still reports the device's TRUE active account — a pinned
