@@ -3,11 +3,10 @@
  * every page of the auth.oxy.so IdP render these, so the two cannot drift:
  *
  *   header   the Oxy mark (56) or the screen's own icon, then the title
- *            (48/800, tight) and a 18px description, 8 apart
+ *            (48/800, tight) and an 18px description, 8 apart
  *   screen   blocks 24 apart, at most 448 wide
- *   surface  inside a dialog or a sheet, both compact (mark 40, title 32,
- *            description 16, blocks 16 apart): a whole step fits an 800px tall
- *            window, and the actions stay within a phone's sheet
+ *   surface  keep the same type and mark in dialogs and sheets. Only the gap
+ *            between blocks changes to 16. Short viewports scroll the form.
  *   split    from `md`, Bloom `AuthCard`'s split base — max 880, radius 24,
  *            1px border, two equal columns, the right one on the secondary
  *            surface; below `md` the right column is dropped, not stacked
@@ -31,7 +30,6 @@ import { LogoIcon } from '../logo/LogoIcon';
 import { withEmailBreaks } from './emailBreaks';
 
 const LOGO_HEIGHT = 56;
-const SURFACE_LOGO_HEIGHT = 40;
 
 const TITLE = { fontSize: 48, lineHeight: 48, fontWeight: '800', letterSpacing: -1.2 } as const;
 const DESCRIPTION = {
@@ -39,9 +37,6 @@ const DESCRIPTION = {
   lineHeight: 28,
   ...(Platform.OS === 'web' && { textWrap: 'balance' }),
 } as const;
-/** The header inside a surface, over `TITLE` and `DESCRIPTION`. */
-const SURFACE_TITLE = { fontSize: 32, lineHeight: 36, letterSpacing: -0.8 } as const;
-const SURFACE_DESCRIPTION = { fontSize: 16, lineHeight: 24 } as const;
 const TERMS = { fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 24 } as const;
 /** A title focused by code is a place, not a control: no focus ring. */
 const PLACE = { outlineWidth: 0 } as const;
@@ -70,8 +65,8 @@ export const OxyAuthScreenHeader: React.FC<OxyAuthScreenHeaderProps> = ({
   const inSurface = useIsInSurface();
   const focusable = titleRef != null && Platform.OS === 'web';
   return (
-    <View style={inSurface ? styles.surfaceStack : styles.stack}>
-      {icon ?? <LogoIcon height={inSurface ? SURFACE_LOGO_HEIGHT : LOGO_HEIGHT} />}
+    <View style={inSurface ? styles.surfaceGap : styles.stack}>
+      {icon ?? <LogoIcon height={LOGO_HEIGHT} />}
       <View style={styles.titleBlock}>
         <Text
           accessibilityRole="header"
@@ -79,12 +74,7 @@ export const OxyAuthScreenHeader: React.FC<OxyAuthScreenHeaderProps> = ({
           // `tabIndex` to its host text; neither is in React Native's `TextProps`.
           {...{ ref: titleRef }}
           {...(focusable ? { tabIndex: -1 } : null)}
-          style={[
-            TITLE,
-            inSurface ? SURFACE_TITLE : null,
-            { color: theme.colors.text },
-            focusable ? PLACE : null,
-          ]}
+          style={[TITLE, { color: theme.colors.text }, focusable ? PLACE : null]}
         >
           {title}
         </Text>
@@ -92,11 +82,7 @@ export const OxyAuthScreenHeader: React.FC<OxyAuthScreenHeaderProps> = ({
           typeof description === 'string' ? (
             <Text
               textBreakStrategy="balanced"
-              style={[
-                DESCRIPTION,
-                inSurface ? SURFACE_DESCRIPTION : null,
-                { color: theme.colors.textSecondary },
-              ]}
+              style={[DESCRIPTION, { color: theme.colors.textSecondary }]}
             >
               {withEmailBreaks(description)}
             </Text>
@@ -221,7 +207,6 @@ const styles = StyleSheet.create({
   screenCap: { maxWidth: 448 },
   surfaceGap: { gap: 16 },
   stack: { gap: 24 },
-  surfaceStack: { gap: 16 },
   titleBlock: { gap: 8 },
   centered: { minHeight: 300, alignItems: 'center', justifyContent: 'center' },
 });
