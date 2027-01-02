@@ -4,11 +4,11 @@ import { activeRuntime } from '../runtime/activeRuntime';
 import type { Pronouns, UserProfileUpdate } from '@oxy.so/contracts';
 import { PRONOUNS } from '@oxy.so/contracts/client';
 
-interface ProfileLocation {
+/** A saved place. What else the server keeps of it (type, address, coordinates) is saved back too. */
+export interface ProfileLocation {
   id: string;
   name: string;
-  label?: string;
-  coordinates?: { lat: number; lon: number };
+  [detail: string]: unknown;
 }
 
 interface ProfileLinkMetadata {

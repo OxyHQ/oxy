@@ -135,6 +135,15 @@ type Step =
   | { name: 'password'; identifier: string }
   | { name: 'second-factor'; challengeId: string; identifier: string };
 
+/**
+ * Where a sign-in the server accepted goes when its session could not be
+ * installed: its request or challenge is spent, so the step that held it has
+ * nothing left to send, and the person starts again.
+ */
+function afterSpent(step: Step): Step {
+  return 'requestId' in step || 'challengeId' in step ? { name: 'start' } : step;
+}
+
 /** `step` as it is drawn: a request that has signed in is spent, its secret of no more use. */
 function withoutSecret(step: Step): Step {
   return 'requestSecret' in step ? { ...step, requestSecret: '' } : step;
@@ -299,6 +308,13 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
     },
     [],
   );
+  /** The session obtained could not be installed: free the screen, on a step it can act on. */
+  const notInstalled = useCallback(() => {
+    finishingRef.current = false;
+    setFinishing(false);
+    setShowForm(true);
+    setStep(afterSpent);
+  }, []);
   const finish = useCallback(
     async (
       result: EmailSignInStepResult,
@@ -339,17 +355,15 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
           () => handleWebSession(result as LoginResult, setup),
         );
       } catch (reason) {
-        finishingRef.current = false;
-        setFinishing(false);
+        notInstalled();
         throw reason;
       }
       onSignedIn();
     },
-    [handleWebSession, onSignedIn, flowOwner],
+    [handleWebSession, onSignedIn, flowOwner, notInstalled],
   );
   useInstallFailure(saved?.installing, (reason) => {
-    finishingRef.current = false;
-    setFinishing(false);
+    notInstalled();
     fail(reason);
   });
 

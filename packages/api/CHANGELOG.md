@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Deleting an account no longer reads every file on the platform
+
+- `recordAccountStorageDeletion` looks up the account's applications first and finds its files by owner and application id, both indexed. The single query with a subquery read all of `files` (11.6M rows, about 19 of the 22 seconds `DELETE /users/me` took) while the person waited. The same assets are recorded. No migration.
+
 ### A person in an Oxy app gets the follow target of a topic from `POST /v2/follow-targets`
 
 - `POST /v2/follow-targets` with `kind: "oxy.topic"` answers a person in one of Oxy's own apps with the platform's target for that topic, as `POST /topics/:slug/follow-target` does. A web sign-in makes the shared Oxy session, which belongs to no application, so the route refused it with 403 "This session was not created through an application authorization" although the same session may follow the target. Only the URI is read, it must name an existing topic (400, 404), and the stored snapshot is the catalogue's.

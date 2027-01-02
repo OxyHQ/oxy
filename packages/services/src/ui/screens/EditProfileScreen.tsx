@@ -9,6 +9,7 @@ import { Avatar } from '@oxy.so/bloom/avatar';
 import ProfileSummaryCard from '../components/ProfileSummaryCard';
 import { SettingsIcon } from '../components/SettingsIcon';
 import { useOxy } from '../context/oxyRuntimeContext';
+import { useCurrentUser } from '../hooks/queries/useAccountQueries';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
 import type { ProfileFieldType } from './EditProfileFieldScreen';
@@ -25,7 +26,9 @@ import type { ProfileFieldType } from './EditProfileFieldScreen';
 const EditProfileScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
   const bloomTheme = useTheme();
   const { t } = useI18n();
-  const { user, oxyServices, openAvatarPicker } = useOxy();
+  const { user: sessionUser, oxyServices, openAvatarPicker } = useOxy();
+  // The account's own record: the session's copy can leave out what is private.
+  const user = useCurrentUser().value ?? sessionUser;
 
   useSurfaceHeader({ title: t('editProfile.title') || 'Edit Profile' });
 

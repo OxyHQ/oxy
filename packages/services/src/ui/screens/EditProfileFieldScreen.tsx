@@ -4,6 +4,7 @@ import Ionicons from '../icons/Ionicons';
 import type { BaseScreenProps } from '../types/navigation';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { Button } from '@oxy.so/bloom/button';
+import { Text } from '@oxy.so/bloom/typography';
 import { TextField, TextFieldInput, TextFieldLabel, TextFieldHint } from '@oxy.so/bloom/text-field';
 import { PhoneInput, COUNTRIES, findCountry } from '@oxy.so/bloom/phone-input';
 import { Textarea } from '@oxy.so/bloom/textarea';
@@ -27,11 +28,14 @@ import { useUsernameAvailability } from '../hooks/useUsernameAvailability';
 import { GroupedSection, GroupedSectionItem } from '@oxy.so/bloom/grouped-section';
 import { BirthDateField } from '../components/BirthDateField';
 import type { User } from '@oxy.so/core';
+import { CURRENT_USER_STALE_MS } from '../data/account';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
-import { useOxy } from '../context/oxyRuntimeContext';
-import { useProfileEditing } from '../hooks/useProfileEditing';
+import { useCurrentUser } from '../hooks/queries/useAccountQueries';
+import { type ProfileLocation, useProfileEditing } from '../hooks/useProfileEditing';
 import { toast } from '@oxy.so/bloom/toast';
+import * as Skeleton from '@oxy.so/bloom/skeleton';
+import { describeApiError } from '../utils/apiErrorMessage';
 import { accountNameInvalidKey, accountNameInvalidMessage, isValidAccountName } from '@oxy.so/core';
 import { getLinkTitle, getLinkDescription, linksToListItems } from './linkFormat';
 import { ProfileLinksEditor } from './ProfileLinksEditor';
@@ -110,19 +114,19 @@ type EditableListItem = {
   title?: string;
   description?: string;
   image?: string;
-  coordinates?: { lat: number; lon: number };
+  /** A saved place as the server answered it, saved back whole. */
+  place?: ProfileLocation;
 };
 
 /**
  * Pure seeding function: derives the initial `fieldValues` / `listItems` for a
  * given field type from the active account snapshot. Called ONCE per state via
- * lazy `useState` initializers — never from an effect — so a background
- * `refreshSessions()` / `useCurrentUser()` swap of the `user` reference can't
- * wipe in-progress typing. Each editor mounts with a fixed `fieldType`, so the
- * seed is stable for the lifetime of the mount.
+ * lazy `useState` initializers — never from an effect — so a background re-read
+ * of the profile can't wipe in-progress typing. Each editor mounts with a fixed
+ * `fieldType`, so the seed is stable for the lifetime of the mount.
  */
 function buildInitialProfileState(
-  user: User | null,
+  user: User | undefined,
   fieldType: ProfileEditor,
 ): { fieldValues: Record<string, string>; listItems: EditableListItem[] } {
   if (!user) {
@@ -134,11 +138,13 @@ function buildInitialProfileState(
     const locations = Array.isArray(userData.locations) ? userData.locations : [];
     return {
       fieldValues: {},
-      listItems: locations.map((loc, i) => ({
-        id: String(loc.id || `location-${i}`),
-        name: String(loc.name || ''),
-        ...loc,
-      })),
+      listItems: locations.map((loc, i) => {
+        const id = String(loc.id || `location-${i}`);
+        const name = String(loc.name || '');
+        // When it was saved is the server's to say, not part of the place.
+        const { createdAt: _createdAt, updatedAt: _updatedAt, ...place } = loc;
+        return { id, name, place: { ...place, id, name } };
+      }),
     };
   }
 
@@ -205,17 +211,58 @@ function buildInitialProfileState(
  * @example
  * navigate('EditProfileField', { fieldType: 'username' })
  */
-const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
+const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = (props) => {
+  // Editing "my" profile targets the ACTIVE account — writes authenticate as
+  // the active session, which IS that account (an org/project/bot when switched,
+  // else the personal user) — so the fields start from that account's OWN record
+  // (`GET /users/me`). `useOxy().user` can be its public profile, which leaves
+  // out everything private (places, phone, address, date of birth): an editor
+  // started from it shows them empty, and a list saved from it is a list wiped.
+  // Opening re-reads a record that is no longer current, and the fields wait for
+  // that too: a place added on another device since must not be saved away.
+  const own = useCurrentUser();
+  const [openedAt] = useState(Date.now);
+  const read = own.updatedAt > openedAt - CURRENT_USER_STALE_MS;
+  return (
+    <ProfileFieldEditor
+      // The fields are seeded at mount, so the record's arrival is a new mount,
+      // and so is another account's.
+      key={read ? own.value?.id : 'waiting'}
+      {...props}
+      user={read ? own.value : undefined}
+      waiting={
+        read
+          ? null
+          : {
+              // Offline, the read waits for the network and fails with nothing.
+              error:
+                own.status === 'error'
+                  ? own.error
+                  : own.fetchStatus === 'paused'
+                    ? { code: 'NETWORK_ERROR' }
+                    : null,
+              retry: () => void own.refresh().catch(() => undefined),
+            }
+      }
+    />
+  );
+};
+
+interface ProfileFieldEditorProps extends EditProfileFieldScreenProps {
+  /** The account's own record. */
+  user: User | undefined;
+  /** Set until that record is read: nothing can be edited, or saved, before. */
+  waiting: { error: unknown; retry: () => void } | null;
+}
+
+const ProfileFieldEditor: React.FC<ProfileFieldEditorProps> = ({
   goBack,
   onClose,
   fieldType: requestedField,
+  user,
+  waiting,
 }) => {
   const fieldType = profileEditorFor(requestedField);
-  // Editing "my" profile targets the ACTIVE account — writes authenticate as
-  // the active session, which IS that account — so the initial field values
-  // must mirror the active account (an org/project/bot when switched, else the
-  // personal user).
-  const { user } = useOxy();
   const { t } = useI18n();
   const { saveProfile, updateField, isSaving } = useProfileEditing();
   const bloomTheme = useTheme();
@@ -468,19 +515,15 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
 
   // Save handler
   const handleSave = async () => {
-    if (isSaving || (fieldType === 'username' && !usernameCheck.canSave)) return;
+    if (waiting || isSaving || (fieldType === 'username' && !usernameCheck.canSave)) return;
     if (fieldConfig.isList) {
       let success = false;
       if (fieldType === 'locations') {
         success = await saveProfile({
-          locations: withTypedLocation().map((item) => ({
-            id: item.id,
-            name: String(item.name || ''),
-            ...(item.label !== undefined && { label: String(item.label) }),
-            ...(item.coordinates !== undefined && {
-              coordinates: item.coordinates as { lat: number; lon: number },
-            }),
-          })),
+          // A save replaces the whole list, so each place goes back as it came.
+          locations: withTypedLocation().map(
+            (item) => item.place ?? { id: item.id, name: String(item.name || '') },
+          ),
         });
       } else if (fieldType === 'links') {
         success = await saveProfile({
@@ -525,6 +568,7 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
   };
 
   const saveDisabled =
+    waiting !== null ||
     isSaving ||
     (fieldType === 'username' && !usernameCheck.canSave) ||
     // Two of a date's three parts are not a date.
@@ -745,6 +789,25 @@ const EditProfileFieldScreen: React.FC<EditProfileFieldScreenProps> = ({
       </>
     );
   };
+
+  if (waiting) {
+    return (
+      <View style={styles.container}>
+        {waiting.error ? (
+          <>
+            <Text accessibilityRole="alert" style={{ color: bloomTheme.colors.negative }}>
+              {describeApiError(waiting.error, t)}
+            </Text>
+            <Button appearance="outline" tone="neutral" onPress={waiting.retry}>
+              {t('common.retry')}
+            </Button>
+          </>
+        ) : (
+          <Skeleton.Box width="100%" height={48} borderRadius={12} />
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>

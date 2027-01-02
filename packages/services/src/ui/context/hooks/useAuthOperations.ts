@@ -366,7 +366,20 @@ export const useAuthOperations = ({
           (account) => account.sessionId === sessionToLogout,
         )?.accountId;
         if (targetAccountId) {
-          await sessionClient.signOut({ accountId: targetAccountId });
+          try {
+            await sessionClient.signOut({ accountId: targetAccountId });
+          } catch (error) {
+            // The server tells the device (a push) before it answers. A push that
+            // takes the last account off ends the session the request was made
+            // with, so its answer is discarded as another session's: the account
+            // is off THIS device all the same, and the credential must go too.
+            const now = sessionClient.getState();
+            const signedOut =
+              isSessionChangedError(error) &&
+              now?.deviceId === device?.deviceId &&
+              now?.accounts.every((account) => account.accountId !== targetAccountId);
+            if (!signedOut) throw error;
+          }
         } else if (!device || sessionToLogout !== activeSessionId) {
           throw new Error(`No device account found for session "${sessionToLogout}"`);
         }

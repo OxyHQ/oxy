@@ -1,5 +1,22 @@
 # Changelog
 
+## 18.1.1
+
+- **Signing in after signing out, on the same page, completes.** Signing the last account out
+  revokes the device, so the next sign-in gets a new one, while the page still held the old
+  device with nobody on it. Reading that ended the session being installed: the screen said
+  "Something went wrong", asked about the spent email request again (401) and only a reload
+  was signed in. The old device is now dropped before the new session is installed, and the
+  live connection follows the new device.
+- A sign-in whose session cannot be installed goes back to its first step with the email kept,
+  and never asks about the accepted code again.
+- Signing out leaves no stored credential when the server's push arrives before its answer.
+- **The profile editors start from the account's own record** (`GET /users/me`), not from the
+  public copy an app holds after a reload, which has no places, phone, address or date of
+  birth. Until that record is read nothing can be edited or saved, a failed read says so and
+  offers to try again, and saved places go back with everything they came with, so a save
+  cannot remove a place the editor did not show.
+
 ## 18.1.0
 
 Needs `@oxy.so/core` 7.96.0.
