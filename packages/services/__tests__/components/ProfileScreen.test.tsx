@@ -81,3 +81,16 @@ test('shows a cached profile immediately while refreshing it', () => {
   expect(screen.getByText('Cached Person')).toBeTruthy();
   expect(screen.queryByTestId('profile-skeleton')).toBeNull();
 });
+
+test('shows every saved place of the owner, not only the first', async () => {
+  profileGet.mockImplementationOnce(() =>
+    Promise.resolve({
+      id: 'owner',
+      username: 'sample',
+      name: { displayName: 'Sample Person' },
+      locations: [{ name: 'Barcelona' }, { name: 'Girona, Spain' }],
+    }),
+  );
+  inStore(<ProfileScreen userId="owner" />);
+  await screen.findByText('Barcelona · Girona, Spain');
+});

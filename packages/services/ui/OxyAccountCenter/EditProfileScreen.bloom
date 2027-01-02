@@ -67,7 +67,7 @@ public struct EditProfileScreen: View {
         row("address", .mapPin, .info, address.isEmpty ? notSet : address, to: "address")
         row("birthday", .cake2, .warning, birthday.isEmpty ? notSet : birthday, to: "birthday")
         row("links", .link, .success, firstProfileLink(user) ?? notSet, to: "links")
-        row("locations", .mapPin2, .primary, firstProfileLocation(user) ?? notSet, to: "locations")
+        row("locations", .mapPin2, .primary, savedPlacesLabel(user) ?? notSet, to: "locations")
       }
       .title(centerText("editProfile.sections.about"))
     }

@@ -12,6 +12,7 @@ import { useOxy } from '../context/oxyRuntimeContext';
 import { useCurrentUser } from '../hooks/queries/useAccountQueries';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
+import { savedPlacesLabel } from '../utils/savedPlaces';
 import type { ProfileFieldType } from './EditProfileFieldScreen';
 
 /**
@@ -43,24 +44,9 @@ const EditProfileScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
 
   const notSet = t('editProfile.notSet') || 'Not set';
 
-  // Current value previews for each row. Typed User fields resolve directly;
-  // `locations` is only reachable via the User index signature (typed
-  // `unknown`), so it is narrowed defensively.
+  // Current value previews for each row.
   const linkPreview = user?.linksMetadata?.[0]?.url ?? user?.links?.[0] ?? notSet;
-  const locationPreview = ((): string => {
-    const locations = user?.locations;
-    const first: unknown = Array.isArray(locations) ? locations[0] : undefined;
-    if (
-      first &&
-      typeof first === 'object' &&
-      'name' in first &&
-      typeof first.name === 'string' &&
-      first.name
-    ) {
-      return first.name;
-    }
-    return notSet;
-  })();
+  const locationPreview = savedPlacesLabel(user) ?? notSet;
 
   const goToField = (fieldType: ProfileFieldType) => navigate?.('EditProfileField', { fieldType });
 

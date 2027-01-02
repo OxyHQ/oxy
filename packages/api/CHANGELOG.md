@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Deleting an account reaches the tabs that are not on screen
+
+- A deletion took the account off every device that listed it and told none of them, so a background tab kept showing the deleted account until it was focused. Each device now gets the same `session_state` push a sign-out sends, and its open tabs drop the account at once, without waiting for a request to fail. No migration.
+
 ### A checkout nobody paid no longer blocks deleting an account
 
 - Opening a checkout reserves a pending intent, and any pending intent refused `DELETE /users/me` with a generic 409 until Peable's session expired about a day later. The deletion now asks Peable: an open session is expired there (which cancels a payment the person started and did not finish), a session whose response was lost is found first, a reservation with no session is closed, and a payment that did go through is recorded. Oxy One, standalone plans and credit packs alike. No session is ever opened and nothing is charged.

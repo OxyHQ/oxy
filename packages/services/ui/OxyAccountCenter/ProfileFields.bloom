@@ -199,12 +199,14 @@ public func firstProfileLink(_ user: OxyUser?) -> String? {
   return user?.raw.object?["links"]?.array?.first?.string
 }
 
-/// The first place's name, or none.
-public func firstProfileLocation(_ user: OxyUser?) -> String? {
-  guard let name = user?.raw.object?["locations"]?.array?.first?.object?["name"]?.string else {
-    return none
+/// Every saved place, in the order the editor lists them, or none (`savedPlaces.ts`).
+public func savedPlacesLabel(_ user: OxyUser?) -> String? {
+  var names: [String] = []
+  for place in user?.raw.object?["locations"]?.array ?? [] {
+    let name = place.object?["name"]?.string ?? ""
+    if !name.isEmpty && !names.contains(name) { names.append(name) }
   }
-  return name.isEmpty ? none : name
+  return names.isEmpty ? none : names.joined(separator: " · ")
 }
 
 // MARK: links (`linkFormat.ts`)

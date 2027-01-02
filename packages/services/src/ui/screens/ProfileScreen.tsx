@@ -21,6 +21,7 @@ import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
 import { useOxy } from '../context/oxyRuntimeContext';
 import { getNormalizedUserHandle, logger } from '@oxy.so/core';
 import { extractErrorMessage } from '../utils/errorHandlers';
+import { savedPlacesLabel } from '../utils/savedPlaces';
 import { profileCard } from '../data/account';
 import { createTokenStyles } from '@oxy.so/bloom/theme';
 
@@ -155,26 +156,14 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ userId, username, navigat
     );
   }
 
-  // The singular `location` field was removed from the User contract; derive
-  // the primary place from the `locations` list instead. `locations` is only
-  // reachable through the User index signature (typed `unknown`), so narrow it
-  // defensively before rendering the chip.
-  const primaryLocation = ((): string | undefined => {
-    const locations = profile?.locations;
-    const first: unknown = Array.isArray(locations) ? locations[0] : undefined;
-    if (first && typeof first === 'object' && 'name' in first && typeof first.name === 'string') {
-      return first.name || undefined;
-    }
-    return undefined;
-  })();
+  const places = savedPlacesLabel(profile);
 
   const metadata: Array<{
     key: string;
     icon: React.ComponentProps<typeof Ionicons>['name'];
     label: string;
   }> = [];
-  if (primaryLocation)
-    metadata.push({ key: 'location', icon: 'location-outline', label: primaryLocation });
+  if (places) metadata.push({ key: 'location', icon: 'location-outline', label: places });
   if (profile?.createdAt) {
     const joined = new Date(profile.createdAt);
     if (!Number.isNaN(joined.getTime()))
