@@ -7,11 +7,32 @@ import {
   BRIDGE_ERROR_MESSAGE_TYPE,
   createBridgeApi,
   deliverBridgeMessage,
+  isSilentBridgeRequest,
   parseBridgeRequest,
   runBridge,
+  runSilentBridge,
+  silentBridgeReturnUrl,
   type BridgeOpener,
 } from '@/lib/bridge';
 import { getApiBaseUrl } from '@/lib/oxy-api-client';
+
+/**
+ * The silent bridge: an app's own page load asked (`mode=redirect`) whether this browser already
+ * holds an Oxy session. A granted code goes back to the app in a fragment; anything else goes
+ * BACK, and never to a URI taken from the query.
+ */
+async function silent(): Promise<void> {
+  const request = parseBridgeRequest(window.location.search);
+  if (request) {
+    const api = createBridgeApi(getApiBaseUrl());
+    const outcome = await runSilentBridge({ store: createWebAuthStateStore(), ...api }, request);
+    if (outcome.kind === 'code') {
+      window.location.replace(silentBridgeReturnUrl(request, outcome.code));
+      return;
+    }
+  }
+  if (window.history.length > 1) window.history.back();
+}
 
 async function main(): Promise<void> {
   const opener = window.opener as BridgeOpener | null;
@@ -40,6 +61,10 @@ async function main(): Promise<void> {
   }
 }
 
-void main().finally(() => {
-  window.close();
-});
+if (isSilentBridgeRequest(window.location.search)) {
+  void silent();
+} else {
+  void main().finally(() => {
+    window.close();
+  });
+}

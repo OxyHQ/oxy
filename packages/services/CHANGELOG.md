@@ -4,6 +4,7 @@
 
 - **Euro prices read the ECB reference from Oxy, not from the browser.** The SDK fetched it from `data-api.ecb.europa.eu`, a cross-origin request whose cold first answer is slower than a page waits and which a reload aborts (`net::ERR_ABORTED`), so every euro price read "Equivalent in EUR unavailable". Oxy's API now reads it on the server (`GET /billing/usd-eur-reference`, kept for four days across weekends and holidays) and services puts it in the display rates; the SDK is asked for the FairCoin price alone. Needs the Oxy API with that route.
 - The record for euro prices has its own key, and the read-twice workaround of 18.1.4 is gone.
+- **A direct visit to an official web app from a browser already signed in to Oxy signs in with no press.** When the boot ends signed out, with no device credential, on a real top-level tab, the page goes once through `auth.oxy.so/bridge?mode=redirect` (at most once an hour per browser and once per tab session; never for a crawler, an automated or hidden tab, or after an explicit sign-out here, which stays until the next sign-in the person chooses). The bridge registers no device and answers only when a session exists, with the same one-use, PKCE-bound, exact-redirect-URI join code the window bridge gives, in the URL fragment of the redirect back; the app redeems it with the verifier kept in that tab, saves the device credential, and the ordinary mint signs it in. The page the visitor asked for is restored. Amends ADR 0029 D4.
 
 ## 18.1.5
 

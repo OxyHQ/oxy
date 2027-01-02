@@ -9,8 +9,11 @@ import {
   BridgeApiError,
   createBridgeApi,
   deliverBridgeMessage,
+  isSilentBridgeRequest,
   parseBridgeRequest,
   runBridge,
+  runSilentBridge,
+  silentBridgeReturnUrl,
   type BridgeDeps,
   type BridgeRequest,
 } from '../bridge';
@@ -200,5 +203,85 @@ describe('createBridgeApi', () => {
     expect(error).toBeInstanceOf(BridgeApiError);
     expect((error as BridgeApiError).code).toBe('invalid_device_secret');
     expect((error as BridgeApiError).status).toBe(401);
+  });
+});
+
+describe('the silent bridge (mode=redirect)', () => {
+  const credential = { deviceId: 'dev-1', deviceSecret: 'secret-1' };
+  const silentDeps = (over: Partial<Parameters<typeof runSilentBridge>[0]> = {}) => {
+    const requestJoinCode = mock(async () => ({ code: 'join-code-1' }));
+    const deps = {
+      store: memoryStore(credential),
+      hasActiveSession: mock(async () => true),
+      requestJoinCode,
+      ...over,
+    };
+    return { deps, requestJoinCode };
+  };
+
+  it('is asked for by mode=redirect only', () => {
+    expect(isSilentBridgeRequest(`${QUERY}&mode=redirect`)).toBe(true);
+    expect(isSilentBridgeRequest(QUERY)).toBe(false);
+  });
+
+  it('hands a browser that holds a session a code, bound to the app and its redirect URI', async () => {
+    const { deps, requestJoinCode } = silentDeps();
+    const outcome = await runSilentBridge(deps, REQUEST);
+    expect(outcome).toEqual({ kind: 'code', code: 'join-code-1' });
+    expect(requestJoinCode).toHaveBeenCalledWith({
+      ...credential,
+      clientId: REQUEST.clientId,
+      redirectUri: REQUEST.redirectUri,
+      codeChallenge: REQUEST.codeChallenge,
+      codeChallengeMethod: 'S256',
+    });
+  });
+
+  it('never registers a device: nothing stored here is nothing to hand out', async () => {
+    const registerDevice = mock(async () => credential);
+    const { deps, requestJoinCode } = silentDeps({ store: memoryStore(null) });
+    expect(await runSilentBridge({ ...deps, registerDevice } as never, REQUEST)).toEqual({
+      kind: 'none',
+    });
+    expect(registerDevice).not.toHaveBeenCalled();
+    expect(requestJoinCode).not.toHaveBeenCalled();
+  });
+
+  it('hands nothing to a device nobody is signed in on, or whose secret the API no longer knows', async () => {
+    const { deps, requestJoinCode } = silentDeps({ hasActiveSession: mock(async () => false) });
+    expect(await runSilentBridge(deps, REQUEST)).toEqual({ kind: 'none' });
+    expect(requestJoinCode).not.toHaveBeenCalled();
+  });
+
+  it('hands nothing when the API refuses the code (an unregistered redirect URI), and never throws', async () => {
+    const { deps } = silentDeps({
+      requestJoinCode: mock(async () => {
+        throw new BridgeApiError(400, 'invalid_redirect_uri');
+      }),
+    });
+    expect(await runSilentBridge(deps, REQUEST)).toEqual({ kind: 'none' });
+  });
+
+  it('returns the code and state in the fragment of the app’s own redirect URI', () => {
+    const url = new URL(silentBridgeReturnUrl(REQUEST, 'join-code-1'));
+    expect(url.origin + url.pathname).toBe('https://mention.earth/');
+    expect(url.search).toBe('');
+    expect(new URLSearchParams(url.hash.slice(1)).get('oxy_bridge_code')).toBe('join-code-1');
+    expect(new URLSearchParams(url.hash.slice(1)).get('oxy_bridge_state')).toBe(REQUEST.state);
+  });
+
+  it('asks the mint for the signed-out answer, so no device is a quiet false', async () => {
+    const fetchImpl = mock(
+      async () =>
+        new Response(JSON.stringify({ data: { signedOut: true, reason: 'no_active_session' } })),
+    );
+    const api = createBridgeApi('https://api.oxy.so', fetchImpl as never);
+    expect(await api.hasActiveSession(credential)).toBe(false);
+    const body = JSON.parse(
+      (fetchImpl.mock.calls[0] as unknown[])[1]
+        ? ((fetchImpl.mock.calls[0] as any)[1].body as string)
+        : '{}',
+    );
+    expect(body).toEqual({ ...credential, acceptSignedOut: true });
   });
 });
