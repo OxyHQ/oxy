@@ -12,3 +12,8 @@ it('leaves a handle and plain text alone', () => {
   expect(withEmailBreaks('@ada and everything in it')).toBe('@ada and everything in it');
   expect(withEmailBreaks('Choose your username.')).toBe('Choose your username.');
 });
+
+it('takes a long text without an address in its stride', () => {
+  const long = '!'.repeat(500_000);
+  expect(withEmailBreaks(long)).toBe(long);
+});
