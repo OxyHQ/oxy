@@ -1,10 +1,20 @@
 # Changelog
 
-## 18.1.4
+## 18.1.5
 
 - **The profile and the Edit Profile list show every saved place**, in the order they were
   saved ("Barcelona · Madrid"). Both showed only the first, so a second place looked lost.
   They still come only with the owner's own record.
+
+## 18.1.4
+
+- A price shown in euros reads the ECB's USD/EUR quote. The display rates were read without it, so every
+  euro price said "Equivalent in EUR unavailable" (gemies.ai/subscribe). The quote has its own record, a
+  dollar or FAIR view never waits on the ECB, and a euro read that comes back without the quote (the
+  ECB's first, cold answer is slower than the SDK's bound) is read once more at once.
+- A signed-out device that still holds its credential no longer asks `GET /session/device/state` without a
+  bearer when the mint found no session (it drew a 401 on every load); it has no session to read.
+  Pairs with `@oxy.so/core` 7.98.0, which stops the mint's own 401.
 
 ## 18.1.3
 

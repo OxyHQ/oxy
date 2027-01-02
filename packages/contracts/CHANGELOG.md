@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.34.0
+
+Additive.
+
+- **`POST /session/device/token` accepts `acceptSignedOut`** and answers a known device with no active session `200 { signedOut: true, reason: 'no_active_session' }` (`deviceTokenSignedOutResponseSchema`) instead of `401 no_active_session`. Without the field the 401 is unchanged, and an unknown or revoked secret is a 401 either way.
+
 ## 7.33.0
 
 Additive.

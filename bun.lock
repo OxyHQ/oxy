@@ -500,7 +500,7 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.33.0",
+      "version": "7.34.0",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -515,7 +515,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.97.0",
+      "version": "7.98.0",
       "dependencies": {
         "@noble/ciphers": "^2.5.0",
         "@noble/curves": "catalog:",
@@ -749,7 +749,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "18.1.4",
+      "version": "18.1.5",
       "dependencies": {
         "@oxy.so/contracts": "workspace:^7.33.0",
         "@peable.to/sdk": "^7.0.0",

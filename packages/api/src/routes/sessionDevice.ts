@@ -168,7 +168,7 @@ router.post(
       res.status(400).json({ error: 'deviceId and deviceSecret are required' });
       return;
     }
-    const { deviceId, deviceSecret, accountId } = parsed.data;
+    const { deviceId, deviceSecret, accountId, acceptSignedOut } = parsed.data;
 
     // Reserved atomically BEFORE the secret is checked, so parallel guesses
     // share one budget; a proven secret resets it.
@@ -213,6 +213,13 @@ router.post(
       }
     }
     if (!mintedToken) {
+      // A proven device with no live active session is a normal signed-out state, not a failed
+      // request: a caller that says so is answered 200 and keeps its secret, and draws no error.
+      // Older callers, and a pinned mint whose account left the device, keep the 401.
+      if (!accountId && acceptSignedOut) {
+        res.json({ data: { signedOut: true, reason: 'no_active_session' } });
+        return;
+      }
       // Known device, but nothing live to mint for. The client re-authenticates
       // (or drops its pin) and keeps its still-valid secret.
       res.status(401).json({ error: accountId ? 'account_not_on_device' : 'no_active_session' });

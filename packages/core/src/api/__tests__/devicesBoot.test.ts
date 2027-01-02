@@ -9,6 +9,7 @@ import type {
   DeviceTokenMintResponse,
 } from '@oxy.so/contracts';
 import { OxyServices } from '../../OxyServices';
+import { NoActiveSessionError } from '../devices';
 
 describe('oxy.devices — device sign-in', () => {
   let oxy: OxyServices;
@@ -46,7 +47,7 @@ describe('oxy.devices — device sign-in', () => {
       expect(makeRequest).toHaveBeenCalledWith(
         'POST',
         '/session/device/token',
-        { deviceId: 'dev-1', deviceSecret: 'ds-current-secret' },
+        { deviceId: 'dev-1', deviceSecret: 'ds-current-secret', acceptSignedOut: true },
         { cache: false, skipAuth: true, retry: false, bypassQueue: true },
       );
     });
@@ -60,6 +61,13 @@ describe('oxy.devices — device sign-in', () => {
       const err = Object.assign(new Error('invalid_device_secret'), { status: 401 });
       makeRequest.mockRejectedValueOnce(err);
       await expect(oxy.devices.mintToken('dev-1', 'ds')).rejects.toThrow('invalid_device_secret');
+    });
+
+    it('reads the 200 signed-out answer as no_active_session, with the status the 401 carried', async () => {
+      makeRequest.mockResolvedValueOnce({ signedOut: true, reason: 'no_active_session' });
+      const failure = await oxy.devices.mintToken('dev-1', 'ds').catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(NoActiveSessionError);
+      expect(failure).toMatchObject({ status: 401, message: 'no_active_session' });
     });
 
     it('propagates a 401 no_active_session so the caller can resolve signed-out', async () => {
