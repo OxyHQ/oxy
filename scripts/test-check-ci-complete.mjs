@@ -312,6 +312,27 @@ function expectVerdict(
     '`api-build` was rescued on hosted',
     'pull_request',
   );
+  // Scope, rescued: the suites ran, so only its own verdict was open. In the
+  // queue too, where the failed Scope used to eject the pull request.
+  for (const event of ['pull_request', 'merge_group']) {
+    expectVerdict(
+      `scope-rescue-passes-${event}`,
+      root,
+      needsFor(root, { scope: 'failure', 'scope-rescue': 'success' }),
+      0,
+      'CI is complete',
+      event,
+    );
+  }
+  // The rescue never excuses a suite: with no word from scope, a skip fails.
+  expectVerdict(
+    'scope-rescue-excuses-no-skipped-suite',
+    root,
+    needsFor(root, { scope: 'failure', 'scope-rescue': 'success', 'api-build': 'skipped' }),
+    1,
+    '`api-build` was skipped, but `scope` did not decide it could be',
+    'pull_request',
+  );
   // A rescue over a job that did not fail is not a rescue.
   expectVerdict(
     'rescue-over-a-passing-job-fails',
