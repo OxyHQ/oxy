@@ -29,9 +29,9 @@ export const displayRates = source(DisplayRatesOf, {
   stale: 30_000,
   gcTime: 0,
   retry: 0,
-  key: (_oxy: OxyServices, includeEur = false) =>
+  key: (_oxy: OxyServices, includeEur: boolean) =>
     includeEur ? DISPLAY_RATES_WITH_EUR : DISPLAY_RATES,
-  load: async ({ signal }, _oxy, includeEur = false) => {
+  load: async ({ signal }, _oxy, includeEur) => {
     let rates = await readDisplayRates({ signal, includeEur });
     // The ECB answers the first request of a page slowly (a cold connection is over the SDK's
     // 2.5 s bound) and the next in a fraction of a second, so a euro view that came back without
